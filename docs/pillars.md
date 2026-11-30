@@ -13,8 +13,10 @@ The server decides every Action, and hidden cards never leave it.
 
 - A Player view never contains another Player's hand or tickets, the deck
   order, or the random generator state. A test proves it.
-- A Game record is the Seed, the Map, the rules version, and the list of
-  Actions. Replaying a Game record gives the same Game, every time.
+- A Game record is the full setup input (Seed, Map, Seats in order, rule
+  overrides), the rules version, and every accepted Action in order with
+  the Player who took it. Replaying a Game record gives the same Game,
+  every time.
   Replays, bug reports, balance data, and spectators all come from this.
 
 ## 2. In a Game in seconds

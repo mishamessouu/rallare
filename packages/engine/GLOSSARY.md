@@ -123,6 +123,7 @@ message for logs.
 _Avoid_: exception, failure, error message
 
 **Game record**:
-The Seed, the Map, the rules version, and every Action of one Game.
-Replaying it gives the same Game.
+Everything needed to replay one Game: its setup input (Seed, Map, Seats in
+order, rule overrides), the rules version, and every accepted Action in
+order with the Player who took it.
 _Avoid_: log, history, save

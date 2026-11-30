@@ -31,8 +31,11 @@ score(state: GameState): FinalScore[]
   English message for logs. Rules never return text for a Player.
 - The random generator state lives inside `GameState`. No other randomness.
 - `legalActions` lets Bots and tests explore the Game without knowing rules.
-- A Game record (Seed, Map, rules version, Actions) replays to the same
-  Game. The server stores it; replays and bug reports come from it.
+- A Game record replays to the same Game. It holds the full `GameConfig`
+  (Seed, Map, Seats in order, rule overrides), the rules version, and the
+  ordered list of accepted `{ player, action }` entries. The Player matters
+  because starting Destination tickets are kept in any order. The server
+  stores it; replays and bug reports come from it.
 - Each Action has its own file inside the engine. Those files are
   implementation. Tests go through `apply`, like every other caller.
 
