@@ -1,6 +1,6 @@
 // Two builds. The default one builds the hot-seat page and, for the online
-// stop-gap (issue #42), its Host and Seat pages. `vite build --ssr` builds the
-// online server into dist/server/server.js. Delete the online parts when the
+// stop-gap (issues #42, #58), its front page and its Room page.
+// `vite build --ssr` builds the online server into dist/server/server.js. Delete the online parts when the
 // Rooms server (apps/server) lands.
 import { defineConfig } from 'vite';
 

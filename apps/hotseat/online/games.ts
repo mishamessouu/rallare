@@ -1,29 +1,26 @@
-// STOP-GAP (issue #42): the Games of the online hot-seat mode, with no I/O.
-// The server here is authoritative: it holds every Game state, runs the Rules
-// interface through the hot-seat Host, and sends each Connection only its own
-// Player view (ADR-0001). Delete this folder when the Rooms server
-// (apps/server, #8 #20 #21) lands.
+// STOP-GAP (issue #42): the Game of an online Room, with no I/O. The server
+// here is authoritative: it holds every Game state, runs the Rules interface
+// through the hot-seat Host, and sends each Connection only its own Player
+// view (ADR-0001). The Lobby around it is in `rooms.ts`. Delete this folder
+// when the Rooms server (apps/server, #8 #20 #21) lands.
 import { CARD_COLORS, REPLAYABLE_RULES_VERSIONS, RULES_VERSION, score, type Card, type Action, type GameConfig, type GameMap, type PlayerId, type RouteId, type RuleErrorCode, type SeatConfig } from '@rallare/engine';
 import { Host } from '../src/host.js';
 import { bestTry, paymentOptions, type Payment } from '../src/payment.js';
-import type { ClientMessage, HostLinks, LegalNow, SeatError, SeatState } from './protocol.js';
+import type { LegalNow, SeatError, SeatState } from './protocol.js';
 
-export const MAX_GAMES = 50;
 export const MAX_MESSAGE = 16 * 1024;
 const LOG_LINES = 30;
 
 /**
  * A Game record: enough to replay the Game to the same state. The setup
- * input, the rules version, and every accepted Action in order. The Seat
- * tokens ride along so a restart keeps every Seat link working.
+ * input, the rules version, and every accepted Action in order. Its Room
+ * keeps which Guest plays which Player.
  */
 export interface GameRecord {
   id: string;
-  hostToken: string;
   createdAt: string;
   config: GameConfig;
   rulesVersion: number;
-  seats: { token: string; player: PlayerId }[];
   actions: { player: PlayerId; action: Action }[];
 }
 
@@ -33,18 +30,8 @@ export interface Connection {
   send(text: string): void;
 }
 
-export interface GamesOptions {
-  /** Called with the Game record after it is created and after every accepted Action. */
-  save(record: GameRecord): void;
-  maxGames?: number;
-  /** A fresh unguessable token. */
-  token?: () => string;
-  /** The Seed of a new Game. Tests fix it; the default is a cryptographic random number. */
-  seed?: () => number;
-}
-
 export class OnlineGame {
-  readonly connections = new Set<Connection & { game: OnlineGame }>();
+  readonly connections = new Set<Connection>();
 
   constructor(readonly record: GameRecord, readonly host: Host) {}
 
@@ -55,10 +42,6 @@ export class OnlineGame {
 
   get ended(): boolean {
     return this.host.state.phase === 'ended';
-  }
-
-  player(token: string): PlayerId | undefined {
-    return this.record.seats.find((s) => s.token === token)?.player;
   }
 
   /** Apply one Action and record it. Rule errors change nothing. */
@@ -126,165 +109,61 @@ export class OnlineGame {
       why,
     };
   }
-
-  links(): HostLinks {
-    return {
-      game: this.record.id,
-      hostToken: this.record.hostToken,
-      seats: this.record.seats.map((s) => {
-        const seat = this.record.config.seats.find((c) => c.id === s.player)!;
-        return { player: s.player, name: seat.name, color: seat.color, path: `play?seat=${s.token}`, connected: this.connected(s.player) };
-      }),
-    };
-  }
 }
 
-export class Games {
-  private readonly games = new Map<string, OnlineGame>();
-  private readonly seatIndex = new Map<string, OnlineGame>();
-  private readonly hostIndex = new Map<string, OnlineGame>();
-  private readonly maxGames: number;
-  private readonly token: () => string;
-  private readonly seed: () => number;
+/** Start a new Game. Throws when the engine refuses the setup. */
+export function newGame(id: string, map: GameMap, seats: SeatConfig[], seed: number, createdAt: string): OnlineGame {
+  const config: GameConfig = { seed, map, seats };
+  const record: GameRecord = { id, createdAt, config, rulesVersion: RULES_VERSION, actions: [] };
+  return new OnlineGame(record, new Host(map, seats, seed));
+}
 
-  constructor(private readonly map: GameMap, private readonly options: GamesOptions) {
-    this.maxGames = options.maxGames ?? MAX_GAMES;
-    this.token = options.token ?? randomToken;
-    this.seed = options.seed ?? randomSeed;
+/**
+ * Replay a Game record to its Game state. Throws when the record does not
+ * replay: a rules version not in REPLAYABLE_RULES_VERSIONS, or an Action
+ * this engine refuses.
+ */
+export function replay(record: GameRecord): OnlineGame {
+  if (!REPLAYABLE_RULES_VERSIONS.includes(record.rulesVersion)) {
+    throw new Error(`Game ${record.id} has rules version ${record.rulesVersion}; this engine replays rules versions ${REPLAYABLE_RULES_VERSIONS.join(', ')}`);
   }
-
-  get size(): number {
-    return this.games.size;
+  const { map, seats, seed } = record.config;
+  const game = new OnlineGame({ ...record, actions: [] }, new Host(map, seats, seed));
+  for (const [i, entry] of record.actions.entries()) {
+    const result = game.act(entry.player, entry.action);
+    if (!result.ok) throw new Error(`Game ${record.id}: Action ${i} no longer replays (${result.code})`);
   }
+  return game;
+}
 
-  /**
-   * Start a new Game for 2 to 4 Seats. The server chooses the Seed; a Seed in
-   * the input is ignored. Returns a plain English error for the Host page on
-   * bad input. `id` names the Game when the caller already chose
-   * it, as the Cloudflare Worker does to address the Game's Durable Object.
-   */
-  create(input: unknown, id?: string): OnlineGame | { error: string } {
-    const parsed = parseCreate(input);
-    if ('error' in parsed) return parsed;
-    if (!this.makeRoom()) return { error: 'This server holds too many Games. Try again later.' };
-    const seats: SeatConfig[] = parsed.seats.map((s, i) => ({ id: `p${i + 1}`, name: s.name, color: s.color }));
-    const seed = this.seed();
-    const config: GameConfig = { seed, map: this.map, seats };
-    let host: Host;
-    try {
-      host = new Host(this.map, seats, seed);
-    } catch (e) {
-      return { error: `The Game could not start: ${(e as Error).message}` };
+/**
+ * One message from a Connection that plays in this Game. Rule errors go to
+ * the sender only. Returns true when the Game changed: save and broadcast.
+ */
+export function playAction(game: OnlineGame, connection: Connection, input: unknown): boolean {
+  const action = parseAction(input);
+  if (!action) { reply(connection, { type: 'error', code: 'badMessage' }); return false; }
+  let result: ReturnType<OnlineGame['act']>;
+  try {
+    result = game.act(connection.player, action);
+  } catch {
+    reply(connection, { type: 'error', code: 'badMessage' });
+    return false;
+  }
+  if (!result.ok) { reply(connection, { type: 'error', code: result.code }); return false; }
+  return true;
+}
+
+/** Send every Connection of this Game its own Player's state. */
+export function broadcast(game: OnlineGame): void {
+  const texts = new Map<PlayerId, string>();
+  for (const c of game.connections) {
+    let text = texts.get(c.player);
+    if (text === undefined) {
+      text = JSON.stringify(game.seatState(c.player));
+      texts.set(c.player, text);
     }
-    const record: GameRecord = {
-      id: id ?? this.token().slice(0, 12),
-      hostToken: this.token(),
-      createdAt: new Date().toISOString(),
-      config,
-      rulesVersion: RULES_VERSION,
-      seats: seats.map((s) => ({ token: this.token(), player: s.id })),
-      actions: [],
-    };
-    const game = new OnlineGame(record, host);
-    this.add(game);
-    this.options.save(record);
-    return game;
-  }
-
-  /**
-   * Replay a Game record to its Game state. Throws when the record does not
-   * replay: a rules version not in REPLAYABLE_RULES_VERSIONS, or an Action
-   * this engine refuses.
-   */
-  restore(record: GameRecord): OnlineGame {
-    if (!REPLAYABLE_RULES_VERSIONS.includes(record.rulesVersion)) {
-      throw new Error(`Game ${record.id} has rules version ${record.rulesVersion}; this engine replays rules versions ${REPLAYABLE_RULES_VERSIONS.join(', ')}`);
-    }
-    const { map, seats, seed } = record.config;
-    const game = new OnlineGame({ ...record, actions: [] }, new Host(map, seats, seed));
-    for (const [i, entry] of record.actions.entries()) {
-      const result = game.act(entry.player, entry.action);
-      if (!result.ok) throw new Error(`Game ${record.id}: Action ${i} no longer replays (${result.code})`);
-    }
-    this.add(game);
-    return game;
-  }
-
-  bySeat(token: string): OnlineGame | undefined {
-    return this.seatIndex.get(token);
-  }
-
-  byHost(token: string): OnlineGame | undefined {
-    return this.hostIndex.get(token);
-  }
-
-  /** Open a Connection for a Seat link token, and send it the current state. Null for an unknown token. */
-  connect(token: string, send: (text: string) => void): (Connection & { game: OnlineGame }) | null {
-    const game = this.bySeat(token);
-    const player = game?.player(token);
-    if (!game || !player) return null;
-    const connection = { player, send, game };
-    game.connections.add(connection);
-    this.broadcast(game);
-    return connection;
-  }
-
-  disconnect(connection: Connection & { game: OnlineGame }): void {
-    if (connection.game.connections.delete(connection)) this.broadcast(connection.game);
-  }
-
-  /** One message from a Connection. Malformed or oversized messages are ignored. */
-  receive(connection: Connection & { game: OnlineGame }, text: string): void {
-    if (text.length > MAX_MESSAGE) return;
-    let message: ClientMessage;
-    try {
-      message = JSON.parse(text) as ClientMessage;
-    } catch {
-      return;
-    }
-    const action = message && typeof message === 'object' && message.type === 'act' ? parseAction(message.action) : null;
-    if (!action) return reply(connection, { type: 'error', code: 'badMessage' });
-    const game = connection.game;
-    let result: ReturnType<OnlineGame['act']>;
-    try {
-      result = game.act(connection.player, action);
-    } catch {
-      return reply(connection, { type: 'error', code: 'badMessage' });
-    }
-    if (!result.ok) return reply(connection, { type: 'error', code: result.code });
-    this.options.save(game.record);
-    this.broadcast(game);
-  }
-
-  /** Send every Connection of this Game its own Player's state. */
-  broadcast(game: OnlineGame): void {
-    const texts = new Map<PlayerId, string>();
-    for (const c of game.connections) {
-      let text = texts.get(c.player);
-      if (text === undefined) {
-        text = JSON.stringify(game.seatState(c.player));
-        texts.set(c.player, text);
-      }
-      c.send(text);
-    }
-  }
-
-  private add(game: OnlineGame): void {
-    this.games.set(game.record.id, game);
-    this.hostIndex.set(game.record.hostToken, game);
-    for (const s of game.record.seats) this.seatIndex.set(s.token, game);
-  }
-
-  /** Make space for one more Game: drop the oldest ended Game from memory if needed. Its record stays on disk. */
-  private makeRoom(): boolean {
-    if (this.games.size < this.maxGames) return true;
-    const oldest = [...this.games.values()].filter((g) => g.ended && g.connections.size === 0)
-      .sort((a, b) => a.record.createdAt.localeCompare(b.record.createdAt))[0];
-    if (!oldest) return false;
-    this.games.delete(oldest.record.id);
-    this.hostIndex.delete(oldest.record.hostToken);
-    for (const s of oldest.record.seats) this.seatIndex.delete(s.token);
-    return true;
+    c.send(text);
   }
 }
 
@@ -292,35 +171,7 @@ function reply(connection: Connection, message: SeatError): void {
   connection.send(JSON.stringify(message));
 }
 
-function randomToken(): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-/** A Seed nobody can choose or guess: 32 random bits, all the engine's generator uses. */
-function randomSeed(): number {
-  return crypto.getRandomValues(new Uint32Array(1))[0]!;
-}
-
 const CARDS: Card[] = [...CARD_COLORS, 'wild'];
-const COLOR = /^#[0-9a-fA-F]{6}$/;
-
-function parseCreate(input: unknown): { seats: { name: string; color: string }[] } | { error: string } {
-  const body = input as { seats?: unknown } | null;
-  if (!body || typeof body !== 'object' || !Array.isArray(body.seats)) return { error: 'Send the Seats.' };
-  if (body.seats.length < 2 || body.seats.length > 4) return { error: 'Choose 2 to 4 Players.' };
-  const seats: { name: string; color: string }[] = [];
-  for (const [i, s] of (body.seats as unknown[]).entries()) {
-    const seat = s as { name?: unknown; color?: unknown } | null;
-    const name = typeof seat?.name === 'string' ? seat.name.trim().slice(0, 14) : '';
-    const color = typeof seat?.color === 'string' ? seat.color : '';
-    if (!COLOR.test(color)) return { error: 'Each Player needs a colour.' };
-    seats.push({ name: name || `Player ${i + 1}`, color });
-  }
-  if (new Set(seats.map((s) => s.color)).size !== seats.length) return { error: 'Each Player needs a different colour.' };
-  return { seats };
-}
 
 /** The shape of an Action, checked before it reaches `apply`. The Rules still decide if it is legal. */
 function parseAction(input: unknown): Action | null {
