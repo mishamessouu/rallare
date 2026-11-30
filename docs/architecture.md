@@ -41,21 +41,21 @@ score(state: GameState): FinalScore[]
 
 ## The Room server (Rooms context)
 
-One Cloudflare Durable Object per Room (ADR-0005, proposed). It holds the game state in memory and
+One Cloudflare Durable Object per Room (ADR-0005). It holds the game state in memory and
 in Durable Object storage, so a room survives a restart.
 
 1. The Host creates a Room and gets a Room code and a Join link.
 2. Each Guest opens the Join link, picks a Seat and a name. No accounts in v1.
 3. The Host starts the Game. Each Seat becomes a Player. The server calls `setup`.
 4. A client sends `{ type: "action", action }` over a WebSocket.
-5. The server calls `apply`. On success it sends each connected player their
-   own `view`, their `legalActions`, and the public events. On error it
-   sends the Rule error only to the sender.
+5. The server calls `apply`. On success it sends each Guest one `update`:
+   the Game events they may see, and for a Guest in a Seat their own `view`
+   and their `legalActions`. On error it sends the Rule error only to the
+   sender. It adds each accepted Action to the Game record.
 6. A Guest who reconnects gets their Player view again. Until then the Game
    waits for them. No Bot plays in their place.
 
-The full message protocol goes in `apps/server/PROTOCOL.md` with the first
-server pull request.
+The full message protocol is in `apps/server/PROTOCOL.md`.
 
 ## The client (Board context)
 
