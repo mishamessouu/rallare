@@ -10,21 +10,24 @@ The name comes from the Swedish word for the workers who built the railways.
 ## Status
 
 Day one. The rules, the architecture, and the first tasks are written down.
-The 3D look is still being chosen from a set of prototypes. Work that does not
-depend on the look (rules engine, map data, scoring, room server, bots) can
-start now.
+The 3D Look is Claytable (ADR-0004), on React Three Fiber (ADR-0006).
+Rules, Map data, Rooms, and the Board can all start now.
 
 ## Start here
 
-Read these four files, in this order:
+We work domain-driven, with [Matt Pocock's skills](https://github.com/mattpocock/skills).
+Read these files, in this order:
 
 1. [`AGENTS.md`](AGENTS.md): how we work. Your coding agent reads this first.
-2. [`CONTEXT.md`](CONTEXT.md): the words we use for the game's parts.
+2. [`GLOSSARY-MAP.md`](GLOSSARY-MAP.md): the three contexts (Rules, Rooms,
+   Board), their words, and where they meet.
 3. [`docs/rules.md`](docs/rules.md): the rules of v1.
-4. [`docs/architecture.md`](docs/architecture.md): the packages and how they talk.
+4. [`docs/architecture.md`](docs/architecture.md): how the contexts fit together.
+5. [`docs/pillars.md`](docs/pillars.md): what makes the game worth playing,
+   with a number for each pillar. When in doubt, the pillars decide.
 
-Decisions and their reasons are in [`docs/decisions.md`](docs/decisions.md).
-The plan is in [`docs/roadmap.md`](docs/roadmap.md).
+Decisions that are hard to reverse are in [`docs/adr/`](docs/adr/).
+The scope and the plan are in [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Run it
 
