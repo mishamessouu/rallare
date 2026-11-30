@@ -38,6 +38,21 @@ describe('apply', () => {
     expect(errorCode(result)).not.toBe('notYourTurn');
   });
 
+  it('allows only keeping starting Destination tickets while Players choose them', () => {
+    const choosing = state({ phase: 'choosingTickets' });
+    const actions = [
+      { type: 'drawDeck' },
+      { type: 'drawMarket', index: 0 },
+      { type: 'drawTickets' },
+      { type: 'claimRoute', routeId: 'r1', cards: {} },
+    ] as const;
+    for (const player of ['p1', 'p2']) {
+      for (const action of actions) {
+        expect(errorCode(apply(choosing, player, action))).toBe('wrongPhase');
+      }
+    }
+  });
+
   it('does not mutate the Game state it is given', () => {
     const s = state();
     const before = JSON.stringify(s);

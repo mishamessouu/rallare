@@ -146,6 +146,7 @@ export type RuleErrorCode =
   | 'unknownPlayer'
   | 'gameEnded'
   | 'notYourTurn'
+  | 'wrongPhase'
   | 'notBuiltYet';
 
 export interface RuleError {
