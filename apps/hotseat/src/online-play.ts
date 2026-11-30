@@ -14,6 +14,8 @@ import './online.css';
 const CARDS: Card[] = [...CARD_COLORS, 'wild'];
 const LOG_LINES = 14;
 const BACKOFF_MS = [500, 1000, 2000, 4000, 8000, 10000];
+/** Keeps an idle WebSocket open through proxies. The Cloudflare Worker answers "pong" without waking the Game. */
+const PING_MS = 30_000;
 const MAP = US_MAP;
 
 type Mode = 'tickets' | 'turn' | 'second' | 'claim' | 'wait' | 'ended';
@@ -45,6 +47,7 @@ function connect(): void {
   socket = ws;
   ws.onopen = () => { ui.online = true; ui.attempts = 0; render(); };
   ws.onmessage = (e) => {
+    if (e.data === 'pong') return;
     let message: ServerMessage;
     try { message = JSON.parse(String(e.data)) as ServerMessage; } catch { return; }
     // Counts server messages, so a test can wait for the answer to a click.
@@ -65,6 +68,10 @@ function connect(): void {
     setTimeout(connect, delay);
   };
 }
+
+setInterval(() => {
+  if (socket?.readyState === WebSocket.OPEN) socket.send('ping');
+}, PING_MS);
 
 function send(action: Action): void {
   if (!socket || socket.readyState !== WebSocket.OPEN) {

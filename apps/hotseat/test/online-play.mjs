@@ -6,6 +6,15 @@
 // Run from the repo root: npm run test:online -w apps/hotseat
 // Set SKIP_BUILD=1 to use the last build. Needs the Chromium that matches
 // playwright-core (see play.mjs and chromium.mjs).
+//
+// Three servers:
+// - default: the Node stop-gap server (dist/server/server.js).
+// - SERVER=wrangler: the Cloudflare Worker under `wrangler dev`, on a free
+//   port with fresh local Durable Object storage. The restart check stops and
+//   starts `wrangler dev`, so each Game comes back from SQLite storage.
+//   npm run test:online:cf -w apps/hotseat
+// - BASE_URL=http://127.0.0.1:8787/: a server that already runs. The test
+//   cannot restart it, so it skips the restart check and says so.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -23,24 +32,38 @@ const REOPEN_AT = 20;
 const RESTART_AT = 35;
 const ACTIVE = ['turn', 'second', 'claim', 'tickets'];
 
-if (!process.env.SKIP_BUILD) {
-  const build = spawnSync('npm', ['run', 'build:online'], { cwd: root, stdio: 'inherit' });
+const BASE_URL = process.env.BASE_URL ? process.env.BASE_URL.replace(/\/?$/, '/') : null;
+const WRANGLER = !BASE_URL && process.env.SERVER === 'wrangler';
+const CAN_RESTART = !BASE_URL;
+
+if (!process.env.SKIP_BUILD && !BASE_URL) {
+  const build = spawnSync('npm', ['run', WRANGLER ? 'build:cf' : 'build:online'], { cwd: root, stdio: 'inherit' });
   if (build.status !== 0) process.exit(1);
 }
 
-const port = await new Promise((done) => {
+const freePort = () => new Promise((done) => {
   const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => done(p)); });
 });
+const port = BASE_URL ? null : await freePort();
+const inspectorPort = WRANGLER ? await freePort() : null;
 const dataDir = mkdtempSync(join(tmpdir(), 'rallare-online-test-'));
-const base = `http://127.0.0.1:${port}/`;
+const base = BASE_URL ?? `http://127.0.0.1:${port}/`;
 let server = null;
 let serverLog = '';
 
 async function startServer() {
-  server = spawn(process.execPath, ['dist/server/server.js'], { cwd: root, env: { ...process.env, PORT: String(port), DATA_DIR: dataDir } });
+  if (BASE_URL) {
+    if (!(await fetch(`${base}healthz`).catch(() => null))?.ok) throw new Error(`nothing answers at ${base}healthz`);
+    return;
+  }
+  server = WRANGLER
+    // detached: wrangler starts workerd as a child, and the whole process group must stop on a restart.
+    ? spawn(join(root, '../../node_modules/.bin/wrangler'), ['dev', '-c', 'worker/wrangler.jsonc', '--ip', '127.0.0.1', '--port', String(port),
+      '--inspector-port', String(inspectorPort), '--persist-to', dataDir, '--show-interactive-dev-session=false'], { cwd: root, detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' } })
+    : spawn(process.execPath, ['dist/server/server.js'], { cwd: root, env: { ...process.env, PORT: String(port), DATA_DIR: dataDir } });
   server.stdout.on('data', (d) => { serverLog += d; });
   server.stderr.on('data', (d) => { serverLog += d; });
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < (WRANGLER ? 600 : 100); i++) {
     try { if ((await fetch(`${base}healthz`)).ok) return; } catch { /* not up yet */ }
     await sleep(100);
   }
@@ -51,7 +74,7 @@ async function stopServer() {
   const s = server;
   server = null;
   const exited = new Promise((done) => s.once('exit', done));
-  s.kill('SIGTERM');
+  if (WRANGLER) { try { process.kill(-s.pid, 'SIGTERM'); } catch { /* gone */ } } else s.kill('SIGTERM');
   await exited;
 }
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -119,7 +142,9 @@ try {
   await host.waitForSelector('.link-row');
   const links = await host.$$eval('.link-row', (rows) => rows.map((r) => ({ name: r.querySelector('strong').textContent, url: r.querySelector('input').value })));
   check(links.length === 3, `the Host page lists ${links.length} Seat links`);
-  check(new Set(links.map((l) => l.url)).size === 3 && links.every((l) => /play\?seat=[0-9a-f]{32}$/.test(l.url)), 'each Seat link has its own secret token');
+  // Node: a bare token. Cloudflare: `<Game id>-<token>`, so the Worker finds the Game's Durable Object.
+  const SEAT_LINK = /play\?seat=(?:[0-9a-f]{16}-)?[0-9a-f]{32}$/;
+  check(new Set(links.map((l) => l.url)).size === 3 && links.every((l) => SEAT_LINK.test(l.url)), `each Seat link has its own secret token (${links[0]?.url})`);
   await shot(host, '01-host-links');
 
   for (const l of links) seats.push({ name: l.name, url: l.url });
@@ -241,7 +266,10 @@ try {
       await shot(seat2.page, '07-reopened');
       did.reopen++;
     }
-    if (turns === RESTART_AT) {
+    if (turns === RESTART_AT && !CAN_RESTART) {
+      console.log('SKIPPED the server restart check: BASE_URL names a server this test did not start.');
+    }
+    if (turns === RESTART_AT && CAN_RESTART) {
       // Restart the server: every page reconnects to the same Seat by itself.
       const before = await Promise.all(seats.map((s) => s.page.textContent('.hand')));
       restarting = true;
@@ -259,7 +287,7 @@ try {
     if (turns === 40) await shot(page, '09-mid-game');
   }
   check(turns >= 10, `played ${turns} Turns (10 or more)`);
-  for (const k of ['market', 'deck', 'claim', 'tickets', 'second', 'reopen', 'restart']) check(did[k] > 0, `${k}: ${did[k]}`);
+  for (const k of ['market', 'deck', 'claim', 'tickets', 'second', 'reopen', ...(CAN_RESTART ? ['restart'] : [])]) check(did[k] > 0, `${k}: ${did[k]}`);
   check(did.titles > turns / 2, `the active page said "Your Turn" and another said "Waiting for" on ${did.titles} Turns`);
   const ends = await Promise.all(seats.map((s) => s.page.evaluate(() => document.body.dataset.screen)));
   check(ends.every((e) => e === 'end'), `every Player reached the end screen after ${turns} Turns (${ends})`);
@@ -277,6 +305,7 @@ try {
   await stopServer();
   rmSync(dataDir, { recursive: true, force: true });
 }
+console.log(`Server: ${BASE_URL ? 'already running' : WRANGLER ? 'wrangler dev' : 'Node'} at ${base}`);
 for (const p of problems) check(false, p);
 check(problems.length === 0, 'no console errors or warnings');
 console.log(`Expected console errors while the server was down: ${expected.length}`);

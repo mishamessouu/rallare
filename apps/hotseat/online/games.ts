@@ -153,8 +153,12 @@ export class Games {
     return this.games.size;
   }
 
-  /** Start a new Game for 2 to 4 Seats. Returns a plain English error for the Host page on bad input. */
-  create(input: unknown): OnlineGame | { error: string } {
+  /**
+   * Start a new Game for 2 to 4 Seats. Returns a plain English error for the
+   * Host page on bad input. `id` names the Game when the caller already chose
+   * it, as the Cloudflare Worker does to address the Game's Durable Object.
+   */
+  create(input: unknown, id?: string): OnlineGame | { error: string } {
     const parsed = parseCreate(input);
     if ('error' in parsed) return parsed;
     if (!this.makeRoom()) return { error: 'This server holds too many Games. Try again later.' };
@@ -167,7 +171,7 @@ export class Games {
       return { error: `The Game could not start: ${(e as Error).message}` };
     }
     const record: GameRecord = {
-      id: this.token().slice(0, 12),
+      id: id ?? this.token().slice(0, 12),
       hostToken: this.token(),
       createdAt: new Date().toISOString(),
       config,
@@ -284,7 +288,7 @@ function reply(connection: Connection, message: SeatError): void {
 
 function randomToken(): string {
   const bytes = new Uint8Array(16);
-  globalThis.crypto.getRandomValues(bytes);
+  crypto.getRandomValues(bytes);
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
