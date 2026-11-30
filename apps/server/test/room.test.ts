@@ -917,21 +917,35 @@ describe('hidden information', () => {
     expect(JSON.stringify(viewFor(bo))).not.toContain('"orange":1');
   });
 
-  it('never sends a Game event type that Rooms does not know as public', () => {
+  it('sends only declared public Game event fields to seated and unseated Guests', () => {
+    const expected: GameEvent[] = [
+      { type: 'cardDrawn', player: 's0', from: 'deck', card: 'hidden' },
+      { type: 'cardDrawn', player: 's1', from: 'market', card: 'blue' },
+      { type: 'marketReset' },
+      { type: 'routeClaimed', player: 's1', routeId: 'west', points: 7 },
+      { type: 'ticketsDrawn', player: 's0', count: 3 },
+      { type: 'ticketsKept', player: 's1', count: 2 },
+      { type: 'finalRoundStarted', by: 's1' },
+      { type: 'gameEnded' },
+    ];
     const leaky: Rules = {
       ...stubRules,
       apply: (state, player, action) => {
         const result = stubRules.apply(state, player, action);
         if (!result.ok) return result;
         const secret = { type: 'secretPeek', player, deck: state.deck } as unknown as GameEvent;
-        return { ...result, events: [secret, ...result.events] };
+        const events = expected.map((event) => ({
+          ...(event.type === 'cardDrawn' && event.from === 'deck' ? { ...event, card: state.deck[0]! } : event),
+          deck: state.deck,
+        }));
+        return { ...result, events: [secret, ...events] };
       },
     };
-    const { table, guests } = playWholeGame({ rules: leaky });
-    for (const guest of guests) {
-      expect(updatesIn(table.received(guest.id)).flatMap((u) => u.events).length).toBeGreaterThan(0);
-      expect(JSON.stringify(table.received(guest.id))).not.toContain('secretPeek');
-    }
+    const { table, ada, bo } = adaAndBoPlaying({ rules: leaky });
+    const cy = table.join('Cy');
+    const out = table.act(ada);
+    expect(recipients(out)).toEqual([ada, bo, cy]);
+    for (const delivery of out) expect(updateOf(delivery)?.events).toStrictEqual(expected);
   });
 
   it('never puts a Guest token in info() or a room message', () => {

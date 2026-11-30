@@ -1,20 +1,9 @@
 // A hidden-information guard (ADR-0001, pillar 1). The Rules interface has no
 // function that says which Game events a Player may see, so Rooms filters
-// them here, and fails closed: only event types known to be public pass. If
+// them here, and fails closed: only fields known to be public pass. If
 // the Rules ever offer such a function, Rooms uses that instead of this.
 
 import type { GameEvent } from '@rallare/engine';
-
-/** Game event types that anybody may see. A `cardDrawn` from the Deck is still hidden below. */
-const PUBLIC_EVENTS: ReadonlySet<string> = new Set<GameEvent['type']>([
-  'cardDrawn',
-  'marketReset',
-  'routeClaimed',
-  'ticketsDrawn',
-  'ticketsKept',
-  'finalRoundStarted',
-  'gameEnded',
-]);
 
 declare const checked: unique symbol;
 
@@ -29,8 +18,23 @@ export type PublicEvents = GameEvent[] & { readonly [checked]: true };
  */
 export function publicEvents(events: GameEvent[]): PublicEvents {
   return events.flatMap((event): GameEvent[] => {
-    if (!PUBLIC_EVENTS.has(event.type)) return [];
-    if (event.type === 'cardDrawn' && event.from === 'deck') return [{ ...event, card: 'hidden' }];
-    return [event];
+    switch (event.type) {
+      case 'cardDrawn':
+        if (event.from === 'deck') return [{ type: event.type, player: event.player, from: 'deck', card: 'hidden' }];
+        if (event.from === 'market') return [{ type: event.type, player: event.player, from: 'market', card: event.card }];
+        return [];
+      case 'routeClaimed':
+        return [{ type: event.type, player: event.player, routeId: event.routeId, points: event.points }];
+      case 'ticketsDrawn':
+      case 'ticketsKept':
+        return [{ type: event.type, player: event.player, count: event.count }];
+      case 'finalRoundStarted':
+        return [{ type: event.type, by: event.by }];
+      case 'marketReset':
+      case 'gameEnded':
+        return [{ type: event.type }];
+      default:
+        return [];
+    }
   }) as PublicEvents;
 }
