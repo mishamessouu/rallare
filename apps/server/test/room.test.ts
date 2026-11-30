@@ -935,6 +935,7 @@ describe('hidden information', () => {
       { type: 'ticketsDrawn', player: 's0', count: 3 },
       { type: 'ticketsKept', player: 's1', count: 2 },
       { type: 'finalRoundStarted', by: 's1' },
+      { type: 'turnSkipped', player: 's0' },
       { type: 'gameEnded' },
     ];
     const leaky: Rules = {
