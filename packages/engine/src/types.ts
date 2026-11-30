@@ -219,4 +219,6 @@ export interface FinalScore {
   longestLine: number;
   longestLineBonus: number;
   total: number;
+  /** 1 is the winner. Players tied on every tie-break share a rank, so a shared win is two or more 1s. */
+  rank: number;
 }

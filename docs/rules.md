@@ -101,6 +101,8 @@ The engine needs an answer for each of these. We picked the smallest safe one.
 - **A short market fills up again.** If the market has fewer than 5 cards
   because the deck and the discard pile were empty, it fills up from the
   cards paid for the next claimed route.
+- **No routes, no bonus:** if no player holds a route at the end, nobody
+  gets the longest line bonus.
 - **The final round starts once.** A second player who runs low in the final
   round does not start it again.
 
