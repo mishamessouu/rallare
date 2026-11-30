@@ -158,6 +158,31 @@ describe('Final score totals and the winner', () => {
     expect(scores.map(s => s.rank)).toEqual([2, 1]);
   });
 
+  describe('with a Longest line bonus of 0', () => {
+    const zeroBonus = (state: GameState): GameState => ({ ...state, rules: { ...state.rules, longestLineBonus: 0 } });
+
+    it('still breaks a tie on total with the Longest line holder', () => {
+      // p1: A-D, a line of 4 and 7 route points. p2: A-B, B-C, B-D, a line of 5 and 7 route points.
+      const players = [player('p1', { routeScore: 7 }), player('p2', { routeScore: 7 })];
+      const scores = score(zeroBonus(ended({ p1: ['AD'], p2: ['AB', 'BC', 'BD1'] }, players)));
+      expect(scores.map(s => s.longestLine)).toEqual([4, 5]);
+      expect(scores.map(s => s.total)).toEqual([7, 7]);
+      expect(scores.map(s => s.rank)).toEqual([2, 1]);
+    });
+
+    it('lets tied Longest line holders share a rank', () => {
+      // p1: A-B-C is 5. p2: D-E is 5.
+      const players = [player('p1', { routeScore: 6 }), player('p2', { routeScore: 6 })];
+      expect(score(zeroBonus(ended({ p1: ['AB', 'BC'], p2: ['DE'] }, players))).map(s => s.rank)).toEqual([1, 1]);
+    });
+
+    it('does not break a tie between two Players who do not hold the Longest line', () => {
+      // p1: A-B is 3. p2: B-D is 1. p3 holds the Longest line, C-D at 6, with fewer points.
+      const players = [player('p1', { routeScore: 5 }), player('p2', { routeScore: 5 }), player('p3', { routeScore: 1 })];
+      expect(score(zeroBonus(ended({ p1: ['AB'], p2: ['BD1'], p3: ['CD'] }, players))).map(s => s.rank)).toEqual([1, 1, 3]);
+    });
+  });
+
   it('shares the win when every tie-break is equal', () => {
     const players = [player('p1', { routeScore: 7 }), player('p2', { routeScore: 7 }), player('p3', { routeScore: 2 })];
     expect(score(ended({}, players)).map(s => s.rank)).toEqual([1, 1, 3]);

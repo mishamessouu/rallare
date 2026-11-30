@@ -105,7 +105,6 @@ Multi-context: Rules, Rooms, Board. See `docs/agents/domain.md`.
 | `GLOSSARY-MAP.md` | The three contexts and their seams |
 | `packages/engine` | Rules context: the pure engine, and its `GLOSSARY.md` |
 | `packages/maps` | Rules context: Map data and the Map validator. Design notes in its `DESIGN.md` |
-| `packages/bots` | Rules context: Bots and the bot-game test (to be made) |
 | `apps/server` | Rooms context: the Room server on Cloudflare, and its `GLOSSARY.md` |
 | `apps/client` | Board context: the 3D Claytable client, and its `GLOSSARY.md` |
 | `apps/hotseat` | Board context: the 2D Hot-seat table for local playtests |

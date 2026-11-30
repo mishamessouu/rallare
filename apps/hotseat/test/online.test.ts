@@ -141,6 +141,24 @@ describe('online Games', () => {
     expect(t.inbox.get('p1')!.slice(before)).toEqual([{ type: 'error', code: 'badMessage' }]);
   });
 
+  it('counts Turns the way the Host does: a skipped Turn is a Turn', () => {
+    const t = table();
+    for (let n = 0; n < 3; n++) step(t, n);
+    const host = t.game.host;
+    expect(host.state.phase).toBe('playing');
+    expect(latest(t, 'p1').turns).toBe(0);
+    // A bare table: one red card in the Market, nothing else to draw. Only the current Player holds cards.
+    const me = host.state.players[host.state.current]!.id;
+    const none = Object.fromEntries(Object.keys(host.state.players[0]!.hand).map((c) => [c, 0]));
+    host.state = {
+      ...host.state, deck: [], discard: [], market: ['red'], ticketPile: [],
+      players: host.state.players.map((p) => ({ ...p, hand: { ...p.hand, ...none, ...(p.id === me ? { red: 2 } : {}) } })),
+    };
+    send(t, me, { type: 'drawMarket', index: 0 });
+    // The Player's own Turn, and the two Turns of the Players who could not act.
+    expect(latest(t, me).turns).toBe(3);
+  });
+
   it('restores a Game from its Game record after a restart, to the same state and the same Seats', () => {
     const t = table(23, SEATS.slice(0, 2));
     for (let n = 0; n < 60; n++) step(t, n);
@@ -163,6 +181,24 @@ describe('online Games', () => {
     expect(got[0]!.view).toEqual(old.view);
     expect(got[0]!.legal).toEqual(old.legal);
     expect(fresh.connect('not-a-token', () => {})).toBeNull();
+  });
+
+  it('writes rules version 2 into new Game records, and still restores a record of rules version 1', () => {
+    // Games of the online stop-gap before rules version 2 wrote version 1, under the same rules.
+    const t = table(23, SEATS.slice(0, 2));
+    for (let n = 0; n < 30; n++) step(t, n);
+    const record = JSON.parse(t.saved.get(t.game.record.id)!) as GameRecord;
+    expect(record.rulesVersion).toBe(2);
+    const restored = new Games(US_MAP, { save: () => {} }).restore({ ...record, rulesVersion: 1 });
+    expect(restored.host.state.players).toEqual(t.game.host.state.players);
+    expect(restored.record.rulesVersion).toBe(1);
+  });
+
+  it('refuses a Game record of an unknown rules version with a clear error', () => {
+    const t = table(23, SEATS.slice(0, 2));
+    const record = JSON.parse(t.saved.get(t.game.record.id)!) as GameRecord;
+    expect(() => new Games(US_MAP, { save: () => {} }).restore({ ...record, rulesVersion: 3 }))
+      .toThrow(`Game ${record.id} has rules version 3; this engine replays rules versions 1, 2`);
   });
 
   it('refuses bad Host input with a plain message', () => {
