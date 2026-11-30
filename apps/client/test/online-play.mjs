@@ -18,8 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-process.env.PLAYWRIGHT_BROWSERS_PATH ??= '/data/cache/xdg/ms-playwright';
-const { chromium } = await import('playwright-core');
+import { chromium } from '../../hotseat/test/chromium.mjs';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const shots = fileURLToPath(new URL('shots/', import.meta.url));
