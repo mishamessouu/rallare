@@ -3,6 +3,16 @@ import { MESSAGE_MAX_BYTES, parseClientMessage } from '../src/protocol.js';
 
 const parse = (value: unknown) => parseClientMessage(JSON.stringify(value));
 
+/**
+ * A start message of exactly `bytes` UTF-8 bytes: padded with 'x' (1 byte
+ * each), and ending in `suffix`, which is `suffixBytes` bytes long.
+ */
+function paddedStart(bytes: number, suffix = '', suffixBytes = 0): string {
+  const head = '{"type":"start","pad":"';
+  const tail = '"}';
+  return head + 'x'.repeat(bytes - head.length - tail.length - suffixBytes) + suffix + tail;
+}
+
 describe('parseClientMessage', () => {
   it.each([
     [{ type: 'hello', name: 'Ada' }],
@@ -81,29 +91,25 @@ describe('parseClientMessage', () => {
   });
 
   it(`accepts a frame of exactly ${MESSAGE_MAX_BYTES} bytes and rejects one byte more, counting UTF-8 bytes`, () => {
-    // 'x' is 1 UTF-8 byte, 'é' is 2.
-    const frame = (bytes: number, char: 'x' | 'é' = 'x') => {
-      const head = '{"type":"start","pad":"';
-      const tail = '"}';
-      return head + char.repeat((bytes - head.length - tail.length) / (char === 'x' ? 1 : 2)) + tail;
-    };
-    expect(parseClientMessage(frame(16 * 1024)).ok).toBe(true);
-    expect(parseClientMessage(frame(16 * 1024 + 1))).toEqual({ ok: false, error: 'A message is at most 16384 bytes.' });
+    expect(parseClientMessage(paddedStart(MESSAGE_MAX_BYTES)).ok).toBe(true);
+    expect(parseClientMessage(paddedStart(MESSAGE_MAX_BYTES + 1))).toEqual({ ok: false, error: `A message is at most ${MESSAGE_MAX_BYTES} bytes.` });
     // 'é' is one UTF-16 unit but two UTF-8 bytes, so a short string can still be too large.
-    const wide = frame(16 * 1024 + 2, 'é');
-    expect(wide.length).toBeLessThan(16 * 1024);
+    const wide = paddedStart(MESSAGE_MAX_BYTES + 1, 'é'.repeat(8000), 16000);
+    expect(wide.length).toBeLessThan(MESSAGE_MAX_BYTES);
     expect(parseClientMessage(wide).ok).toBe(false);
   });
 
   it('counts a 4-byte emoji and a lone surrogate the way UTF-8 sends them', () => {
-    const head = '{"type":"start","pad":"';
-    const tail = '"}';
-    const room = 16 * 1024 - head.length - tail.length;
     // 🚂 is one code point of 4 bytes; a lone surrogate is sent as U+FFFD, 3 bytes.
-    expect(parseClientMessage(head + 'x'.repeat(room - 4) + '🚂' + tail).ok).toBe(true);
-    expect(parseClientMessage(head + 'x'.repeat(room - 3) + '🚂' + tail).ok).toBe(false);
-    expect(parseClientMessage(head + 'x'.repeat(room - 3) + '\uD800' + tail).ok).toBe(true);
-    expect(parseClientMessage(head + 'x'.repeat(room - 2) + '\uD800' + tail).ok).toBe(false);
+    expect(parseClientMessage(paddedStart(MESSAGE_MAX_BYTES, '🚂', 4)).ok).toBe(true);
+    expect(parseClientMessage(paddedStart(MESSAGE_MAX_BYTES + 1, '🚂', 4)).ok).toBe(false);
+    expect(parseClientMessage(paddedStart(MESSAGE_MAX_BYTES, '\uD800', 3)).ok).toBe(true);
+    expect(parseClientMessage(paddedStart(MESSAGE_MAX_BYTES + 1, '\uD800', 3)).ok).toBe(false);
+  });
+
+  it('counts the ref limit in characters, so 64 emoji fit and 65 do not', () => {
+    expect(parse({ type: 'start', ref: '🚂'.repeat(64) }).ok).toBe(true);
+    expect(parse({ type: 'start', ref: '🚂'.repeat(65) }).ok).toBe(false);
   });
 
   it('gives no ref for a frame it cannot read', () => {

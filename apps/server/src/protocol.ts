@@ -71,7 +71,6 @@ export type ClientMessageBody =
 
 /** `ref` is any short string the client picks. An error about the message echoes it. */
 export type ClientMessage = ClientMessageBody & { ref?: string };
-export type HelloMessage = Extract<ClientMessage, { type: 'hello' }>;
 
 // ---- Server to client ----
 
@@ -94,13 +93,6 @@ export type ErrorReason = { code: Exclude<ErrorCode, 'illegalAction'> } | { code
 
 export type ErrorMessage = { type: 'error'; message: string; ref?: string } & ErrorReason;
 
-/** The error message for a request; `ref` is echoed when the request had one. */
-export function errorMessage(reason: ErrorReason, message: string, ref?: string): ErrorMessage {
-  const body: ErrorMessage = { type: 'error', ...reason, message };
-  if (ref !== undefined) body.ref = ref;
-  return body;
-}
-
 /**
  * What one accepted Action means for one Guest: the Game events they may see.
  * A Guest in a Seat also gets their own Player view and their legal Actions,
@@ -121,15 +113,16 @@ export type ServerMessage =
 
 // ---- Parsing ----
 
-/** The result of one parse step: a value, or why the input is not one. */
-type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
+/**
+ * The result of parsing, at every level: the message (or the part of it),
+ * or why the input is not one. A failure carries the request's `ref` when
+ * the parser could read it.
+ */
+type Parsed<T> = { ok: true; message: T } | { ok: false; error: string; ref?: string };
+export type ParseResult = Parsed<ClientMessage>;
 
-const parsed = <T>(value: T): Parsed<T> => ({ ok: true, value });
+const parsed = <T>(message: T): Parsed<T> => ({ ok: true, message });
 const failed = (error: string): { ok: false; error: string } => ({ ok: false, error });
-
-export type ParseResult =
-  | { ok: true; message: ClientMessage }
-  | { ok: false; error: string; ref?: string };
 
 // Sanity bounds only: they keep junk small. The Rules decide what is legal.
 /** The highest Market index the parser lets through. */
@@ -188,12 +181,13 @@ export function parseClientMessage(frame: string | ArrayBuffer): ParseResult {
 
   let ref: string | undefined;
   if (data.ref !== undefined && data.ref !== null) {
-    if (typeof data.ref !== 'string' || data.ref.length > REF_MAX) return failed(`ref must be a string of at most ${REF_MAX} characters.`);
+    // Characters are code points, so an emoji counts once.
+    if (typeof data.ref !== 'string' || [...data.ref].length > REF_MAX) return failed(`ref must be a string of at most ${REF_MAX} characters.`);
     ref = data.ref;
   }
   const body = parseBody(data);
-  if (!body.ok) return ref === undefined ? body : { ...body, ref };
-  return { ok: true, message: ref === undefined ? body.value : { ...body.value, ref } };
+  if (ref === undefined) return body;
+  return body.ok ? parsed({ ...body.message, ref }) : { ...body, ref };
 }
 
 function parseBody(data: Fields): Parsed<ClientMessageBody> {
@@ -215,7 +209,7 @@ function parseBody(data: Fields): Parsed<ClientMessageBody> {
       return parsed({ type: data.type });
     case 'action': {
       const action = parseAction(data.action);
-      return action.ok ? parsed({ type: 'action', action: action.value }) : action;
+      return action.ok ? parsed({ type: 'action', action: action.message }) : action;
     }
     default:
       return failed('Unknown message type.');
@@ -229,7 +223,7 @@ const ACTION_PARSERS = {
   drawDeck: () => parsed({ type: 'drawDeck' }),
   drawTickets: () => parsed({ type: 'drawTickets' }),
   drawMarket: (data) => {
-    if (!isIntIn(data.index, 0, MARKET_INDEX_MAX)) return failed('drawMarket needs a market index.');
+    if (!isCountUpTo(data.index, MARKET_INDEX_MAX)) return failed('drawMarket needs a market index.');
     return parsed({ type: 'drawMarket', index: data.index });
   },
   keepTickets: (data) => {
@@ -245,7 +239,7 @@ const ACTION_PARSERS = {
     const cards: Partial<Record<Card, number>> = {};
     for (const [card, count] of Object.entries(data.cards)) {
       if (!isCard(card)) return failed(`Unknown Train card: ${card.slice(0, ERROR_PREVIEW_LENGTH)}.`);
-      if (!isIntIn(count, 0, CARD_COUNT_MAX)) return failed('Train card counts must be whole numbers.');
+      if (!isCountUpTo(count, CARD_COUNT_MAX)) return failed('Train card counts must be whole numbers.');
       cards[card] = count;
     }
     return parsed({ type: 'claimRoute', routeId: data.routeId, cards });
@@ -267,8 +261,9 @@ function isNonEmptyStringWithin(value: unknown, maxLength: number): value is str
   return typeof value === 'string' && value.length > 0 && value.length <= maxLength;
 }
 
-function isIntIn(value: unknown, min: number, max: number): value is number {
-  return Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
+/** A whole number from 0 to `max`. */
+function isCountUpTo(value: unknown, max: number): value is number {
+  return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= max;
 }
 
 function isSeatIndex(value: unknown): value is SeatIndex {
