@@ -11,7 +11,7 @@ The name comes from the Swedish word for the workers who built the railways.
 
 Day one. The rules, the architecture, and the first tasks are written down.
 The 3D Look is Claytable (ADR-0004), on React Three Fiber (ADR-0006).
-Rules, Map data, Rooms, Bots, and the Board can all start now.
+Rules, Map data, Rooms, and the Board can all start now.
 
 ## Start here
 

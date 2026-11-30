@@ -7,7 +7,7 @@ import { DEFAULT_RULES, RULES_VERSION } from '../src/rules.js';
 // Issue tests use the richer fixtures in fixtures.ts.
 function state(overrides: Partial<GameState> = {}): GameState {
   const hand = { red: 0, orange: 0, yellow: 0, green: 0, blue: 0, purple: 0, black: 0, white: 0, wild: 0 };
-  const player = (id: string) => ({ id, name: id, color: '#888', bot: false, trainPieces: 45, hand: { ...hand },
+  const player = (id: string) => ({ id, name: id, color: '#888', trainPieces: 45, hand: { ...hand },
     tickets: [], pendingTickets: [], routeScore: 0 });
   return {
     rulesVersion: RULES_VERSION,

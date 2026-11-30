@@ -6,7 +6,6 @@ Rules, Rooms, and Board. `GLOSSARY-MAP.md` names them and their seams.
 ```
 packages/engine   Rules: the pure engine (setup, apply, view, legalActions, score)
 packages/maps     Rules: Map JSON files and the Map validator
-packages/bots     Rules: Bots that choose legal Actions; the bot-game runner
 apps/server       Rooms: Cloudflare Worker, one Durable Object for each Room
 apps/client       Board: the 3D Claytable client on React Three Fiber (ADR-0006)
 prototypes        Throwaway prototypes we learn from. Never imported.
@@ -30,9 +29,13 @@ score(state: GameState): FinalScore[]
   that happened, or a Rule error: a code for the Board to translate and an
   English message for logs. Rules never return text for a Player.
 - The random generator state lives inside `GameState`. No other randomness.
-- `legalActions` lets Bots and tests explore the Game without knowing rules.
-- A Game record (Seed, Map, rules version, Actions) replays to the same
-  Game. The server stores it; replays and bug reports come from it.
+- `legalActions` lets the Board highlight legal moves and lets tests explore
+  the Game without knowing rules.
+- A Game record replays to the same Game. It holds the full `GameConfig`
+  (Seed, Map, Seats in order, rule overrides), the rules version, and the
+  ordered list of accepted `{ player, action }` entries. The Player matters
+  because starting Destination tickets are kept in any order. The server
+  stores it; replays and bug reports come from it.
 - Each Action has its own file inside the engine. Those files are
   implementation. Tests go through `apply`, like every other caller.
 
@@ -43,15 +46,13 @@ in Durable Object storage, so a room survives a restart.
 
 1. The Host creates a Room and gets a Room code and a Join link.
 2. Each Guest opens the Join link, picks a Seat and a name. No accounts in v1.
-3. Empty Seats can take a Bot.
-4. The Host starts the Game. Each Seat becomes a Player. The server calls `setup`.
-5. A client sends `{ type: "action", action }` over a WebSocket.
-6. The server calls `apply`. On success it sends each connected player their
+3. The Host starts the Game. Each Seat becomes a Player. The server calls `setup`.
+4. A client sends `{ type: "action", action }` over a WebSocket.
+5. The server calls `apply`. On success it sends each connected player their
    own `view`, their `legalActions`, and the public events. On error it
    sends the Rule error only to the sender.
-7. A Guest who reconnects gets their Player view again.
-8. A Turn timer runs. When a Connection is lost or the timer ends, a Bot
-   plays that Seat until the Guest comes back (`docs/pillars.md`, pillar 5).
+6. A Guest who reconnects gets their Player view again. Until then the Game
+   waits for them. No Bot plays in their place.
 
 The full message protocol goes in `apps/server/PROTOCOL.md` with the first
 server pull request.
@@ -69,8 +70,9 @@ on screen comes from one message table, and every Card colour has a symbol.
 
 - A test for every rule, written first (`tdd` skill), through the Rules
   interface, in `packages/engine/test`.
-- The bot-game test: four bots play many full games with fixed seeds. Every
-  game must end, every action must be legal, and the scores must add up.
+- The random-play test: a test picks random legal Actions for four Players
+  through many seeded Games. Every Game must end, every Action must be
+  legal, and the scores must add up. It is a test, not a Bot.
   This runs in CI on every pull request.
 
 ## Hosting

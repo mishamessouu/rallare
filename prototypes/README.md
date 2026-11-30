@@ -13,9 +13,11 @@ how to add a Prop: a new one took 8 lines in 2 files.
 It is the starting point for `apps/client`. It does not yet follow every
 rule in ADR-0004: its Tracks are straight, so Slots differ in length.
 
-To run it, install the packages it imports (`three`, `react`, `react-dom`,
-`@react-three/fiber`, `vite`, `@vitejs/plugin-react`) in a scratch folder,
-copy this folder in, and run Vite.
+To run it, copy the whole `prototypes/` folder to a scratch folder, so
+`scene.json` stays next to `claytable/`. Both `src/board.ts` and
+`src/main.tsx` import `../../scene.json`. In `prototypes/claytable/`,
+install the packages it imports (`three`, `react`, `react-dom`,
+`@react-three/fiber`, `vite`, `@vitejs/plugin-react`) and run `npx vite`.
 
 The other five Looks and the Babylon.js and PlayCanvas engine builds stay
 in Misha's local prototype folder. ADR-0004 and ADR-0006 record what we

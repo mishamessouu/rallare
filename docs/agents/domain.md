@@ -19,7 +19,7 @@ documentation. This repo is **multi-context**.
 /
 ├── GLOSSARY-MAP.md
 ├── docs/adr/                         ← system-wide decisions
-├── packages/engine/GLOSSARY.md       ← Rules (maps and bots use it too)
+├── packages/engine/GLOSSARY.md       ← Rules (maps use it too)
 ├── apps/server/GLOSSARY.md           ← Rooms
 └── apps/client/GLOSSARY.md           ← Board
 ```

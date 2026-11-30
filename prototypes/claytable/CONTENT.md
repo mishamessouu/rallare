@@ -20,15 +20,18 @@
 
 ## Check the result
 
-Build from the claytable folder.
+Set up a scratch folder as `prototypes/README.md` says, then start Vite
+from the claytable folder.
 
-    npx vite build
+    npx vite
 
-Run the check from the prototype root.
+Open the address Vite prints. Check that the board shows eight Cities and
+fifteen Routes, that clicking the claim button drops clay Wagons onto the
+Denver to Chicago Route, and that the browser console has no errors.
+Compare the board with `shot.png`.
 
-    node scripts/check.mjs looks/claytable
-
-Inspect `looks/claytable/shot.png` after the claim animation.
+The automated check that made `shot.png` lives in the team's local
+prototype folder, not in this repo. `apps/client` gets its own check (#15).
 
 ## Content test
 

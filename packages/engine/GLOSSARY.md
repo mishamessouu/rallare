@@ -10,13 +10,8 @@ One match from setup to final scoring.
 _Avoid_: match, session, round
 
 **Player**:
-One of two to four participants in a Game, with a player colour. The Rules
-context does not know whether a person or a Bot plays.
+One of two to four people in a Game, with a player colour.
 _Avoid_: user, seat, participant
-
-**Bot**:
-A program that plays a Player by choosing from the legal Actions.
-_Avoid_: AI, computer player, NPC
 
 **Turn**:
 One Player's single choice: draw Train cards, claim a Route, or draw
@@ -123,6 +118,7 @@ message for logs.
 _Avoid_: exception, failure, error message
 
 **Game record**:
-The Seed, the Map, the rules version, and every Action of one Game.
-Replaying it gives the same Game.
+Everything needed to replay one Game: its setup input (Seed, Map, Seats in
+order, rule overrides), the rules version, and every accepted Action in
+order with the Player who took it.
 _Avoid_: log, history, save

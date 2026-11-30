@@ -27,7 +27,7 @@ A person in a Room, with a display name and no account.
 _Avoid_: user, account, member
 
 **Seat**:
-One of up to four places at the table. A Guest or a Bot sits in it. A Seat
+One of up to four places at the table. A Guest sits in it. A Seat
 becomes a Player when the Game starts.
 _Avoid_: slot (Board uses Slot), player (Rules uses Player)
 
