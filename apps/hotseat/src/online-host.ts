@@ -20,7 +20,14 @@ const ui = {
   error: null as string | null,
   busy: false,
   links: null as HostLinks | null,
+  /** True once the server shows that it serves the 3D Board (apps/client). Until then the links open the 2D board. */
+  board3d: false,
 };
+
+/** A Seat link opens the 3D Board at `board`, the 2D board at `play`. Both take the same `?seat=` token. */
+function boardPath(path: string): string {
+  return path.replace(/^play\?/, 'board?');
+}
 
 const app = document.getElementById('app') as HTMLElement;
 
@@ -54,7 +61,8 @@ function startScreen(): string {
 
 function linksScreen(links: HostLinks): string {
   const rows = links.seats.map((s) => {
-    const url = new URL(s.path, location.href).href;
+    const flat = new URL(s.path, location.href).href;
+    const url = ui.board3d ? new URL(boardPath(s.path), location.href).href : flat;
     return `<div class="link-row" data-player="${s.player}">
       <span class="dot" style="background:${s.color}"></span>
       <strong>${esc(s.name)}</strong>
@@ -62,12 +70,14 @@ function linksScreen(links: HostLinks): string {
       <input type="text" readonly value="${esc(url)}" data-link="${s.player}">
       <button data-copy="${s.player}">Copy</button>
       <a href="${esc(url)}" target="_blank" rel="noopener">Open</a>
+      ${ui.board3d ? `<a href="${esc(flat)}" target="_blank" rel="noopener" data-link2d="${s.player}" title="The flat board, if the 3D board does not run on this computer">2D board</a>` : ''}
     </div>`;
   }).join('');
   return `<div class="start links">
     <h1>Send each Player their link</h1>
     <p>Each link is a secret Seat. Anyone with a link plays that Seat, so send it only to that Player.
     Keep this page: its address shows these links again. Seed ${links.seed}.</p>
+    ${ui.board3d ? '<p>Each link opens the 3D board. If it does not run on a computer, that Player can use the 2D board link: it is the same Seat.</p>' : ''}
     ${rows}
   </div>`;
 }
@@ -146,8 +156,20 @@ app.addEventListener('input', (e) => {
   if (el.dataset.seed !== undefined) ui.seed = Number(el.value);
 });
 
+/** Ask once whether this server serves the 3D Board. */
+async function detectBoard(): Promise<void> {
+  try {
+    const res = await fetch('board', { cache: 'no-store' });
+    ui.board3d = res.ok && (res.headers.get('content-type') ?? '').includes('text/html');
+  } catch {
+    ui.board3d = false;
+  }
+  if (ui.links) render();
+}
+
 const hostToken = new URLSearchParams(location.search).get('host');
 render();
+void detectBoard();
 if (hostToken) void refresh(hostToken);
 setInterval(() => {
   const token = ui.links?.hostToken ?? hostToken;

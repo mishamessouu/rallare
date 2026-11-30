@@ -4,8 +4,9 @@
 // when the Rooms server (apps/server, #8 #20 #21) lands.
 //
 // Env: PORT (default 8122), HOST (default 127.0.0.1), DATA_DIR (default
-// ~/.local/share/rallare-online/games), STATIC_DIR (default: the built dist/).
-import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+// ~/.local/share/rallare-online/games), STATIC_DIR (default: the built dist/),
+// CLIENT_DIR (default: the built 3D Board, apps/client/dist/).
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -18,6 +19,8 @@ const PORT = Number(process.env.PORT ?? 8122);
 const HOST = process.env.HOST ?? '127.0.0.1';
 const DATA_DIR = resolve(process.env.DATA_DIR ?? join(homedir(), '.local/share/rallare-online/games'));
 const STATIC_DIR = resolve(process.env.STATIC_DIR ?? fileURLToPath(new URL('..', import.meta.url)));
+// The 3D Board (apps/client) builds board.html and board-assets/ on its own.
+const CLIENT_DIR = resolve(process.env.CLIENT_DIR ?? fileURLToPath(new URL('../../../client/dist', import.meta.url)));
 const HEARTBEAT_MS = 25_000;
 const MAX_BODY = 4096;
 
@@ -54,9 +57,9 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon',
 };
 
-function sendFile(res: ServerResponse, relative: string): void {
-  const file = normalize(join(STATIC_DIR, relative));
-  if (!file.startsWith(STATIC_DIR + sep) || file.startsWith(join(STATIC_DIR, 'server') + sep)) return notFound(res);
+function sendFile(res: ServerResponse, relative: string, dir = STATIC_DIR): void {
+  const file = normalize(join(dir, relative));
+  if (!file.startsWith(dir + sep) || file.startsWith(join(dir, 'server') + sep)) return notFound(res);
   try {
     const body = readFileSync(file);
     const html = extname(file) === '.html';
@@ -98,6 +101,8 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
   if (req.method === 'GET' && url.pathname === '/') return sendFile(res, 'online.html');
   if (req.method === 'GET' && url.pathname === '/play') return sendFile(res, 'play.html');
+  if (req.method === 'GET' && url.pathname === '/board') return sendFile(res, 'board.html', CLIENT_DIR);
+  if (req.method === 'GET' && url.pathname.startsWith('/board-assets/')) return sendFile(res, decodeURIComponent(url.pathname.slice(1)), CLIENT_DIR);
   if (req.method === 'GET' && url.pathname.startsWith('/assets/')) return sendFile(res, decodeURIComponent(url.pathname.slice(1)));
   if (req.method === 'GET' && url.pathname === '/healthz') return json(res, 200, { ok: true, games: games.size });
   if (req.method === 'POST' && url.pathname === '/api/games') {
@@ -153,6 +158,7 @@ const heartbeat = setInterval(() => {
 
 server.listen(PORT, HOST, () => {
   console.log(`rallare online (stop-gap, #42): http://${HOST}:${PORT}  data ${DATA_DIR}  restored ${games.size} Games`);
+  if (!existsSync(join(CLIENT_DIR, 'board.html'))) console.log(`no 3D Board in ${CLIENT_DIR}: run npm run build -w apps/client. The Host page then links to the 2D board.`);
 });
 
 function stop(): void {

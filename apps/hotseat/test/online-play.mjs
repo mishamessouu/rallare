@@ -29,7 +29,8 @@ if (!process.env.SKIP_BUILD) {
   if (build.status !== 0) process.exit(1);
 }
 
-const port = await new Promise((done) => {
+// PORT picks the port; without it, any free port.
+const port = process.env.PORT ? Number(process.env.PORT) : await new Promise((done) => {
   const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => done(p)); });
 });
 const dataDir = mkdtempSync(join(tmpdir(), 'rallare-online-test-'));
@@ -118,7 +119,8 @@ try {
   await host.fill('[data-seed]', '2026');
   await host.click('[data-action="create"]');
   await host.waitForSelector('.link-row');
-  const links = await host.$$eval('.link-row', (rows) => rows.map((r) => ({ name: r.querySelector('strong').textContent, url: r.querySelector('input').value })));
+  // The 2D board: the row's 2D link when the server also serves the 3D Board, else the main link.
+  const links = await host.$$eval('.link-row', (rows) => rows.map((r) => ({ name: r.querySelector('strong').textContent, url: r.querySelector('[data-link2d]')?.href ?? r.querySelector('input').value })));
   check(links.length === 3, `the Host page lists ${links.length} Seat links`);
   check(new Set(links.map((l) => l.url)).size === 3 && links.every((l) => /play\?seat=[0-9a-f]{32}$/.test(l.url)), 'each Seat link has its own secret token');
   await shot(host, '01-host-links');
