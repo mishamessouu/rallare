@@ -11,7 +11,7 @@
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p packages/maps/scripts/tsconfig.json && tsc -p apps/hotseat/tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p packages/maps/scripts/tsconfig.json && tsc -p apps/hotseat/tsconfig.json && tsc -p apps/hotseat/online/tsconfig.json"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
