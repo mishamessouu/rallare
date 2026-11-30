@@ -1,7 +1,7 @@
 // Draw and keep Destination tickets, at the start and mid-Game. Issue #5.
 import { endTurn } from '../turn.js';
 import { fail, type ActionHandler } from './handler.js';
-import type { GameState, PlayerState } from '../types.js';
+import type { Action, GameState, PlayerState, TicketId } from '../types.js';
 
 /** Draw up to `ticketDraw.draw` tickets from the top of the pile. The Turn waits for keepTickets. */
 export const drawTickets: ActionHandler<'drawTickets'> = (state, player) => {
@@ -30,9 +30,7 @@ export const keepTickets: ActionHandler<'keepTickets'> = (state, player, action)
   const stray = kept.find(id => !pending.includes(id));
   if (stray !== undefined) return fail('ticketNotPending', `${stray} is not one of the drawn Destination tickets`);
   const starting = state.phase === 'choosingTickets';
-  const { keepAtLeast } = starting ? state.rules.startingTickets : state.rules.ticketDraw;
-  // A short pile can deal fewer tickets than the minimum: then keep them all.
-  const minimum = Math.min(keepAtLeast, pending.length);
+  const minimum = minimumKept(state, pending);
   if (kept.length < minimum) return fail('tooFewTicketsKept', `keep at least ${minimum} Destination tickets`);
 
   const players = replace(state.players, player, { ...me, tickets: [...me.tickets, ...kept], pendingTickets: [] });
@@ -52,4 +50,29 @@ export const keepTickets: ActionHandler<'keepTickets'> = (state, player, action)
 
 function replace(players: PlayerState[], index: number, player: PlayerState): PlayerState[] {
   return players.map((p, i) => (i === index ? player : p));
+}
+
+function minimumKept(state: GameState, pending: TicketId[]): number {
+  const rules = state.phase === 'choosingTickets' ? state.rules.startingTickets : state.rules.ticketDraw;
+  return Math.min(rules.keepAtLeast, pending.length);
+}
+
+export function ticketChoices(state: GameState, pending: TicketId[]): Action[] {
+  if (!pending.length) return [];
+  const minimum = minimumKept(state, pending);
+  const choices: Action[] = [];
+  const kept: TicketId[] = [];
+  function visit(index: number): void {
+    if (kept.length + pending.length - index < minimum) return;
+    if (index === pending.length) {
+      choices.push({ type: 'keepTickets', ticketIds: [...kept] });
+      return;
+    }
+    kept.push(pending[index]!);
+    visit(index + 1);
+    kept.pop();
+    visit(index + 1);
+  }
+  visit(0);
+  return choices;
 }
