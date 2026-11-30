@@ -1,0 +1,179 @@
+// Types shared by the engine, the server, the client, and the bots.
+// The words follow CONTEXT.md. The engine-core issue may refine these types;
+// change them in a pull request and say why.
+
+export const CARD_COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'black', 'white'] as const;
+export type CardColor = (typeof CARD_COLORS)[number];
+/** A train card. 'wild' counts as any colour. */
+export type Card = CardColor | 'wild';
+/** 'grey' routes take cards of any one colour. */
+export type RouteColor = CardColor | 'grey';
+
+export type CityId = string;
+export type RouteId = string;
+export type TicketId = string;
+export type PlayerId = string;
+
+// ---- Map (pure data, see packages/maps) ----
+
+export interface City {
+  id: CityId;
+  name: string;
+  lon: number;
+  lat: number;
+}
+
+export interface Route {
+  id: RouteId;
+  a: CityId;
+  b: CityId;
+  /** Number of slots, 1 to 6. */
+  length: number;
+  color: RouteColor;
+  /** The other route of a double route, if any. */
+  parallel?: RouteId;
+}
+
+export interface DestinationTicket {
+  id: TicketId;
+  a: CityId;
+  b: CityId;
+  points: number;
+}
+
+export interface GameMap {
+  id: string;
+  name: string;
+  cities: City[];
+  routes: Route[];
+  tickets: DestinationTicket[];
+}
+
+// ---- Config ----
+
+export interface RulesConfig {
+  trainPieces: number;
+  cardsPerColor: number;
+  wildCards: number;
+  startingHand: number;
+  marketSize: number;
+  /** Wild cards in the market that force a new market. */
+  marketWildLimit: number;
+  startingTickets: { draw: number; keepAtLeast: number };
+  ticketDraw: { draw: number; keepAtLeast: number };
+  /** The final round starts when a player ends a turn with this many pieces or fewer. */
+  finalRoundAt: number;
+  longestLineBonus: number;
+  /** Points by route length: routePoints[length]. */
+  routePoints: Record<number, number>;
+}
+
+export interface SeatConfig {
+  id: PlayerId;
+  name: string;
+  color: string;
+  bot?: boolean;
+}
+
+export interface GameConfig {
+  seed: number;
+  map: GameMap;
+  seats: SeatConfig[];
+  rules?: Partial<RulesConfig>;
+}
+
+// ---- State ----
+
+export type Hand = Record<Card, number>;
+
+export interface PlayerState {
+  id: PlayerId;
+  name: string;
+  color: string;
+  bot: boolean;
+  trainPieces: number;
+  hand: Hand;
+  tickets: TicketId[];
+  /** Tickets drawn but not yet kept or returned. */
+  pendingTickets: TicketId[];
+  routeScore: number;
+}
+
+export type Phase = 'choosingTickets' | 'playing' | 'finalRound' | 'ended';
+
+export interface GameState {
+  map: GameMap;
+  rules: RulesConfig;
+  /** State of the seeded random generator. The only source of randomness. */
+  rng: number;
+  phase: Phase;
+  players: PlayerState[];
+  /** Index into players of whose turn it is. */
+  current: number;
+  deck: Card[];
+  discard: Card[];
+  market: Card[];
+  ticketPile: TicketId[];
+  claims: Record<RouteId, PlayerId>;
+  /** Cards drawn so far this turn (0 or 1) when a draw is in progress. */
+  drawsThisTurn: number;
+  /** Turns left in the final round, or null before it starts. */
+  finalTurnsLeft: number | null;
+}
+
+// ---- Actions and results ----
+
+export type Action =
+  | { type: 'keepTickets'; ticketIds: TicketId[] }
+  | { type: 'drawMarket'; index: number }
+  | { type: 'drawDeck' }
+  | { type: 'claimRoute'; routeId: RouteId; cards: Partial<Hand> }
+  | { type: 'drawTickets' };
+
+export type GameEvent =
+  | { type: 'cardDrawn'; player: PlayerId; card: Card | 'hidden'; from: 'market' | 'deck' }
+  | { type: 'marketReset' }
+  | { type: 'routeClaimed'; player: PlayerId; routeId: RouteId; points: number }
+  | { type: 'ticketsDrawn'; player: PlayerId; count: number }
+  | { type: 'ticketsKept'; player: PlayerId; count: number }
+  | { type: 'finalRoundStarted'; by: PlayerId }
+  | { type: 'gameEnded' };
+
+export type ApplyResult =
+  | { ok: true; state: GameState; events: GameEvent[] }
+  | { ok: false; error: string };
+
+export interface OpponentView {
+  id: PlayerId;
+  name: string;
+  color: string;
+  bot: boolean;
+  trainPieces: number;
+  handSize: number;
+  ticketCount: number;
+  routeScore: number;
+}
+
+/** What one player may see. Never contains other players' hands or tickets. */
+export interface PlayerView {
+  me: PlayerState;
+  opponents: OpponentView[];
+  phase: Phase;
+  currentPlayer: PlayerId;
+  market: Card[];
+  deckSize: number;
+  ticketPileSize: number;
+  claims: Record<RouteId, PlayerId>;
+  finalTurnsLeft: number | null;
+}
+
+export interface FinalScore {
+  player: PlayerId;
+  routePoints: number;
+  ticketsCompleted: TicketId[];
+  ticketsFailed: TicketId[];
+  ticketPoints: number;
+  longestLine: number;
+  longestLineBonus: number;
+  total: number;
+}
