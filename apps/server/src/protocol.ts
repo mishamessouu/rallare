@@ -113,16 +113,17 @@ export type ServerMessage =
 
 // ---- Parsing ----
 
-/**
- * The result of parsing, at every level: the message (or the part of it),
- * or why the input is not one. A failure carries the request's `ref` when
- * the parser could read it.
- */
-type Parsed<T> = { ok: true; message: T } | { ok: false; error: string; ref?: string };
-export type ParseResult = Parsed<ClientMessage>;
+/** Why the input is not what a parse step wanted. */
+type ParseFailure = { ok: false; error: string };
 
-const parsed = <T>(message: T): Parsed<T> => ({ ok: true, message });
-const failed = (error: string): { ok: false; error: string } => ({ ok: false, error });
+/** One parse step: the parsed value, or why the input is not one. */
+type Parsed<T> = { ok: true; value: T } | ParseFailure;
+
+/** What the parser makes of one frame. A failure carries the request's `ref` when the parser could read it. */
+export type ParseResult = { ok: true; message: ClientMessage } | (ParseFailure & { ref?: string });
+
+const parsed = <T>(value: T): Parsed<T> => ({ ok: true, value });
+const failed = (error: string): ParseFailure => ({ ok: false, error });
 
 // Sanity bounds only: they keep junk small. The Rules decide what is legal.
 /** The highest Market index the parser lets through. */
@@ -186,8 +187,8 @@ export function parseClientMessage(frame: string | ArrayBuffer): ParseResult {
     ref = data.ref;
   }
   const body = parseBody(data);
-  if (ref === undefined) return body;
-  return body.ok ? parsed({ ...body.message, ref }) : { ...body, ref };
+  const withRef = ref === undefined ? {} : { ref };
+  return body.ok ? { ok: true, message: { ...body.value, ...withRef } } : { ...body, ...withRef };
 }
 
 function parseBody(data: Fields): Parsed<ClientMessageBody> {
@@ -209,7 +210,7 @@ function parseBody(data: Fields): Parsed<ClientMessageBody> {
       return parsed({ type: data.type });
     case 'action': {
       const action = parseAction(data.action);
-      return action.ok ? parsed({ type: 'action', action: action.message }) : action;
+      return action.ok ? parsed({ type: 'action', action: action.value }) : action;
     }
     default:
       return failed('Unknown message type.');
@@ -223,7 +224,7 @@ const ACTION_PARSERS = {
   drawDeck: () => parsed({ type: 'drawDeck' }),
   drawTickets: () => parsed({ type: 'drawTickets' }),
   drawMarket: (data) => {
-    if (!isCountUpTo(data.index, MARKET_INDEX_MAX)) return failed('drawMarket needs a market index.');
+    if (!isWholeNumberUpTo(data.index, MARKET_INDEX_MAX)) return failed('drawMarket needs a market index.');
     return parsed({ type: 'drawMarket', index: data.index });
   },
   keepTickets: (data) => {
@@ -239,7 +240,7 @@ const ACTION_PARSERS = {
     const cards: Partial<Record<Card, number>> = {};
     for (const [card, count] of Object.entries(data.cards)) {
       if (!isCard(card)) return failed(`Unknown Train card: ${card.slice(0, ERROR_PREVIEW_LENGTH)}.`);
-      if (!isCountUpTo(count, CARD_COUNT_MAX)) return failed('Train card counts must be whole numbers.');
+      if (!isWholeNumberUpTo(count, CARD_COUNT_MAX)) return failed('Train card counts must be whole numbers.');
       cards[card] = count;
     }
     return parsed({ type: 'claimRoute', routeId: data.routeId, cards });
@@ -262,7 +263,7 @@ function isNonEmptyStringWithin(value: unknown, maxLength: number): value is str
 }
 
 /** A whole number from 0 to `max`. */
-function isCountUpTo(value: unknown, max: number): value is number {
+function isWholeNumberUpTo(value: unknown, max: number): value is number {
   return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= max;
 }
 

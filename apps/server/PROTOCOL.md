@@ -30,7 +30,8 @@ client's address plus the Room code; the server does not make links.
 
 Every message both ways is one JSON object with a `type`. A client message is
 at most 16 KiB. A client message may carry `ref`, a string of at most 64
-characters (Unicode code points, so an emoji counts as one; it may be empty;
+characters, counted as Unicode code points (`🚂` counts 1, but an emoji
+sequence such as a flag counts each code point in it; it may be empty;
 `null` counts as no `ref`). If the server answers that message with an
 `error`, the error carries the same `ref`. An
 error for a message that is too large or binary has no `ref`: the server

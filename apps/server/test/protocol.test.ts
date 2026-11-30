@@ -3,13 +3,20 @@ import { MESSAGE_MAX_BYTES, parseClientMessage } from '../src/protocol.js';
 
 const parse = (value: unknown) => parseClientMessage(JSON.stringify(value));
 
+// The runtime has TextEncoder; the plain ES2023 types this package checks against do not.
+declare class TextEncoder {
+  encode(text: string): Uint8Array;
+}
+
 /**
  * A start message of exactly `bytes` UTF-8 bytes: padded with 'x' (1 byte
- * each), and ending in `suffix`, which is `suffixBytes` bytes long.
+ * each), and ending in `suffix`. The suffix is measured by the runtime's own
+ * encoder, not by the parser's counter, so the test checks the counter.
  */
-function paddedStart(bytes: number, suffix = '', suffixBytes = 0): string {
+function paddedStart(bytes: number, suffix = ''): string {
   const head = '{"type":"start","pad":"';
   const tail = '"}';
+  const suffixBytes = new TextEncoder().encode(suffix).length;
   return head + 'x'.repeat(bytes - head.length - tail.length - suffixBytes) + suffix + tail;
 }
 
@@ -94,17 +101,17 @@ describe('parseClientMessage', () => {
     expect(parseClientMessage(paddedStart(MESSAGE_MAX_BYTES)).ok).toBe(true);
     expect(parseClientMessage(paddedStart(MESSAGE_MAX_BYTES + 1))).toEqual({ ok: false, error: `A message is at most ${MESSAGE_MAX_BYTES} bytes.` });
     // 'é' is one UTF-16 unit but two UTF-8 bytes, so a short string can still be too large.
-    const wide = paddedStart(MESSAGE_MAX_BYTES + 1, 'é'.repeat(8000), 16000);
+    const wide = paddedStart(MESSAGE_MAX_BYTES + 1, 'é'.repeat(8000));
     expect(wide.length).toBeLessThan(MESSAGE_MAX_BYTES);
     expect(parseClientMessage(wide).ok).toBe(false);
   });
 
   it('counts a 4-byte emoji and a lone surrogate the way UTF-8 sends them', () => {
     // 🚂 is one code point of 4 bytes; a lone surrogate is sent as U+FFFD, 3 bytes.
-    expect(parseClientMessage(paddedStart(MESSAGE_MAX_BYTES, '🚂', 4)).ok).toBe(true);
-    expect(parseClientMessage(paddedStart(MESSAGE_MAX_BYTES + 1, '🚂', 4)).ok).toBe(false);
-    expect(parseClientMessage(paddedStart(MESSAGE_MAX_BYTES, '\uD800', 3)).ok).toBe(true);
-    expect(parseClientMessage(paddedStart(MESSAGE_MAX_BYTES + 1, '\uD800', 3)).ok).toBe(false);
+    expect(parseClientMessage(paddedStart(MESSAGE_MAX_BYTES, '🚂')).ok).toBe(true);
+    expect(parseClientMessage(paddedStart(MESSAGE_MAX_BYTES + 1, '🚂')).ok).toBe(false);
+    expect(parseClientMessage(paddedStart(MESSAGE_MAX_BYTES, '\uD800')).ok).toBe(true);
+    expect(parseClientMessage(paddedStart(MESSAGE_MAX_BYTES + 1, '\uD800')).ok).toBe(false);
   });
 
   it('counts the ref limit in characters, so 64 emoji fit and 65 do not', () => {
