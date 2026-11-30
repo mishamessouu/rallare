@@ -158,7 +158,12 @@ export type RuleErrorCode =
   | 'ticketNotPending'
   | 'duplicateTicket'
   | 'tooFewTicketsKept'
-  | 'noTicketsLeft';
+  | 'noTicketsLeft'
+  // Train card draws (issue #3)
+  | 'drawInProgress'
+  | 'deckEmpty'
+  | 'noSuchMarketCard'
+  | 'wildAsSecondCard';
 
 export interface RuleError {
   code: RuleErrorCode;

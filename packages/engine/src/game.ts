@@ -34,7 +34,9 @@ export function apply(state: GameState, player: PlayerId, action: Action): Apply
     return fail('notYourTurn', `not your Turn: it is ${state.players[state.current]?.id}'s Turn`);
   } else if (state.players[index]!.pendingTickets.length > 0 && action.type !== 'keepTickets') {
     // A Player who drew Destination tickets must keep some before anything else.
-    return fail('ticketsPending', 'keep Destination tickets first');
+    return fail('ticketsPending', 'keep Destination tickets first');  } else if (state.drawsThisTurn > 0 && action.type !== 'drawMarket' && action.type !== 'drawDeck') {
+    // A Player who took one Train card must take the second before anything else.
+    return fail('drawInProgress', 'draw a second Train card first');
   }
   switch (action.type) {
     case 'drawMarket': return drawMarket(state, index, action);
