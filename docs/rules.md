@@ -81,6 +81,22 @@ to the bottom of the pile. If fewer than 3 are left, draw what is there.
 4. Highest score wins. Tie: most completed tickets wins. Still tied: the
    longest line holder wins. Still tied: shared win.
 
+## Cases these rules leave open
+
+The engine needs an answer for each of these. We picked the smallest safe one.
+
+- **Starting tickets:** Players choose in any order. Returned tickets go to
+  the bottom of the pile in the order the Players chose. Then the random
+  first player from setup takes the first turn.
+- **Returned tickets** keep the order in which they were drawn.
+- **Too few tickets to keep the minimum:** if you drew fewer tickets than you
+  must keep, you keep all of them.
+- **Empty ticket pile:** you cannot draw destination tickets.
+- **Drawn tickets come first:** after you draw destination tickets, you must
+  choose which to keep before you do anything else.
+- **The final round starts once.** A second player who runs low in the final
+  round does not start it again.
+
 ## Not in v1
 
 Stations, ferries, tunnels, and other expansions. Our own twists come after we

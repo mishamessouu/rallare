@@ -151,7 +151,14 @@ export type RuleErrorCode =
   | 'gameEnded'
   | 'notYourTurn'
   | 'wrongPhase'
-  | 'notBuiltYet';
+  | 'notBuiltYet'
+  // Destination tickets (issue #5)
+  | 'ticketsPending'
+  | 'noPendingTickets'
+  | 'ticketNotPending'
+  | 'duplicateTicket'
+  | 'tooFewTicketsKept'
+  | 'noTicketsLeft';
 
 export interface RuleError {
   code: RuleErrorCode;
