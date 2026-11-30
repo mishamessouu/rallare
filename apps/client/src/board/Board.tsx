@@ -11,6 +11,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { CityId, PlayerId, RouteId } from '@rallare/engine';
 import { LAND_TOP } from './content.js';
 import { placeLabels, type LabelBox } from './labels.js';
+import { createStudioEnvironment } from './materials.js';
 import { VIEWS, type ViewId } from './views.js';
 import { matrixOf, SLOT_TOP, slotAt, type World } from './world.js';
 
@@ -42,6 +43,8 @@ export interface BoardProps {
   viewId: ViewId;
   /** Increment to force the camera back to `viewId` after manual orbiting. */
   resetKey: number;
+  /** Changes when HUD chrome resizes (e.g. mobile drawer open/close) so the view refits cleanly. */
+  layoutKey?: string;
   /** A node to show frames per second and draw calls in, or null. */
   stats: React.RefObject<HTMLElement | null>;
   statsText: (fps: number, calls: number) => string;
@@ -94,9 +97,21 @@ declare global {
 
 export function Board(props: BoardProps) {
   const { world } = props;
-  const { camera, gl, size, invalidate } = useThree();
+  const { camera, gl, scene, size, invalidate } = useThree();
   const latest = useRef(props);
   latest.current = props;
+
+  // Mount procedural studio IBL environment so clay, water, brass, and steel rails catch warm sheen.
+  useEffect(() => {
+    const env = createStudioEnvironment(gl);
+    scene.environment = env;
+    scene.environmentIntensity = 0.48;
+    invalidate();
+    return () => {
+      if (scene.environment === env) scene.environment = null;
+      env.dispose();
+    };
+  }, [gl, scene, invalidate]);
   const hover = useRef<RouteId | null>(null);
   const claimedAt = useRef(new Map<RouteId, number>());
   const first = useRef(true);
@@ -109,6 +124,7 @@ export function Board(props: BoardProps) {
   const pose = useRef<CameraPose | null>(null);
   const glide = useRef<{ from: CameraPose; to: CameraPose; started: number } | null>(null);
   const mounted = useRef(false);
+  const lastSize = useRef({ w: 0, h: 0 });
 
   // Start the Claim animation for Routes claimed since the last state. Routes already claimed on load just stand there.
   useEffect(() => {
@@ -133,6 +149,8 @@ export function Board(props: BoardProps) {
     c.minPolarAngle = 0.06;
     c.maxPolarAngle = 1.08;
     c.screenSpacePanning = true;
+    // On touch screens (phones & tablets), one finger pans the map and two fingers pinch-zoom/tilt.
+    c.touches = { ONE: T.TOUCH.PAN, TWO: T.TOUCH.DOLLY_ROTATE };
     // User dragging cancels any view glide immediately so manual control always wins.
     c.addEventListener('start', () => { glide.current = null; });
     // The Board draws only when something changes (frameloop "demand"). Moving the camera is a change.
@@ -150,10 +168,12 @@ export function Board(props: BoardProps) {
     const c = controls.current;
     if (c) {
       c.minZoom = fullPose.zoom * 0.72;
-      c.maxZoom = fullPose.zoom * 5.5;
+      c.maxZoom = fullPose.zoom * 6.5;
     }
-    // Instant snap on first mount or resize; smooth glide when switching views.
-    if (!mounted.current || !pose.current) {
+    // Instant snap on first mount or viewport resize; smooth glide when switching views.
+    const resized = pose.current !== null && (lastSize.current.w !== size.width || lastSize.current.h !== size.height);
+    lastSize.current = { w: size.width, h: size.height };
+    if (!mounted.current || !pose.current || resized) {
       applyPose(cam, c, targetPose, size.width, size.height);
       pose.current = clonePose(targetPose);
       glide.current = null;
@@ -169,9 +189,9 @@ export function Board(props: BoardProps) {
       glide.current = { from: current, to: targetPose, started: performance.now() };
     }
     invalidate();
-  }, [camera, size.width, size.height, props.viewId, props.resetKey, world, invalidate]);
+  }, [camera, size.width, size.height, props.viewId, props.resetKey, props.layoutKey, world, invalidate]);
 
-  // Pointer: hover lights a Route, a click picks it, and any click skips the Claim animation.
+  // Pointer: hover lights a Route, a click/tap picks it, and any click skips the Claim animation.
   useEffect(() => {
     const canvas = gl.domElement;
     const ray = new T.Raycaster();
@@ -183,9 +203,11 @@ export function Board(props: BoardProps) {
       const r = canvas.getBoundingClientRect();
       pt.set((2 * (e.clientX - r.left)) / r.width - 1, 1 - (2 * (e.clientY - r.top)) / r.height);
       ray.setFromCamera(pt, camera);
-      return ray.ray.intersectPlane(plane, on) ? slotAt(world.tracks, on.x, on.z) : null;
+      const pad = e.pointerType === 'touch' ? 0.24 : 0;
+      return ray.ray.intersectPlane(plane, on) ? slotAt(world.tracks, on.x, on.z, pad) : null;
     };
     const move = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
       const route = hit(e);
       canvas.style.cursor = route ? 'pointer' : 'grab';
       if (route !== hover.current) {
@@ -198,7 +220,8 @@ export function Board(props: BoardProps) {
     let down = [0, 0];
     const start = (e: PointerEvent) => { down = [e.clientX, e.clientY]; };
     const end = (e: PointerEvent) => {
-      if (Math.hypot(e.clientX - down[0]!, e.clientY - down[1]!) > 6) return;
+      const slop = e.pointerType === 'touch' ? 14 : 6;
+      if (Math.hypot(e.clientX - down[0]!, e.clientY - down[1]!) > slop) return;
       skip();
       const route = hit(e);
       if (route) latest.current.onRoute(route);
@@ -396,30 +419,32 @@ export function Board(props: BoardProps) {
     // One more pass after the last animation ends puts every Wagon exactly in its Slot.
     if (changed || animating || wasAnimating.current) {
       for (const batch of world.wagons) {
-        batch.pieces.forEach((piece, i) => {
+        let visible = 0;
+        batch.pieces.forEach((piece) => {
           const holder = p.claims[piece.route];
           const at = claimedAt.current.get(piece.route);
           if (!holder || at === undefined) {
-            batch.mesh.setMatrixAt(i, matrixOf(piece, 0, 0));
             return;
           }
           const t = (now - at - piece.slot * DROP.perSlot) / DROP.fall;
           if (t < 0) {
-            batch.mesh.setMatrixAt(i, matrixOf(piece, 0, 0));
             return;
           }
           // Fall, then a small clay bounce.
           const u = Math.min(1, t);
           const lift = u < 0.7 ? DROP.height * (1 - (u / 0.7) ** 2) : 0.18 * Math.sin(((u - 0.7) / 0.3) * Math.PI);
-          batch.mesh.setMatrixAt(i, matrixOf(piece, lift));
+          batch.mesh.setMatrixAt(visible, matrixOf(piece, lift));
           if (piece.color === 'owner' || piece.color === 'roof') {
             owner.set(p.colors[holder] ?? '#888888');
             // The roof is what the camera sees: the owner's colour, full. The body is a shade darker.
             if (piece.color === 'roof') color.copy(owner);
             else color.copy(roof.copy(owner).lerp(SHADE, 0.22));
-            batch.mesh.setColorAt(i, color);
+          } else {
+            color.set(piece.color);
           }
+          batch.mesh.setColorAt(visible++, color);
         });
+        batch.mesh.count = visible;
         batch.mesh.instanceMatrix.needsUpdate = true;
         if (batch.mesh.instanceColor) batch.mesh.instanceColor.needsUpdate = true;
       }
@@ -444,7 +469,8 @@ export function Board(props: BoardProps) {
         boxes.push({ id: city, x, y, w: el.offsetWidth + 1, h: el.offsetHeight + 1, el });
       }
       for (const b of placeLabels(boxes)) {
-        b.el.style.transform = `translate(${Math.round(b.left)}px, ${Math.round(b.top)}px)`;
+        const left = size.width <= 900 ? Math.max(4, Math.min(size.width - b.w - 4, b.left)) : b.left;
+        b.el.style.transform = `translate(${Math.round(left)}px, ${Math.round(b.top)}px)`;
         b.el.dataset.side = b.side;
       }
     }
@@ -461,22 +487,23 @@ export function Board(props: BoardProps) {
 
   return (
     <>
-      <hemisphereLight args={['#fff1de', '#b29279', 1.25]} />
+      <hemisphereLight args={['#cfe8ff', '#876042', 0.58]} />
       <directionalLight
         castShadow
-        position={[-19, 38, 12]}
-        color="#ffead1"
-        intensity={1.85}
+        position={[-29, 28, 12]}
+        color="#ffefd0"
+        intensity={1.78}
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-far={100}
+        shadow-radius={3}
+        shadow-camera-far={110}
         shadow-camera-left={-38}
         shadow-camera-right={38}
         shadow-camera-top={28}
         shadow-camera-bottom={-28}
-        shadow-normalBias={0.055}
-        shadow-bias={-0.0003}
+        shadow-normalBias={0.045}
+        shadow-bias={-0.00025}
       />
-      <directionalLight position={[13, 8, -15]} color="#fff8c9" intensity={0.7} />
+      <directionalLight position={[22, 16, -20]} color="#ffe09e" intensity={0.37} />
       <primitive object={world.group} />
       {props.marks.map((m) => <Flag key={m.city} at={world.stations.get(m.city)} color={m.color} />)}
       {[...props.focusCities].map((city) => <BeaconRing key={`ring-${city}`} at={world.stations.get(city)} />)}

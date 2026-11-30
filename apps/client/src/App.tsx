@@ -3,13 +3,14 @@
 // and sends Lobby requests or Game Actions back; it decides no rule.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
+import { ACESFilmicToneMapping } from 'three';
 import type { CityId, Hand, PlayerId, RouteId, TicketId } from '@rallare/engine';
 import { US_MAP } from '@rallare/maps';
 import type { SeatState } from '../../hotseat/online/protocol.js';
 import { Board, type Rect, type TicketMark } from './board/Board.js';
 import { viewByKey, type ViewId } from './board/views.js';
 import { buildWorld } from './board/world.js';
-import { ClaimPanel, EndScreen, Header, HandTray, LogPanel, Scoreboard, TicketChoice, TicketPanel, Tooltip, ViewBar } from './hud.js';
+import { ClaimPanel, EndScreen, Header, HandTray, LogPanel, MobileDock, Scoreboard, TicketChoice, TicketPanel, Tooltip, ViewBar, type MobileTab } from './hud.js';
 import { GoneScreen, JoinScreen, LobbyScreen } from './lobby.js';
 import { t } from './messages.js';
 import { modeOf, waitingFor } from './mode.js';
@@ -20,6 +21,18 @@ import { ticketPath } from './ticket-path.js';
 
 const MAP = US_MAP;
 const showStats = new URLSearchParams(location.search).has('stats');
+const COMPACT_QUERY = '(max-width: 900px), (max-height: 540px)';
+
+function useCompactLayout(): boolean {
+  const [compact, setCompact] = useState(() => typeof window !== 'undefined' && window.matchMedia(COMPACT_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(COMPACT_QUERY);
+    const update = () => setCompact(mq.matches);
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+  return compact;
+}
 
 export function App({ room }: { room: RoomClient }) {
   const snap = useRoom(room);
@@ -107,6 +120,7 @@ function Table({
   onOpenRules: () => void;
 }) {
   const world = useMemo(() => buildWorld(MAP), []);
+  const compact = useCompactLayout();
   const [selected, setSelected] = useState<RouteId | null>(null);
   const [choice, setChoice] = useState(0);
   const [keep, setKeep] = useState<Set<TicketId>>(() => new Set(s.view.me.pendingTickets));
@@ -116,7 +130,10 @@ function Table({
   const [hudHover, setHudHover] = useState<RouteId | null>(null);
   const [viewId, setViewId] = useState<ViewId>('full');
   const [resetKey, setResetKey] = useState(0);
-  const [compactLabels, setCompactLabels] = useState(false);
+  const [compactLabels, setCompactLabels] = useState(compact);
+  useEffect(() => setCompactLabels(compact), [compact]);
+  const [mobileTab, setMobileTab] = useState<MobileTab>('play');
+  const [mobileCollapsed, setMobileCollapsed] = useState(false);
   const [showScores, setShowScores] = useState(true);
   const [muted, setMuted] = useState(() => loadMuted());
   const [toast, setToast] = useState<string | null>(null);
@@ -215,6 +232,12 @@ function Table({
 
   const mode = modeOf(s, stillLegal ? selected : null);
   useEffect(() => {
+    if (compact && mode === 'second') {
+      setMobileTab('play');
+      setMobileCollapsed(false);
+    }
+  }, [compact, mode]);
+  useEffect(() => {
     document.body.dataset.screen = mode === 'ended' ? 'end' : 'table';
     const yours = mode === 'turn' || mode === 'second' || mode === 'claim' || mode === 'tickets';
     document.title = mode === 'ended'
@@ -263,13 +286,21 @@ function Table({
     const top = document.querySelector('[data-panel="top"]')?.getBoundingClientRect();
     const side = document.querySelector('[data-panel="side"]')?.getBoundingClientRect();
     const tray = document.querySelector('[data-panel="tray"]')?.getBoundingClientRect();
+    if (compact) {
+      return {
+        left: 6,
+        top: (top?.bottom ?? 0) + 4,
+        right: window.innerWidth - 6,
+        bottom: (tray?.top ?? window.innerHeight) - 6,
+      };
+    }
     return {
-      left: 10,
+      left: 12,
       top: (top?.bottom ?? 0) + 4,
       right: (side?.left ?? window.innerWidth) - 10,
       bottom: (tray?.top ?? window.innerHeight) - 34,
     };
-  }, []);
+  }, [compact]);
 
   const onRoute = useCallback((route: RouteId) => {
     if (mode !== 'turn' && mode !== 'claim') {
@@ -310,10 +341,21 @@ function Table({
     ? (problem in t.ruleErrors ? t.ruleErrors[problem as keyof typeof t.ruleErrors] : problem === 'notConnected' ? t.notConnected : problem === 'noSeat' ? t.noSeatError : t.badMessage)
     : null;
 
+  const layoutKey = compact
+    ? `m:${mobileTab}:${mobileCollapsed ? 1 : 0}:${mode === 'claim' || mode === 'tickets' ? mode : 'dock'}`
+    : 'd';
+
   return (
-    <div className={`table${compactLabels ? ' compact-labels' : ''}`} data-mode={mode} data-me={s.you} data-view={viewId} style={{ ['--player' as string]: me.color }}>
+    <div className={`table${compact ? ' mobile' : ''}${compactLabels ? ' compact-labels' : ''}`} data-mode={mode} data-me={s.you} data-view={viewId} style={{ ['--player' as string]: me.color }}>
       <div className="scene">
-        <Canvas frameloop={showStats ? 'always' : 'demand'} shadows="percentage" orthographic dpr={[1, 1.6]} camera={{ position: [0, 54, 32], near: 0.1, far: 300 }} gl={{ antialias: true }}>
+        <Canvas
+          frameloop={showStats ? 'always' : 'demand'}
+          shadows="percentage"
+          orthographic
+          dpr={[1, 1.6]}
+          camera={{ position: [0, 48, 32], near: 0.1, far: 300 }}
+          gl={{ antialias: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 0.95 }}
+        >
           <Board
             world={world}
             claims={s.view.claims}
@@ -329,6 +371,7 @@ function Table({
             freeRect={freeRect}
             viewId={viewId}
             resetKey={resetKey}
+            layoutKey={layoutKey}
             stats={stats}
             statsText={t.stats}
             onRoute={onRoute}
@@ -358,39 +401,74 @@ function Table({
         roomCode={roomCode}
         lit={lit}
         muted={muted}
+        compact={compact}
         onToggleMute={toggleMute}
         onOpenRules={onOpenRules}
         onPickRoute={onRoute}
         onHoverRoute={setHudHover}
       />
-      <aside className="side" data-panel="side">
-        <Scoreboard s={s} />
-        {mode === 'claim' && selected ? (
-          <ClaimPanel s={s} route={selected} choice={choice} setChoice={setChoice} onClaim={claim} onCancel={() => { setSelected(null); room.refuse(null); }} />
-        ) : null}
-        {mode === 'tickets' ? (
-          <TicketChoice
-            s={s}
-            keep={keep}
-            toggle={(id, on) => setKeep((old) => { const next = new Set(old); if (on) next.add(id); else next.delete(id); return next; })}
-            onFocus={setFocus}
-            focus={focus}
-            path={path}
-            onKeep={() => room.send({ type: 'keepTickets', ticketIds: [...keep] })}
+      {!compact ? (
+        <>
+          <aside className="side" data-panel="side">
+            <Scoreboard s={s} />
+            {mode === 'claim' && selected ? (
+              <ClaimPanel s={s} route={selected} choice={choice} setChoice={setChoice} onClaim={claim} onCancel={() => { setSelected(null); room.refuse(null); }} />
+            ) : null}
+            {mode === 'tickets' ? (
+              <TicketChoice
+                s={s}
+                keep={keep}
+                toggle={(id, on) => setKeep((old) => { const next = new Set(old); if (on) next.add(id); else next.delete(id); return next; })}
+                onFocus={setFocus}
+                focus={focus}
+                path={path}
+                onKeep={() => room.send({ type: 'keepTickets', ticketIds: [...keep] })}
+              />
+            ) : null}
+            <TicketPanel s={s} onFocus={setFocus} focus={focus} pinned={pinned} onPin={(id) => setPinned((old) => (old === id ? null : id))} path={path} />
+            <LogPanel s={s} />
+          </aside>
+          <HandTray s={s} mode={mode} handAtStart={handAtStart.current} send={(a) => room.send(a)} />
+          <ViewBar
+            viewId={viewId}
+            onSelectView={(id) => { setViewId(id); setResetKey((k) => k + 1); }}
+            compactLabels={compactLabels}
+            onToggleLabels={() => setCompactLabels((c) => !c)}
+            showStats={showStats}
+            statsRef={stats}
           />
-        ) : null}
-        <TicketPanel s={s} onFocus={setFocus} focus={focus} pinned={pinned} onPin={(id) => setPinned((old) => (old === id ? null : id))} path={path} />
-        <LogPanel s={s} />
-      </aside>
-      <HandTray s={s} mode={mode} handAtStart={handAtStart.current} send={(a) => room.send(a)} />
-      <ViewBar
-        viewId={viewId}
-        onSelectView={(id) => { setViewId(id); setResetKey((k) => k + 1); }}
-        compactLabels={compactLabels}
-        onToggleLabels={() => setCompactLabels((c) => !c)}
-        showStats={showStats}
-        statsRef={stats}
-      />
+        </>
+      ) : (
+        <MobileDock
+          s={s}
+          mode={mode}
+          handAtStart={handAtStart.current}
+          selected={stillLegal ? selected : null}
+          choice={choice}
+          setChoice={setChoice}
+          onClaim={claim}
+          onCancelClaim={() => { setSelected(null); room.refuse(null); }}
+          keep={keep}
+          toggleKeep={(id, on) => setKeep((old) => { const next = new Set(old); if (on) next.add(id); else next.delete(id); return next; })}
+          onKeep={() => room.send({ type: 'keepTickets', ticketIds: [...keep] })}
+          onFocus={setFocus}
+          focus={focus}
+          pinned={pinned}
+          onPin={(id) => setPinned((old) => (old === id ? null : id))}
+          path={path}
+          send={(a) => room.send(a)}
+          tab={mobileTab}
+          setTab={setMobileTab}
+          collapsed={mobileCollapsed}
+          setCollapsed={setMobileCollapsed}
+          viewId={viewId}
+          onSelectView={(id) => { setViewId(id); setResetKey((k) => k + 1); }}
+          compactLabels={compactLabels}
+          onToggleLabels={() => setCompactLabels((c) => !c)}
+          showStats={showStats}
+          statsRef={stats}
+        />
+      )}
       {mode === 'ended' && showScores ? (
         <EndScreen
           s={s}

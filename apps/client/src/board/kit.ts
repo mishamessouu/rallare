@@ -1,53 +1,176 @@
-// The Kit of the Claytable Look: every Prop is a recipe of rounded clay parts.
+// The Kit of the Claytable Look: every Prop is a recipe of sculpted clay parts.
 // Local x follows a Prop's length, y is up, and the surface is y = 0.
 // CONTENT.md says how to add a recipe.
-export type Shape = 'block' | 'bean' | 'peak';
-/** Place one part: shape, local centre, size (full sizes for blocks, radii for beans, radii and height for peaks), colour. */
+export type Shape = 'block' | 'bean' | 'peak' | 'cyl' | 'cone' | 'gable' | 'boiler' | 'disc' | 'sail';
+/** Place one part: shape, local centre, size (full sizes for blocks/cyl/cone/gable/boiler, radii for beans, radii and height for peaks), colour. */
 export type Part = (shape: Shape, x: number, y: number, z: number, width: number, height: number, depth: number, color: string) => void;
 type Recipe = (part: Part, size: number, tint: string) => void;
 
 export const kit = {
   lighthouse(p, s) {
-    p('bean', 0, 0.15 * s, 0, 0.91 * s, 0.3 * s, 0.82 * s, '#917d69');
-    p('block', 0, 0.82 * s, 0, 0.8 * s, 1.4 * s, 0.8 * s, '#f8e8c8');
-    p('block', 0, 1.35 * s, 0, 0.81 * s, 0.33 * s, 0.81 * s, '#bc5142');
-    p('block', 0, 1.76 * s, 0, 0.54 * s, 0.53 * s, 0.54 * s, '#ffd37f');
-    p('peak', 0, 2.0 * s, 0, 0.53 * s, 0.5 * s, 0.53 * s, '#b65040');
+    // Rocky islet base + tapered striped cylindrical tower + lantern gallery + conical cap
+    p('bean', 0, 0.14 * s, 0, 0.96 * s, 0.28 * s, 0.88 * s, '#8a7a68');
+    p('bean', 0.44 * s, 0.09 * s, 0.28 * s, 0.42 * s, 0.18 * s, 0.38 * s, '#776959');
+    p('cyl', 0, 0.72 * s, 0, 0.62 * s, 1.12 * s, 0.62 * s, '#f9ebd0');
+    p('cyl', 0, 0.62 * s, 0, 0.65 * s, 0.24 * s, 0.65 * s, '#c64c3d');
+    p('cyl', 0, 1.12 * s, 0, 0.61 * s, 0.22 * s, 0.61 * s, '#c64c3d');
+    p('cyl', 0, 1.38 * s, 0, 0.72 * s, 0.10 * s, 0.72 * s, '#464d56');
+    p('cyl', 0, 1.62 * s, 0, 0.44 * s, 0.38 * s, 0.44 * s, '#ffe58c');
+    p('cone', 0, 1.98 * s, 0, 0.56 * s, 0.38 * s, 0.56 * s, '#b84637');
   },
+
+  boat(p, s, tint) {
+    // Tiny sculpted wooden sailboat on the ocean
+    for(const side of [-1,1]) p('bean',-0.44*s,0.015*s,side*0.19*s,0.47*s,0.015*s,0.034*s,'#badfd4');
+    p('boiler', 0, 0.10 * s, 0, 0.95 * s, 0.22 * s, 0.42 * s, '#9f5d38');
+    p('block', 0, 0.17 * s, 0, 0.74 * s, 0.08 * s, 0.34 * s, '#e5c79a');
+    p('cyl', 0.02 * s, 0.62 * s, 0, 0.06 * s, 0.88 * s, 0.06 * s, '#6d4529');
+    p('gable', 0.18 * s, 0.58 * s, 0, 0.46 * s, 0.64 * s, 0.08 * s, tint || '#fff7e6');
+    p('gable', -0.18 * s, 0.48 * s, 0, 0.28 * s, 0.44 * s, 0.07 * s, '#f6dfb8');
+  },
+
+  barn(p, s) {
+    // Classic red Midwest barn with pitched roof + cream cylindrical silo
+    p('block', -0.16 * s, 0.30 * s, 0, 0.72 * s, 0.58 * s, 0.62 * s, '#bc4637');
+    p('gable', -0.16 * s, 0.74 * s, 0, 0.82 * s, 0.34 * s, 0.72 * s, '#5b3c31');
+    p('block', -0.16 * s, 0.22 * s, 0.32 * s, 0.26 * s, 0.34 * s, 0.05 * s, '#f6e7c8');
+    p('cyl', 0.40 * s, 0.44 * s, -0.12 * s, 0.34 * s, 0.88 * s, 0.34 * s, '#efe0be');
+    p('bean', 0.40 * s, 0.89 * s, -0.12 * s, 0.18 * s, 0.15 * s, 0.18 * s, '#c95c48');
+  },
+
   tree(p, h, tint) {
-    p('block', 0, h * 0.24, 0, 0.26, h * 0.49, 0.27, '#966b46');
-    p('bean', 0, h * 0.73, 0, h * 0.37, h * 0.56, h * 0.34, tint);
+    // Lush multi-puff broadleaf clay tree
+    p('cyl', 0, h * 0.22, 0, 0.20, h * 0.46, 0.20, '#8d5f3c');
+    p('bean', 0, h * 0.74, 0, h * 0.36, h * 0.38, h * 0.34, tint);
+    p('bean', h * 0.19, h * 0.60, h * 0.11, h * 0.24, h * 0.25, h * 0.24, tint);
+    p('bean', -h * 0.17, h * 0.62, -h * 0.09, h * 0.23, h * 0.24, h * 0.23, tint);
   },
+
+  pine(p, h, tint) {
+    // Three-tiered alpine evergreen pine
+    p('cyl', 0, h * 0.18, 0, 0.18, h * 0.36, 0.18, '#7a5133');
+    p('cone', 0, h * 0.44, 0, h * 0.68, h * 0.44, h * 0.68, tint);
+    p('cone', 0, h * 0.68, 0, h * 0.54, h * 0.40, h * 0.54, tint);
+    p('cone', 0, h * 0.90, 0, h * 0.36, h * 0.34, h * 0.36, tint);
+  },
+
+  palm(p, h) {
+    // Coastal tropical palm with arched crown
+    p('cyl', 0, h * 0.36, 0, 0.16, h * 0.74, 0.16, '#9f754a');
+    p('bean', h * 0.22, h * 0.74, 0, h * 0.28, h * 0.09, h * 0.12, '#4c9a58');
+    p('bean', -h * 0.22, h * 0.73, 0, h * 0.28, h * 0.09, h * 0.12, '#59aa5f');
+    p('bean', 0, h * 0.75, h * 0.22, h * 0.12, h * 0.09, h * 0.28, '#458e52');
+    p('bean', 0, h * 0.75, -h * 0.22, h * 0.12, h * 0.09, h * 0.28, '#55a25b');
+  },
+
   mountain(p, w, tint) {
-    p('peak', 0, 0, 0, w, w * 1.47, w * 0.87, tint);
-    p('peak', 0, w * 1.1, 0, w * 0.56, w * 0.44, w * 0.48, '#fff0dc');
+    // Clustered alpine ridge: main snow-capped peak + secondary shoulder peak
+    p('peak', 0, -w*0.14, 0, w*0.90, w*1.65, w*0.83, tint);
+    p('peak', w*0.52, -w*0.14, w*0.25, w*0.64, w*1.08, w*0.54, tint);
   },
-  cactus(p) {
-    p('block', 0, 0.42, 0, 0.31, 0.9, 0.32, '#4c997b');
-    p('bean', 0.19, 0.48, 0, 0.17, 0.13, 0.13, '#4c997b');
-    p('bean', 0.29, 0.58, 0, 0.09, 0.19, 0.11, '#4c997b');
+
+  cactus(p, s) {
+    const h = 0.75 + s * 0.25;
+    p('cyl', 0, 0.38 * h, 0, 0.24 * h, 0.76 * h, 0.24 * h, '#469473');
+    p('bean', 0, 0.76 * h, 0, 0.12 * h, 0.12 * h, 0.12 * h, '#469473');
+    p('cyl', 0.22 * h, 0.52 * h, 0, 0.13 * h, 0.28 * h, 0.13 * h, '#4ca17c');
+    p('bean', 0.14 * h, 0.40 * h, 0, 0.13 * h, 0.08 * h, 0.09 * h, '#4ca17c');
+    p('cyl', -0.20 * h, 0.44 * h, 0, 0.12 * h, 0.24 * h, 0.12 * h, '#3d8667');
+    p('bean', -0.13 * h, 0.34 * h, 0, 0.12 * h, 0.08 * h, 0.09 * h, '#3d8667');
   },
+
   wheat(p, h) {
-    for (let j = 0; j < 3; j++) p('bean', j * 0.22, 0.16, j * 0.07, 0.08, h * (0.22 + j * 0.06), 0.09, '#dbab4f');
+    for (let j = 0; j < 3; j++) p('bean', j * 0.21, 0.15, j * 0.07, 0.08, h * (0.22 + j * 0.06), 0.09, '#dfae4b');
   },
+
+  windmill(p,s) {
+    p('cone',0,0.58*s,0,0.45*s,1.16*s,0.45*s,'#b29772');
+    p('sail',0,1.12*s,0.12*s,0.52*s,0.52*s,0.06*s,'#eee0ae');
+    p('disc',0,1.12*s,0.17*s,0.14*s,0.14*s,0.09*s,'#946440');
+  },
+
+  adobe(p,s,tint) {
+    p('block',0,0.21*s,0,0.74*s,0.42*s,0.56*s,tint);
+    p('block',0,0.44*s,0,0.78*s,0.10*s,0.58*s,'#d39061');
+    p('block',-0.14*s,0.55*s,-0.05*s,0.40*s,0.20*s,0.38*s,'#e1b385');
+    p('block',0.10*s,0.13*s,0.28*s,0.14*s,0.25*s,0.04*s,'#548386');
+  },
+
+  house(p,s,tint) {
+    p('block',0,0.23*s,0,0.58*s,0.46*s,0.48*s,tint);
+    p('gable',0,0.56*s,0,0.65*s,0.25*s,0.54*s,'#475758');
+    p('block',0.17*s,0.67*s,-0.05*s,0.09*s,0.26*s,0.10*s,'#985a42');
+    for(const x of [-0.15,0.15]) p('block',x*s,0.27*s,0.24*s,0.10*s,0.15*s,0.03*s,'#ffe9a8');
+  },
+
   station(p, s) {
-    p('bean', 0, 0.1 * s, 0, 1.06 * s, 0.25 * s, 0.97 * s, '#dfa55c');
-    p('block', -0.24 * s, 0.54 * s, 0, 0.95 * s, 0.94 * s, 0.8 * s, '#ffd48a');
-    p('block', -0.24 * s, 1.04 * s, 0, 1.04 * s, 0.36 * s, 0.91 * s, '#cc6952');
-    p('block', 0.38 * s, 0.71 * s, -0.26 * s, 0.63 * s, 1.36 * s, 0.61 * s, '#ffe3a5');
-    p('bean', 0.38 * s, 1.41 * s, -0.26 * s, 0.38 * s, 0.41 * s, 0.38 * s, '#da6550');
-    p('block', -0.24 * s, 0.34 * s, 0.4 * s, 0.26 * s, 0.52 * s, 0.09 * s, '#467e83');
+    // Storybook clay train station: sandstone platform, warm stucco hall, pitched terracotta roof, clock tower
+    p('cyl', 0, 0.09 * s, 0, 1.98 * s, 0.18 * s, 1.78 * s, '#d8aa6c');
+    p('cyl', 0, 0.19 * s, 0, 1.76 * s, 0.08 * s, 1.58 * s, '#efd29d');
+    p('boiler',-0.08*s,0.40*s,-0.52*s,1.08*s,0.52*s,0.48*s,'#759a9a');
+    // Main depot hall
+    p('block', -0.22 * s, 0.54 * s, 0.04 * s, 0.98 * s, 0.72 * s, 0.78 * s, '#ffe1a1');
+    p('gable', -0.22 * s, 1.07 * s, 0.04 * s, 1.12 * s, 0.42 * s, 0.94 * s, '#c85a44');
+    // Glowing arched doorway & warm front windows
+    p('block', -0.22 * s, 0.38 * s, 0.44 * s, 0.26 * s, 0.42 * s, 0.07 * s, '#427078');
+    p('block', -0.52 * s, 0.54 * s, 0.44 * s, 0.16 * s, 0.22 * s, 0.06 * s, '#fff3bf');
+    p('block', 0.08 * s, 0.54 * s, 0.44 * s, 0.16 * s, 0.22 * s, 0.06 * s, '#fff3bf');
+    // Clock tower + white clock face + spire cupola
+    p('block', 0.42 * s, 0.76 * s, -0.22 * s, 0.56 * s, 1.24 * s, 0.56 * s, '#ffebb8');
+    p('disc', 0.42 * s, 1.12 * s, 0.07 * s, 0.29 * s, 0.29 * s, 0.05 * s, '#fffdf5');
+    p('cone', 0.42 * s, 1.62 * s, -0.22 * s, 0.64 * s, 0.52 * s, 0.64 * s, '#cc5742');
   },
-  /** A Wagon on a Slot. `length` is the Slot length. The parts coloured 'owner' and 'roof' take the owner's colour. */
+
+  /** Lead Steam Locomotive on Slot 0 of every claimed Route. */
+  loco(p, length) {
+    const w = 0.56;
+    // Cast-iron underframe & brass couplers
+    p('block', 0, 0.32, 0, length * 0.94, 0.14, w * 0.86, '#393f4a');
+    p('cone', length * 0.47, 0.31, 0, 0.24, 0.20, w * 0.76, '#4c5360');
+    // Cylindrical clay boiler in owner colour + brass steam dome + black smokestack + glowing headlamp
+    p('boiler', length * 0.10, 0.56, 0, length * 0.62, 0.38, w * 0.78, 'owner');
+    p('cyl', length * 0.28, 0.82, 0, 0.18, 0.30, 0.18, '#2d3138');
+    p('cyl', length * 0.28, 0.96, 0, 0.24, 0.08, 0.24, '#3d434e');
+    p('bean', length * 0.04, 0.78, 0, 0.11, 0.12, 0.11, '#e6bd60');
+    p('cyl', length * 0.42, 0.56, 0, 0.14, 0.14, 0.14, '#fff2b0');
+    p('bean',length*0.26,1.08,0,0.08,0.10,0.08,'#f1e7ce');
+    p('bean',length*0.15,1.22,0,0.12,0.09,0.10,'#fff8e6');
+    // Rear engineer cab with glowing windows + overhang roof
+    p('block', -length * 0.27, 0.60, 0, length * 0.36, 0.48, w * 0.94, 'owner');
+    p('block', -length * 0.27, 0.66, w * 0.48, length * 0.22, 0.19, 0.04, '#fff1b8');
+    p('block', -length * 0.27, 0.66, -w * 0.48, length * 0.22, 0.19, 0.04, '#fff1b8');
+    p('block', -length * 0.27, 0.89, 0, length * 0.42, 0.13, w * 1.04, 'roof');
+    // 6 dark iron wheels
+    for (const wx of [-0.30, 0.02, 0.28]) {
+      for (const side of [-1, 1]) {
+        p('disc', wx*length,0.25,side*w*0.45,0.29,0.29,0.10,'#33383b');
+        p('sail', wx*length,0.25,side*w*0.56,0.11,0.11,0.025,'#b29568');
+      }
+    }
+  },
+
+  /** Sculpted Passenger Coach on Slots 1..N of every claimed Route. */
   wagon(p, length) {
     const w = 0.56;
-    p('block', 0, 0.5, 0, length * 0.9, 0.42, w * 0.92, 'owner');
-    for (const end of [-1, 1]) {
-      p('block', end * 0.22 * length, 0.56, w * 0.47, length * 0.2, 0.15, 0.04, '#93d9de');
-      p('block', end * 0.22 * length, 0.56, -w * 0.47, length * 0.2, 0.15, 0.04, '#93d9de');
-      for (const side of [-1, 1]) p('bean', end * 0.3 * length, 0.28, side * w * 0.42, 0.15, 0.15, 0.1, '#414956');
+    // Dark steel chassis + couplers
+    p('block', 0, 0.31, 0, length * 0.96, 0.12, w * 0.84, '#3a404b');
+    // Sculpted passenger car body + warm gold waist stripe
+    p('block', 0, 0.54, 0, length * 0.88, 0.40, w * 0.92, 'owner');
+    p('block', 0, 0.44, 0, length * 0.90, 0.06, w * 0.94, '#f1cf84');
+    // Three warm glowing passenger windows on each side
+    for (const wx of [-0.26, 0, 0.26]) {
+      p('block', wx * length, 0.59, w * 0.47, length * 0.17, 0.16, 0.04, '#fff1b8');
+      p('block', wx * length, 0.59, -w * 0.47, length * 0.17, 0.16, 0.04, '#fff1b8');
     }
-    p('block', 0, 0.76, 0, length * 0.8, 0.17, w * 0.9, 'roof');
+    // Overhang clerestory roof
+    p('block', 0, 0.78, 0, length * 0.86, 0.14, w * 0.98, 'roof');
+    p('block', 0, 0.86, 0, length * 0.64, 0.08, w * 0.60, 'roof');
+    // Wheels
+    for (const end of [-1, 1]) {
+      for (const side of [-1, 1]) {
+        p('bean', end * 0.29 * length, 0.25, side * w * 0.44, 0.14, 0.14, 0.09, '#313742');
+      }
+    }
   },
 } satisfies Record<string, Recipe>;
 

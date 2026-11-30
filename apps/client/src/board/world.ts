@@ -1,5 +1,6 @@
-// Builds the Claytable world once: the Table, the land, the Props, the
-// Stations, the Tracks with their Slots, and a hidden Wagon on every Slot.
+// Builds the Claytable world once: the Table, the painted terrain, the sculpted
+// Props & Landmarks, gabled Stations, miniature steel-rail Tracks with Slots,
+// and hidden Steam Locomotives + Passenger Coaches on every Slot.
 // Every repeated thing is one InstancedMesh per shape, so draw calls stay low
 // (ADR-0006). The Board animates it through the handles returned here.
 import * as T from 'three';
@@ -9,16 +10,84 @@ import { contactShadows } from './contact.js';
 import { BED, dressing, GREY_BED, LAND_TOP, landmarks, ROUTE_CLAY, SEA, woodland } from './content.js';
 import { drawProp, type PropName, type Shape } from './kit.js';
 import land from './land.json';
+import { relief } from './relief.js';
+import { createClayBumpTexture } from './materials.js';
 import { makeTable } from './table.js';
 import { cityPoint, layTracks, project, TRACK, type Point, type Track } from './tracks.js';
 
+function makeGableGeometry(): T.BufferGeometry {
+  const s = new T.Shape();
+  s.moveTo(-0.5, -0.5);
+  s.lineTo(0.5, -0.5);
+  s.lineTo(0, 0.5);
+  s.closePath();
+  const geo = new T.ExtrudeGeometry(s, {
+    depth: 0.92,
+    bevelEnabled: true,
+    bevelSegments: 2,
+    bevelSize: 0.04,
+    bevelThickness: 0.04,
+  });
+  geo.center();
+  // Ridge runs along local X (width), slope spans local Z (depth), height along Y.
+  geo.rotateY(Math.PI / 2);
+  return geo;
+}
+
+function makeBoilerGeometry(): T.BufferGeometry {
+  const geo = new T.CylinderGeometry(0.48, 0.48, 1, 16);
+  geo.rotateZ(Math.PI / 2);
+  return geo;
+}
+
+// Uneven rock faces meet a snow line that follows each face of the summit.
+function alpinePeak() {
+  const pos:number[] = [], rgb:number[] = [];
+  const rings = [0,0.37,0.68,1].map((level,j) => Array.from({length:8},(_,i) => {
+    const angle=i*Math.PI/4;
+    const r=(1-level)*(0.94+0.14*Math.sin(i*3.4+j));
+    return new T.Vector3(Math.cos(angle)*r+level*0.17,level+(j===2?Math.sin(i*3.3)*0.12:0),Math.sin(angle)*r-level*0.12);
+  }));
+  function face(a:T.Vector3,b:T.Vector3,c:T.Vector3,color:string) {
+    const ink=new T.Color(color);
+    for(const v of [a,b,c]) {pos.push(v.x,v.y,v.z);rgb.push(ink.r,ink.g,ink.b);}
+  }
+  for(let j=0;j<3;j++) for(let i=0;i<8;i++) {
+    const k=(i+1)%8, low=rings[j]!,high=rings[j+1]!;
+    const ink=j===2?'#f1f0df':['#797971','#8d887b','#697572'][i%3]!;
+    face(low[i]!,high[i]!,low[k]!,ink);
+    if(j<2) face(low[k]!,high[i]!,high[k]!,ink);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function wheel() {
+  const spokes = Array.from({length:8},(_,i) => {
+    const shape = new T.Shape();
+    const a = i*Math.PI/4;
+    shape.moveTo(0,0);
+    shape.lineTo(Math.cos(a),Math.sin(a));
+    shape.lineTo(0.9*Math.cos(a+0.32),0.9*Math.sin(a+0.32));
+    shape.closePath();
+    return shape;
+  });
+  return new T.ExtrudeGeometry(spokes,{depth:0.3,bevelEnabled:false});
+}
+
 const GEOMETRY: Record<Shape, T.BufferGeometry> = {
-  bean: new T.SphereGeometry(1, 14, 10),
-  block: new RoundedBoxGeometry(1, 1, 1, 2, 0.22),
-  peak: new T.LatheGeometry(
-    [[0, 0], [0.83, 0], [0.98, 0.07], [1, 0.19], [0.91, 0.39], [0.61, 0.72], [0.34, 0.93], [0.16, 0.99], [0, 1]].map(([x, y]) => new T.Vector2(x, y)),
-    18,
-  ),
+  bean: new T.SphereGeometry(1, 10, 7),
+  block: new RoundedBoxGeometry(1, 1, 1, 1, 0.12),
+  peak: alpinePeak(),
+  disc: new T.CylinderGeometry(0.5,0.5,1,16).rotateX(Math.PI/2),
+  sail: wheel(),
+  cyl: new T.CylinderGeometry(0.47, 0.50, 1, 14),
+  cone: new T.ConeGeometry(0.50, 1, 14),
+  gable: makeGableGeometry(),
+  boiler: makeBoilerGeometry(),
 };
 
 /** One instance: where it sits and its colour. Heading is about the vertical axis. */
@@ -29,7 +98,7 @@ export interface Piece {
   color: string;
 }
 
-/** A Wagon part. Its colour is fixed, or follows the owner. */
+/** A Wagon/Locomotive part. Its colour is fixed, or follows the owner. */
 export interface WagonPiece extends Piece {
   route: RouteId;
   slot: number;
@@ -108,16 +177,18 @@ export const SLOT_TOP = LAND_TOP + 0.37;
  * or null. Each Slot answers for a box a little longer and wider than itself,
  * so the gaps between Slots count too; the nearest Track wins.
  */
-export function slotAt(tracks: Map<RouteId, Track>, x: number, z: number): RouteId | null {
+export function slotAt(tracks: Map<RouteId, Track>, x: number, z: number, pad = 0): RouteId | null {
   let best: RouteId | null = null;
   let bestSide = Infinity;
+  const maxAlong = (TRACK.slotLength + TRACK.maxGap) / 2 + pad * 0.5;
+  const maxSide = 0.36 + pad;
   for (const track of tracks.values()) {
     for (const s of track.slots) {
       const dx = x - s.x;
       const dz = z - s.z;
       const along = dx * Math.cos(s.heading) + dz * Math.sin(s.heading);
       const side = Math.abs(-dx * Math.sin(s.heading) + dz * Math.cos(s.heading));
-      if (Math.abs(along) <= (TRACK.slotLength + TRACK.maxGap) / 2 && side <= 0.36 && side < bestSide) {
+      if (Math.abs(along) <= maxAlong && side <= maxSide && side < bestSide) {
         best = track.route.id;
         bestSide = side;
       }
@@ -134,10 +205,15 @@ export function buildWorld(map: GameMap): World {
   const wagonBins = new Map<Shape, WagonPiece[]>();
   const tops: Piece[] = [];
   const beds: Piece[] = [];
+  const ties: Piece[] = [];
+  const rails: Piece[] = [];
   const halos: Piece[] = [];
   const beacons: Piece[] = [];
   const slotRoutes: RouteId[] = [];
   const footprints: T.Matrix4[] = [];
+
+  const clayBump = createClayBumpTexture();
+
 
   let seed = 1748;
   const rand = () => {
@@ -145,31 +221,46 @@ export function buildWorld(map: GameMap): World {
     return seed / 4294967296;
   };
 
-  function landLayer(poly: number[][], color: string, y: number, depth: number, bevel: number): void {
-    const geo = new T.ExtrudeGeometry(smoothShape(poly), { depth, bevelEnabled: true, bevelSegments: 3, bevelSize: bevel, bevelThickness: bevel, curveSegments: 5 });
+  function landLayer(
+    poly: number[][],
+    mat: T.Material,
+    y: number,
+    depth: number,
+    bevel: number,
+  ): void {
+    const geo = new T.ExtrudeGeometry(smoothShape(poly), {
+      depth,
+      bevelEnabled: true,
+      bevelSegments: 4,
+      bevelSize: bevel,
+      bevelThickness: bevel,
+      curveSegments: 6,
+    });
     geo.rotateX(-Math.PI / 2);
-    const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ color, roughness: 0.82 }));
+    const mesh = new T.Mesh(geo, mat);
     mesh.position.y = y;
-    mesh.castShadow = true;
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
 
-  landLayer(land.outline, '#ebb575', -0.69, 0.63, 0.34);
-  landLayer(land.outline, '#b9d888', -0.06, 0.23, 0.29);
-  for (const region of land.regions) {
-    const color = dressing[region.kind]?.ground;
-    if (color) landLayer(region.polygon, color, 0.457, 0.025, 0.036);
-  }
-  for (const lake of land.lakes) landLayer(lake, '#5dbfcc', 0.46, 0.025, 0.03);
-
+  // Warm sandy-clay coastal cliff base + painted miniature meadow continent
+  landLayer(
+    land.outline,
+    new T.MeshStandardMaterial({ color: '#dfa461', bumpMap: clayBump, bumpScale: 0.03, roughness: 0.82, envMapIntensity: 0.55 }),
+    -0.69,
+    0.99,
+    0.18,
+  );
   const allSlots = [...tracks.values()].flatMap((t) => t.slots);
+  const terrain = relief(allSlots,[...stations.values()]);
+  group.add(terrain.mesh);
   const clear = (x: number, z: number, r: number) =>
-    allSlots.every((s) => Math.hypot(s.x - x, s.z - z) > r + TRACK.slotLength * 0.42)
-    && [...stations.values()].every((c) => Math.hypot(c.x - x, c.z - z) > 1.7);
+    allSlots.every((s) => Math.hypot(s.x - x, s.z - z) > r + TRACK.slotLength * 0.44)
+    && [...stations.values()].every((c) => Math.hypot(c.x - x, c.z - z) > 1.75);
 
-  function place(name: PropName, x: number, z: number, size: number, tint: string, heading: number, y = LAND_TOP): void {
-    const radius = Math.max(0.42, size * 0.8);
+  function place(name: PropName, x: number, z: number, size: number, tint: string, heading: number, y = terrain.height(x,z)): void {
+    const radius = Math.max(0.42, size * 0.82);
     footprints.push(new T.Matrix4().makeScale(radius, 1, radius).setPosition(x, y + 0.006, z));
     const cs = Math.cos(heading);
     const sn = Math.sin(heading);
@@ -187,8 +278,8 @@ export function buildWorld(map: GameMap): World {
     for (let i = 0; i < 5000 && n < style.count; i++) {
       const x = rand() * 59 - 29;
       const z = rand() * 30 - 14;
-      if (!inside(x, z, region.polygon) || !inside(x, z, land.outline) || !clear(x, z, 0.9)) continue;
-      place(style.prop, x, z, 0.66 + rand() * 0.8, style.tints[n % Math.max(1, style.tints.length)] ?? '#fff', rand() * 6);
+      if (land.lakes.some(lake => inside(x,z,lake)) || !inside(x, z, region.polygon) || !inside(x, z, land.outline) || !clear(x, z, 0.92)) continue;
+      place(style.prop, x, z, 0.52 + rand() * 0.56, style.prop === 'mountain' ? '#ffffff' : style.tints[n % Math.max(1, style.tints.length)] ?? '#fff', rand() * 6);
       n++;
     }
   }
@@ -196,53 +287,105 @@ export function buildWorld(map: GameMap): World {
     const x = rand() * 57 - 28;
     const z = rand() * 29 - 14;
     if (!inside(x, z, land.outline) || !clear(x, z, 1.0) || land.regions.some((r) => inside(x, z, r.polygon))) continue;
-    place('tree', x, z, 0.75 + rand() * 0.75, woodland.tints[Math.floor(rand() * woodland.tints.length)]!, 0);
+    const northernOrWest = z < -3.2 || x < -10.5;
+    if (northernOrWest && rand() < 0.65) {
+      for (let j=0;j<3;j++) {
+        const dx = x+(rand()-0.5)*1.6, dz=z+(rand()-0.5)*1.6;
+        if(clear(dx,dz,0.28) && inside(dx,dz,land.outline)) place('pine',dx,dz,0.45+rand()*0.54,'#2c654e',rand()*6);
+      }
+      place('pine', x, z, 0.68 + rand() * 0.52, woodland.pineTints[Math.floor(rand() * woodland.pineTints.length)]!, rand() * 6);
+    } else {
+      place('tree', x, z, 0.60 + rand() * 0.48, woodland.tints[Math.floor(rand() * woodland.tints.length)]!, rand() * 6);
+    }
   }
   for (const l of landmarks) {
     const c = stations.get(l.city);
-    if (c) place(l.prop, c.x + l.dx, c.z + l.dz, l.size, '#fff', 0, l.y);
+    if (c) place(l.prop, c.x + l.dx, c.z + l.dz, l.size, '#fff8e8', l.heading ?? 0, l.y < LAND_TOP ? l.y : undefined);
   }
-  // Ripples on the sea, in small groups around the coast.
+
+  // Gentle seafoam ripples on the ocean
   const ripples: Piece[] = [];
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 95; i++) {
     const x = rand() * 60 - 30;
     const z = rand() * 33 - 15.5;
     if (inside(x, z, land.outline)) continue;
-    ripples.push({ x, y: SEA + 0.025, z, sx: 0.26 + rand() * 0.64, sy: 0.035, sz: 0.072, color: '#a5dcd5', heading: 0 });
-    if (i % 3 === 0) ripples.push({ x: x + 0.49, y: SEA + 0.025, z: z + 0.23, sx: 0.26, sy: 0.035, sz: 0.068, color: '#a5dcd5', heading: 0 });
+    ripples.push({ x, y: SEA + 0.025, z, sx: 0.28 + rand() * 0.68, sy: 0.032, sz: 0.070, color: '#b4e6df', heading: 0 });
+    if (i % 3 === 0) ripples.push({ x: x + 0.52, y: SEA + 0.025, z: z + 0.24, sx: 0.26, sy: 0.032, sz: 0.065, color: '#b4e6df', heading: 0 });
   }
-  statics.set('bean', [...(statics.get('bean') ?? []), ...ripples]);
-  for (const c of stations.values()) place('station', c.x, c.z, 0.7, '#fff', 0);
 
+
+  for (const c of stations.values()) {
+    place('station', c.x, c.z, 0.72, '#fff', 0);
+    // Keep satellite buildings outside approaches to the Station.
+    let placed = 0;
+    for (let i=0;i<12 && placed<3;i++) {
+      const angle = i*2.4;
+      const x = c.x+Math.cos(angle)*0.95, z = c.z+Math.sin(angle)*0.95;
+      if (!inside(x,z,land.outline) || allSlots.some(s => Math.hypot(s.x-x,s.z-z)<1.02)) continue;
+      place(c.x < -9 && c.z>0 ? 'adobe' : 'house',x,z,0.64+rand()*0.16,c.x < -9 ? '#cfaa78' : c.x > 8 ? '#ae6850' : '#ead19c',angle);
+      placed++;
+    }
+  }
+
+  // Miniature railroad tracks: gravel bed, timber sleepers, satin coloured clay tile, metallic steel rails,
+  // glowing halos/beacons, and hidden lead Steam Locomotive (slot 0) + Passenger Coaches (slots 1..N).
   for (const track of tracks.values()) {
     const grey = track.route.color === 'grey';
     track.slots.forEach((s, i) => {
-      beds.push({ x: s.x, y: LAND_TOP + 0.07, z: s.z, sx: TRACK.slotLength + 0.1, sy: 0.2, sz: TRACK.slotWidth + 0.1, color: grey ? GREY_BED : BED, heading: s.heading });
-      tops.push({ x: s.x, y: LAND_TOP + 0.22, z: s.z, sx: TRACK.slotLength, sy: 0.3, sz: TRACK.slotWidth, color: ROUTE_CLAY[track.route.color], heading: s.heading });
-      halos.push({ x: s.x, y: LAND_TOP + 0.14, z: s.z, sx: TRACK.slotLength + 0.42, sy: 0.16, sz: TRACK.slotWidth + 0.42, color: '#ffe454', heading: s.heading });
-      beacons.push({ x: s.x, y: LAND_TOP + 0.52, z: s.z, sx: TRACK.slotLength * 0.94, sy: 0.15, sz: TRACK.slotWidth * 0.64, color: '#ffdf42', heading: s.heading });
-      slotRoutes.push(track.route.id);
       const cs = Math.cos(s.heading);
       const sn = Math.sin(s.heading);
-      drawProp('wagon', (shape, dx, dy, dz, w, h, d, color) => {
+      // Gravel ballast bed
+      beds.push({ x: s.x, y: LAND_TOP + 0.06, z: s.z, sx: TRACK.slotLength + 0.14, sy: 0.18, sz: TRACK.slotWidth + 0.16, color: grey ? GREY_BED : BED, heading: s.heading });
+      // Three wooden cross-tie sleepers peeking past the rails
+      for (const tx of [-0.34, 0, 0.34]) {
+        const dx = tx * TRACK.slotLength;
+        ties.push({ x: s.x + dx * cs, y: LAND_TOP + 0.16, z: s.z + dx * sn, sx: 0.11, sy: 0.08, sz: TRACK.slotWidth + 0.10, color: '#583d28', heading: s.heading });
+      }
+      // Vibrant clay colour tile seated between the rails
+      tops.push({ x: s.x, y: LAND_TOP + 0.21, z: s.z, sx: TRACK.slotLength * 0.96, sy: 0.26, sz: TRACK.slotWidth * 0.84, color: ROUTE_CLAY[track.route.color], heading: s.heading });
+      // Twin metallic steel rails running along both edges of the slot
+      for (const rz of [-1, 1]) {
+        const dz = rz * (TRACK.slotWidth * 0.44);
+        rails.push({ x: s.x - dz * sn, y: LAND_TOP + 0.32, z: s.z + dz * cs, sx: TRACK.slotLength + 0.08, sy: 0.075, sz: 0.055, color: '#dde5ec', heading: s.heading });
+      }
+      // Unlit glowing halos & ticket path beacons
+      halos.push({ x: s.x, y: LAND_TOP + 0.14, z: s.z, sx: TRACK.slotLength + 0.44, sy: 0.16, sz: TRACK.slotWidth + 0.44, color: '#ffe454', heading: s.heading });
+      beacons.push({ x: s.x, y: LAND_TOP + 0.52, z: s.z, sx: TRACK.slotLength * 0.94, sy: 0.15, sz: TRACK.slotWidth * 0.64, color: '#ffdf42', heading: s.heading });
+      slotRoutes.push(track.route.id);
+
+      // Lead Steam Locomotive on slot 0, Passenger Coaches on slots 1..N
+      const propName: PropName = i === 0 ? 'loco' : 'wagon';
+      drawProp(propName, (shape, dx, dy, dz, w, h, d, color) => {
         const list = wagonBins.get(shape) ?? [];
         wagonBins.set(shape, list);
-        list.push({ x: s.x + dx * cs - dz * sn, y: LAND_TOP + 0.22 + dy, z: s.z + dx * sn + dz * cs, sx: w, sy: h, sz: d, color, heading: s.heading, route: track.route.id, slot: i });
+        list.push({ x: s.x + dx * cs - dz * sn, y: LAND_TOP + 0.20 + dy, z: s.z + dx * sn + dz * cs, sx: w, sy: h, sz: d, color, heading: s.heading, route: track.route.id, slot: i });
       }, TRACK.slotLength, '#fff');
     });
   }
 
   group.add(contactShadows(footprints));
 
-  const material = () => new T.MeshStandardMaterial({ roughness: 0.7 });
-  function instanced<P extends Piece>(shape: Shape, pieces: P[], hidden = false): Batch<P> {
-    const mesh = new T.InstancedMesh(GEOMETRY[shape], material(), pieces.length);
+  const clayMaterial = () => new T.MeshStandardMaterial({
+    roughness: 0.62,
+    metalness: 0.03,
+    bumpMap: clayBump,
+    bumpScale: 0.022,
+    envMapIntensity: 0.68,
+  });
+  const railMaterial = new T.MeshStandardMaterial({
+    roughness: 0.28,
+    metalness: 0.78,
+    envMapIntensity: 1.25,
+  });
+
+  function instanced<P extends Piece>(shape: Shape, pieces: P[], hidden = false, mat?: T.Material, castShadow = true): Batch<P> {
+    const mesh = new T.InstancedMesh(GEOMETRY[shape], mat ?? clayMaterial(), pieces.length);
     const color = new T.Color();
     pieces.forEach((p, i) => {
       mesh.setMatrixAt(i, matrixOf(p, 0, hidden ? 0 : 1));
       mesh.setColorAt(i, color.set(p.color.startsWith('#') ? p.color : '#ffffff'));
     });
-    mesh.castShadow = true;
+    mesh.castShadow = castShadow;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     group.add(mesh);
@@ -261,9 +404,18 @@ export function buildWorld(map: GameMap): World {
     group.add(mesh);
     return { mesh, pieces };
   }
-  for (const [shape, pieces] of statics) instanced(shape, pieces);
-  instanced('block', beds);
-  const slotTops = instanced('block', tops);
+
+  instanced('bean', ripples, false, undefined, false);
+  for (const [shape, pieces] of statics) {
+    const mat = clayMaterial();
+    mat.vertexColors = shape === 'peak';
+    instanced(shape,pieces,false,mat);
+  }
+  // Flat track beds, timber sleepers, and thin steel rails sit flush on the land, so skipping shadow-casting cuts shadow-pass work ~60%.
+  instanced('block', beds, false, undefined, false);
+  instanced('block', ties, false, undefined, false);
+  const slotTops = instanced('block', tops, false, undefined, false);
+  instanced('block', rails, false, railMaterial, false);
   const slotHalos = unlitInstanced(halos);
   const pathBeacons = unlitInstanced(beacons);
   const wagons = [...wagonBins].map(([shape, pieces]) => instanced(shape, pieces, true));

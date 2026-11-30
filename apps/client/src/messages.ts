@@ -208,9 +208,18 @@ export const en = {
     east: 'East',
     top: 'Top-Down',
   } satisfies Record<ViewId, string>,
+  shortViews: {
+    full: 'All',
+    west: 'W',
+    central: 'Mid',
+    east: 'E',
+    top: 'Top',
+  } satisfies Record<ViewId, string>,
   viewTitle: (name: string, key: string) => `${name} view (press ${key})`,
   labelsAll: 'Labels: Full',
   labelsCompact: 'Labels: Compact',
+  shortLabelsAll: 'Labels',
+  shortLabelsCompact: 'Mini',
   labelsToggleTitle: 'Switch City label size (press L)',
   soundOn: 'Sound: On',
   soundOff: 'Sound: Off',
@@ -218,6 +227,16 @@ export const en = {
   resetView: 'Reset view',
   skipHint: 'Click the board to skip',
   stats: (fps: number, calls: number) => `${fps} FPS / ${calls} CALLS`,
+
+  // Mobile dock tabs & compact labels
+  tabPlay: 'Play',
+  tabTickets: 'Tickets',
+  tabScores: 'Scores',
+  tabHideDock: 'Map',
+  tabShowDock: 'Cards',
+  shortTrains: (n: number) => `${n} trains`,
+  shortDrawTickets: 'Tickets',
+  shortClaimable: (n: number) => n === 0 ? '0 claims' : `${n} ready`,
 
   // End screen
   winner: (name: string) => `${name} wins!`,

@@ -64,6 +64,7 @@ export function Header({
   roomCode,
   lit,
   muted,
+  compact,
   onToggleMute,
   onOpenRules,
   onPickRoute,
@@ -75,6 +76,7 @@ export function Header({
   roomCode: string;
   lit: ReadonlySet<RouteId>;
   muted: boolean;
+  compact?: boolean;
   onToggleMute: () => void;
   onOpenRules: () => void;
   onPickRoute: (route: RouteId) => void;
@@ -93,14 +95,16 @@ export function Header({
     : [];
 
   return (
-    <header className="top" data-panel="top">
-      <div className="brand">
-        <div className="logo"><Logo /></div>
-        <div>
-          <small>{t.look}</small>
-          <h1>{t.game}</h1>
+    <header className={`top${compact ? ' compact' : ''}`} data-panel="top">
+      {!compact ? (
+        <div className="brand">
+          <div className="logo"><Logo /></div>
+          <div>
+            <small>{t.look}</small>
+            <h1>{t.game}</h1>
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <div className={`status ${waiting ? 'waiting' : 'yours'}`}>
         <div className="status-line">
@@ -113,7 +117,7 @@ export function Header({
           {v.phase === 'finalRound' && v.finalTurnsLeft !== null ? (
             <span className="pill final">{t.finalRound(v.finalTurnsLeft)}</span>
           ) : null}
-          {mode === 'turn' ? (
+          {mode === 'turn' && (!compact || claimable.length > 0) ? (
             <div className="claimable-wrap">
               <button
                 type="button"
@@ -122,7 +126,7 @@ export function Header({
                 disabled={claimable.length === 0}
                 onClick={() => setOpenList((o) => !o)}
               >
-                {t.turnClaimCount(claimable.length)}
+                {compact ? t.shortClaimable(claimable.length) : t.turnClaimCount(claimable.length)}
                 {claimable.length > 0 ? <span aria-hidden="true"> ▾</span> : null}
               </button>
               {openList && claimable.length > 0 ? (
@@ -156,6 +160,15 @@ export function Header({
               ) : null}
             </div>
           ) : null}
+          {compact ? (
+            <div className="top-tools inline">
+              <button type="button" className="tool-btn icon" data-action="rules" aria-label={t.rulesButton} onClick={onOpenRules}>?</button>
+              <button type="button" className="tool-btn icon" data-action="mute" title={t.soundToggleTitle} aria-label={muted ? t.soundOff : t.soundOn} onClick={onToggleMute}>
+                {muted ? '🔇' : '🔊'}
+              </button>
+              <a className="tool-btn icon" href={`/${room2dPath(roomCode)}`}>2D</a>
+            </div>
+          ) : null}
         </div>
         <p className="instruction" data-instruction>
           {waiting && lastLog ? t.lastMove(lastLog.text) : t.instruction[mode]}
@@ -163,13 +176,15 @@ export function Header({
         {error ? <p className="alert" role="alert" data-error>{error}</p> : null}
       </div>
 
-      <div className="top-tools">
-        <button type="button" className="tool-btn" data-action="rules" onClick={onOpenRules}>? {t.rulesButton}</button>
-        <button type="button" className="tool-btn" data-action="mute" title={t.soundToggleTitle} onClick={onToggleMute}>
-          {muted ? t.soundOff : t.soundOn}
-        </button>
-        <a className="tool-btn" href={`/${room2dPath(roomCode)}`}>{t.board2d}</a>
-      </div>
+      {!compact ? (
+        <div className="top-tools">
+          <button type="button" className="tool-btn" data-action="rules" onClick={onOpenRules}>? {t.rulesButton}</button>
+          <button type="button" className="tool-btn" data-action="mute" title={t.soundToggleTitle} onClick={onToggleMute}>
+            {muted ? t.soundOff : t.soundOn}
+          </button>
+          <a className="tool-btn" href={`/${room2dPath(roomCode)}`}>{t.board2d}</a>
+        </div>
+      ) : null}
     </header>
   );
 }
@@ -411,7 +426,14 @@ export function TicketChoice({ s, keep, toggle, onFocus, onKeep, focus, path }: 
       <p className="hint">{t.keepAtLeast(s.keepAtLeast)}</p>
       <div className="ticket-cards">
         {me.pendingTickets.map((id) => (
-          <label key={id} className={`ticket-card${keep.has(id) ? ' kept' : ''}`} data-ticket={id} onMouseEnter={() => onFocus(id)} onMouseLeave={() => onFocus(null)}>
+          <label
+            key={id}
+            className={`ticket-card${keep.has(id) ? ' kept' : ''}`}
+            data-ticket={id}
+            onMouseEnter={() => onFocus(id)}
+            onMouseLeave={() => onFocus(null)}
+            onClick={() => onFocus(id)}
+          >
             <input type="checkbox" data-keep={id} checked={keep.has(id)} onChange={(e) => toggle(id, e.target.checked)} />
             <span className="ticket-body">
               <span className="row"><TicketLine id={id} /></span>
@@ -432,6 +454,7 @@ export function ViewBar({
   onSelectView,
   compactLabels,
   onToggleLabels,
+  compact,
   showStats,
   statsRef,
 }: {
@@ -439,11 +462,12 @@ export function ViewBar({
   onSelectView: (id: ViewId) => void;
   compactLabels: boolean;
   onToggleLabels: () => void;
+  compact?: boolean;
   showStats: boolean;
   statsRef: React.RefObject<HTMLElement | null>;
 }) {
   return (
-    <div className="view-tools" data-panel="views">
+    <div className={`view-tools${compact ? ' compact' : ''}`} data-panel={compact ? undefined : 'views'}>
       <div className="view-group" role="group" aria-label="Camera views">
         {VIEW_ORDER.map((id) => (
           <button
@@ -454,8 +478,8 @@ export function ViewBar({
             title={t.viewTitle(t.views[id], VIEWS[id].key)}
             onClick={() => onSelectView(id)}
           >
-            <span className="vkey">{VIEWS[id].key}</span>
-            {t.views[id]}
+            {!compact ? <span className="vkey">{VIEWS[id].key}</span> : null}
+            {compact ? t.shortViews[id] : t.views[id]}
           </button>
         ))}
       </div>
@@ -466,9 +490,198 @@ export function ViewBar({
         title={t.labelsToggleTitle}
         onClick={onToggleLabels}
       >
-        {compactLabels ? t.labelsCompact : t.labelsAll}
+        {compact ? (compactLabels ? t.shortLabelsCompact : t.shortLabelsAll) : (compactLabels ? t.labelsCompact : t.labelsAll)}
       </button>
       {showStats ? <span className="stats" ref={statsRef} data-stats>…</span> : null}
+    </div>
+  );
+}
+
+export type MobileTab = 'play' | 'tickets' | 'scores';
+
+export function MobileDock({
+  s,
+  mode,
+  handAtStart,
+  selected,
+  choice,
+  setChoice,
+  onClaim,
+  onCancelClaim,
+  keep,
+  toggleKeep,
+  onKeep,
+  onFocus,
+  focus,
+  pinned,
+  onPin,
+  path,
+  send,
+  tab,
+  setTab,
+  collapsed,
+  setCollapsed,
+  viewId,
+  onSelectView,
+  compactLabels,
+  onToggleLabels,
+  showStats,
+  statsRef,
+}: {
+  s: SeatState;
+  mode: Mode;
+  handAtStart: Hand | null;
+  selected: RouteId | null;
+  choice: number;
+  setChoice: (n: number) => void;
+  onClaim: () => void;
+  onCancelClaim: () => void;
+  keep: ReadonlySet<TicketId>;
+  toggleKeep: (id: TicketId, on: boolean) => void;
+  onKeep: () => void;
+  onFocus: (id: TicketId | null) => void;
+  focus: TicketId | null;
+  pinned: TicketId | null;
+  onPin: (id: TicketId) => void;
+  path: TicketPath | null;
+  send: (a: Action) => void;
+  tab: MobileTab;
+  setTab: (tab: MobileTab) => void;
+  collapsed: boolean;
+  setCollapsed: (c: boolean) => void;
+  viewId: ViewId;
+  onSelectView: (id: ViewId) => void;
+  compactLabels: boolean;
+  onToggleLabels: () => void;
+  showStats: boolean;
+  statsRef: React.RefObject<HTMLElement | null>;
+}) {
+  const v = s.view;
+  const me = v.me;
+  const live = mode === 'turn' || mode === 'second';
+  const handTotal = CARDS.reduce((n, c) => n + me.hand[c], 0);
+  const deckOk = live && (s.legal?.deck ?? false);
+  const canTickets = mode === 'turn' && (s.legal?.drawTickets ?? false);
+  const doneCount = s.completed.length;
+
+  return (
+    <div className="mobile-bottom" data-panel="tray">
+      <ViewBar
+        viewId={viewId}
+        onSelectView={onSelectView}
+        compactLabels={compactLabels}
+        onToggleLabels={onToggleLabels}
+        compact
+        showStats={showStats}
+        statsRef={statsRef}
+      />
+
+      {mode === 'claim' && selected ? (
+        <div className="mobile-sheet">
+          <ClaimPanel s={s} route={selected} choice={choice} setChoice={setChoice} onClaim={onClaim} onCancel={onCancelClaim} />
+        </div>
+      ) : mode === 'tickets' ? (
+        <div className="mobile-sheet">
+          <TicketChoice s={s} keep={keep} toggle={toggleKeep} onFocus={onFocus} focus={focus} path={path} onKeep={onKeep} />
+        </div>
+      ) : (
+        <div className={`mobile-dock${collapsed ? ' collapsed' : ''}`}>
+          <nav className="mobile-tabs" aria-label="Game controls">
+            <button
+              type="button"
+              data-tab="play"
+              className={!collapsed && tab === 'play' ? 'active' : ''}
+              onClick={() => { setTab('play'); setCollapsed(false); }}
+            >
+              {t.tabPlay} <span className="tbadge">{handTotal}</span>
+            </button>
+            <button
+              type="button"
+              data-tab="tickets"
+              className={!collapsed && tab === 'tickets' ? 'active' : ''}
+              onClick={() => { setTab('tickets'); setCollapsed(false); }}
+            >
+              {t.tabTickets} <span className="tbadge">{doneCount}/{me.tickets.length}</span>
+            </button>
+            <button
+              type="button"
+              data-tab="scores"
+              className={!collapsed && tab === 'scores' ? 'active' : ''}
+              onClick={() => { setTab('scores'); setCollapsed(false); }}
+            >
+              {t.tabScores} <span className="tbadge">{me.routeScore}</span>
+            </button>
+            <button
+              type="button"
+              data-tab="collapse"
+              className="collapse-btn"
+              onClick={() => setCollapsed(!collapsed)}
+            >
+              {collapsed ? `▴ ${t.tabShowDock}` : `▾ ${t.tabHideDock}`}
+            </button>
+          </nav>
+
+          {!collapsed && tab === 'play' ? (
+            <div className="mobile-play">
+              <div className="mobile-hand-strip" aria-label={t.hand}>
+                <div className="hand-chips">
+                  {handTotal === 0 ? <span className="hint">{t.handEmpty}</span> : null}
+                  {CARDS.filter((c) => me.hand[c] > 0).map((c) => {
+                    const fresh = me.hand[c] - (handAtStart?.[c] ?? me.hand[c]);
+                    return (
+                      <span key={c} data-hand={c} className={`hand-chip ${c}${fresh > 0 ? ' is-fresh' : ''}`}>
+                        <CardSymbol card={c} />
+                        <b>{me.hand[c]}</b>
+                      </span>
+                    );
+                  })}
+                </div>
+                <span className="trains-badge">{t.shortTrains(me.trainPieces)}</span>
+              </div>
+
+              <div className="mobile-market-row" aria-label={t.market}>
+                {v.market.map((c, i) => {
+                  const ok = live && (s.legal?.market[i] ?? false);
+                  const isWild = c === 'wild';
+                  const wildTag = isWild && mode === 'turn' ? '1' : isWild && mode === 'second' ? '✕' : undefined;
+                  return (
+                    <button
+                      key={`${i}-${c}`}
+                      className={`card-button ${c}${ok ? '' : ' not-allowed'}`}
+                      data-market={i}
+                      disabled={!live}
+                      title={isWild ? (mode === 'second' ? t.wildBlockedSecond : t.takeWildTurn) : t.takeCard(t.cards[c])}
+                      onClick={() => send({ type: 'drawMarket', index: i })}
+                    >
+                      <CardTile card={c} tag={wildTag} />
+                    </button>
+                  );
+                })}
+                <button className={`card-button deck${deckOk ? '' : ' not-allowed'}`} data-action="deck" disabled={!live} title={t.drawDeck} onClick={() => send({ type: 'drawDeck' })}>
+                  <span className="clay-card back"><span className="name">{t.deck}</span><b className="count">{v.deckSize}</b></span>
+                </button>
+                <button className={`primary mobile-ticket-btn${canTickets ? '' : ' not-allowed'}`} data-action="draw-tickets" disabled={mode !== 'turn'} onClick={() => send({ type: 'drawTickets' })}>
+                  {t.shortDrawTickets}
+                  <small>{v.ticketPileSize}</small>
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {!collapsed && tab === 'tickets' ? (
+            <div className="mobile-drawer-scroll">
+              <TicketPanel s={s} onFocus={onFocus} focus={focus} pinned={pinned} onPin={onPin} path={path} />
+            </div>
+          ) : null}
+
+          {!collapsed && tab === 'scores' ? (
+            <div className="mobile-drawer-scroll">
+              <Scoreboard s={s} />
+              <LogPanel s={s} />
+            </div>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }

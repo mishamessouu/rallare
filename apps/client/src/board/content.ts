@@ -3,7 +3,7 @@
 import type { CityId, RouteColor } from '@rallare/engine';
 import type { PropName } from './kit.js';
 
-export interface Landmark { prop: PropName; city: CityId; dx: number; dz: number; y: number; size: number }
+export interface Landmark { prop: PropName; city: CityId; dx: number; dz: number; y: number; size: number; heading?: number }
 export interface Dressing { prop?: PropName; count: number; tints: string[]; ground?: string }
 
 /** Surface heights: land top and sea. */
@@ -11,32 +11,47 @@ export const LAND_TOP = 0.53;
 export const SEA = -1.155;
 
 export const landmarks: Landmark[] = [
+  // Pacific & Atlantic coastal beacons
   { prop: 'lighthouse', city: 'san-francisco', dx: -2.6, dz: 1.2, y: SEA, size: 1.1 },
+  { prop: 'lighthouse', city: 'boston', dx: 2.8, dz: -0.9, y: SEA, size: 0.95 },
+  // Tiny sculpted sailboats on the open sea
+  { prop: 'boat', city: 'los-angeles', dx: -3.2, dz: 1.8, y: SEA + 0.04, size: 1.15, heading: 0.45 },
+  { prop: 'boat', city: 'miami', dx: 3.4, dz: -1.4, y: SEA + 0.04, size: 1.1, heading: -0.6 },
+  { prop: 'boat', city: 'new-orleans', dx: 0.4, dz: 3.6, y: SEA + 0.04, size: 1.0, heading: 0.2 },
+  // Coastal Florida palms & Midwest barn + silo
+  { prop: 'palm', city: 'miami', dx: 0.9, dz: -0.6, y: LAND_TOP, size: 1.05 },
+  { prop: 'palm', city: 'tampa', dx: -0.9, dz: 0.7, y: LAND_TOP, size: 0.95 },
+  { prop: 'windmill', city: 'omaha', dx: -2.05, dz: -1.6, y: LAND_TOP, size: 0.88 },
+  { prop: 'barn', city: 'omaha', dx: -1.6, dz: -1.1, y: LAND_TOP, size: 0.92, heading: 0.35 },
 ];
 
 /** How each kind of Terrain region is dressed. */
 export const dressing: Record<string, Dressing> = {
-  mountains: { prop: 'mountain', count: 22, tints: ['#a098ad', '#b9a4b1', '#958d9e'] },
+  mountains: { prop: 'mountain', count: 13, tints: ['#948da6', '#ab99aa', '#847d96'] },
   desert: { prop: 'cactus', count: 16, tints: [], ground: '#efc989' },
   plains: { prop: 'wheat', count: 26, tints: [], ground: '#cfcc88' },
   lakes: { count: 0, tints: [] },
 };
 
-export const woodland = { attempts: 520, tints: ['#448264', '#78a05f', '#96ad64', '#478879'] };
+export const woodland = {
+  attempts: 520,
+  tints: ['#3d7d5e', '#6f9b58', '#8ea85c', '#408372'],
+  pineTints: ['#2f6b52', '#3a7a5c', '#285e4b'],
+};
 
 /** The clay colour of each Route colour. Grey stays a plain grey, so it never reads as white. */
 export const ROUTE_CLAY: Record<RouteColor, string> = {
-  red: '#cc4436',
-  orange: '#e8862e',
-  yellow: '#ecc531',
-  green: '#3f9a4d',
-  blue: '#3466c4',
-  purple: '#8452bd',
-  black: '#353235',
-  white: '#f7f3ea',
+  red: '#d14335',
+  orange: '#ee882b',
+  yellow: '#efc62d',
+  green: '#3c9d4b',
+  blue: '#3067c9',
+  purple: '#8750c2',
+  black: '#323034',
+  white: '#f8f4eb',
   grey: '#8d8b87',
 };
 
 /** The bed under each Slot. Grey Slots get a darker bed, so they read as grey from far away. */
-export const BED = '#8f7556';
-export const GREY_BED = '#5f5a54';
+export const BED = '#7e664b';
+export const GREY_BED = '#56514b';
