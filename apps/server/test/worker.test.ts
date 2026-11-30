@@ -269,6 +269,9 @@ describe('a game', () => {
   let bo: Client;
   let adaWelcome: Message<'welcome'>;
   let boWelcome: Message<'welcome'>;
+  /** The updates Ada and Bo got for Ada's first Deck draw. */
+  let adaDraw: Message<'update'>;
+  let boDraw: Message<'update'>;
   /** Every Connection a Player used in this Game, with the Player it belongs to. */
   const players: { client: Client; player: string }[] = [];
 
@@ -302,19 +305,20 @@ describe('a game', () => {
 
     // Ada's next action is answered after anything Bo's message caused, so no error may come before it.
     ada.send({ type: 'action', action: { type: 'drawDeck' } });
-    const forAda = await ada.next('update', (m) => m.events.length > 0);
+    adaDraw = await ada.next('update', (m) => m.events.length > 0);
     expect(ada.received.some((m) => m.type === 'error')).toBe(false);
-    const forBo = await bo.next('update', (m) => m.events.length > 0);
+    boDraw = await bo.next('update', (m) => m.events.length > 0);
+    expect(adaDraw.view?.currentPlayer).toBe('s1');
+    expect(adaDraw.legal).toEqual([]);
+    expect(boDraw.legal).toEqual([{ type: 'drawDeck' }]);
+  });
 
-    // A Deck draw is hidden in the Game events for everybody; Ada sees her Train card in her own hand.
-    expect(forAda.events[0]).toMatchObject({ type: 'cardDrawn', player: 's0', card: 'hidden' });
-    expect(Object.values(forAda.view?.me.hand ?? {}).reduce((sum, n) => sum + n, 0)).toBe(1);
-    expect(forBo.events[0]).toMatchObject({ type: 'cardDrawn', player: 's0', card: 'hidden' });
-    expect(forAda.view?.me.id).toBe('s0');
-    expect(forBo.view?.me.id).toBe('s1');
-    expect(forAda.view?.currentPlayer).toBe('s1');
-    expect(forAda.legal).toEqual([]);
-    expect(forBo.legal).toEqual([{ type: 'drawDeck' }]);
+  it('hides a Deck draw from everybody; the drawer sees her Train card only in her own hand', () => {
+    expect(adaDraw.events[0]).toMatchObject({ type: 'cardDrawn', player: 's0', card: 'hidden' });
+    expect(boDraw.events[0]).toMatchObject({ type: 'cardDrawn', player: 's0', card: 'hidden' });
+    expect(adaDraw.view?.me.id).toBe('s0');
+    expect(Object.values(adaDraw.view?.me.hand ?? {}).reduce((sum, n) => sum + n, 0)).toBe(1);
+    expect(boDraw.view?.me.id).toBe('s1');
   });
 
   it('tells the Room when Bo disconnects, and the Game waits for him', async () => {
