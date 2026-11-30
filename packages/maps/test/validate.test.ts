@@ -41,6 +41,29 @@ describe('validateMap', () => {
     expect(validateMap(small())).toEqual([]);
   });
 
+  describe('when City ids contain a pipe', () => {
+    const map: GameMap = {
+      id: 'pairs', name: 'Pairs', tickets: [],
+      cities: ['a', 'b|c', 'a|b', 'c'].map((id, lon) => ({ id, name: id, lon, lat: 0 })),
+      routes: [
+        { id: 'west', a: 'a', b: 'b|c', length: 1, color: 'red' },
+        { id: 'east', a: 'a|b', b: 'c', length: 1, color: 'blue' },
+        { id: 'bridge', a: 'a', b: 'c', length: 1, color: 'grey' },
+      ],
+    };
+
+    it('accepts single Routes between distinct City pairs', () => {
+      expect(validateMap(map)).toEqual([]);
+    });
+
+    it('rejects parallel links between those distinct pairs', () => {
+      const routes = map.routes.map((route) => ({ ...route }));
+      routes[0]!.parallel = 'east';
+      routes[1]!.parallel = 'west';
+      expect(codes({ ...map, routes })).toContain('parallelMismatch');
+    });
+  });
+
   const cases: [string, MapProblemCode, (map: GameMap) => void][] = [
     ['a City id used twice', 'duplicateId', (m) => m.cities.push({ id: 'a', name: 'A2', lon: 3, lat: 3 })],
     ['a Route id used twice', 'duplicateId', (m) => m.routes.push({ id: 'r3', a: 'b', b: 'd', length: 2, color: 'green' })],
