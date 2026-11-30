@@ -75,6 +75,15 @@ export function orderedDeck(): Card[] {
   return deck;
 }
 
+const TEST_MARKET: Card[] = ['red', 'blue', 'green', 'yellow', 'black'];
+
+/** The full deck less the given cards, so the piles together hold exactly 110 cards. */
+function deckWithout(taken: Card[]): Card[] {
+  const deck = orderedDeck();
+  for (const card of taken) deck.splice(deck.indexOf(card), 1);
+  return deck;
+}
+
 /** A mid-game state on the tiny map with two players. Override what a test needs. */
 export function testState(overrides: Partial<GameState> = {}): GameState {
   return {
@@ -84,9 +93,9 @@ export function testState(overrides: Partial<GameState> = {}): GameState {
     phase: 'playing',
     players: [player('p1'), player('p2')],
     current: 0,
-    deck: orderedDeck(),
+    deck: deckWithout(TEST_MARKET),
     discard: [],
-    market: ['red', 'blue', 'green', 'yellow', 'black'],
+    market: [...TEST_MARKET],
     ticketPile: tinyMap.tickets.map(t => t.id),
     claims: {},
     drawsThisTurn: 0,

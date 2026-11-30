@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CARD_COLORS } from '../src/types.js';
 import { hand, orderedDeck, testState, tinyMap } from './fixtures.js';
 
 describe('test fixtures', () => {
@@ -16,6 +17,17 @@ describe('test fixtures', () => {
   it('builds a full deck and a hand with zeros for unlisted cards', () => {
     expect(orderedDeck()).toHaveLength(110);
     expect(hand({ red: 2 })).toMatchObject({ red: 2, blue: 0, wild: 0 });
+  });
+
+  it('starts testState with exactly the cards the engine makes', () => {
+    const s = testState();
+    const counts: Record<string, number> = {};
+    const add = (card: string, n = 1) => { counts[card] = (counts[card] ?? 0) + n; };
+    for (const card of [...s.deck, ...s.discard, ...s.market]) add(card);
+    for (const p of s.players) for (const [card, n] of Object.entries(p.hand)) add(card, n);
+    const expected: Record<string, number> = { wild: s.rules.wildCards };
+    for (const c of CARD_COLORS) expected[c] = s.rules.cardsPerColor;
+    expect(counts).toEqual(expected);
   });
 
   it('lets a test override any part of the state', () => {
