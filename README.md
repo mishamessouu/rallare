@@ -95,6 +95,43 @@ headless browser (it builds first, and saves screenshots to
     npx vitest run apps/hotseat/test/online.test.ts
     npm run test:online -w apps/hotseat
 
+#### On Cloudflare Workers
+
+The same online mode also runs on Cloudflare Workers, Free plan, at a public
+`workers.dev` address, so no home machine has to stay on. It is the same
+stop-gap: `apps/hotseat/worker/` is deleted with `apps/hotseat/online/`.
+Static Assets serve the pages. Each Game is one Durable Object, named by its
+Game id. It stores the Game record in its SQLite storage after every accepted
+Action and replays it when it wakes. The Seats' WebSockets use the
+Hibernation API, and the runtime answers the page's keep-alive ping without
+waking the Game. A Seat link carries the Game id before its secret:
+`play?seat=<Game id>-<secret>`.
+
+Build the pages and run the Worker on your machine at
+http://127.0.0.1:8787. No Cloudflare account is needed:
+
+    npm run dev:cf -w apps/hotseat
+
+Play a whole Game against it in a browser. This starts its own
+`wrangler dev` on a free port and restarts it mid-game:
+
+    npm run test:online:cf -w apps/hotseat
+
+To test a server that runs already, give its address. The test then skips
+the restart check:
+
+    BASE_URL=http://127.0.0.1:8787 node apps/hotseat/test/online-play.mjs
+
+Deploy with an API token that may edit Workers. If the token reaches more
+than one account, also set `CLOUDFLARE_ACCOUNT_ID`:
+
+    CLOUDFLARE_API_TOKEN=... npm run deploy:cf -w apps/hotseat
+
+Anyone who can reach the address can create a Game, and each Game is one
+Durable Object. The Free plan allows 100,000 requests a day for the Worker
+and for Durable Objects, so a stranger who floods it stops play until the
+next day (00:00 UTC).
+
 ## Take a task
 
 Open the [issues](../../issues), pick one that nobody is assigned to, and
