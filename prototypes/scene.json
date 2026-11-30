@@ -1,0 +1,71 @@
+{
+  "about": "Prototype scene for rallare. Real US cities, a route network designed for this project. Coordinates are longitude and latitude in degrees. Project to the board plane with x = (lon + 96) * 1.0, z = -(lat - 38) * 1.25 (one unit is about one degree). Route length is the number of train-car slots.",
+  "players": [
+    { "id": "p1", "name": "Red", "color": "#d9483b" },
+    { "id": "p2", "name": "Blue", "color": "#3a6fd8" },
+    { "id": "p3", "name": "Green", "color": "#3fa65a" },
+    { "id": "p4", "name": "Yellow", "color": "#e8b931" }
+  ],
+  "routeColors": {
+    "red": "#c8372d",
+    "orange": "#e07b28",
+    "yellow": "#e6c229",
+    "green": "#3c9a4f",
+    "blue": "#2f62c4",
+    "purple": "#7b4bb8",
+    "black": "#2b2b2b",
+    "white": "#f2efe6",
+    "grey": "#9a9a9a"
+  },
+  "cities": [
+    { "id": "SEA", "name": "Seattle", "lon": -122.33, "lat": 47.61 },
+    { "id": "SFO", "name": "San Francisco", "lon": -122.42, "lat": 37.77 },
+    { "id": "LAX", "name": "Los Angeles", "lon": -118.24, "lat": 34.05 },
+    { "id": "DEN", "name": "Denver", "lon": -104.99, "lat": 39.74 },
+    { "id": "DAL", "name": "Dallas", "lon": -96.8, "lat": 32.78 },
+    { "id": "CHI", "name": "Chicago", "lon": -87.63, "lat": 41.88 },
+    { "id": "ATL", "name": "Atlanta", "lon": -84.39, "lat": 33.75 },
+    { "id": "NYC", "name": "New York", "lon": -74.01, "lat": 40.71 }
+  ],
+  "routes": [
+    { "id": "r1", "a": "SEA", "b": "SFO", "length": 5, "color": "green" },
+    { "id": "r2", "a": "SEA", "b": "DEN", "length": 6, "color": "grey" },
+    { "id": "r3", "a": "SFO", "b": "LAX", "length": 3, "color": "yellow", "parallel": "r4" },
+    { "id": "r4", "a": "SFO", "b": "LAX", "length": 3, "color": "purple", "parallel": "r3" },
+    { "id": "r5", "a": "SFO", "b": "DEN", "length": 6, "color": "white" },
+    { "id": "r6", "a": "LAX", "b": "DEN", "length": 5, "color": "red" },
+    { "id": "r7", "a": "LAX", "b": "DAL", "length": 6, "color": "orange" },
+    { "id": "r8", "a": "DEN", "b": "DAL", "length": 4, "color": "blue" },
+    { "id": "r9", "a": "DEN", "b": "CHI", "length": 6, "color": "black" },
+    { "id": "r10", "a": "DAL", "b": "CHI", "length": 5, "color": "grey" },
+    { "id": "r11", "a": "DAL", "b": "ATL", "length": 5, "color": "green" },
+    { "id": "r12", "a": "CHI", "b": "ATL", "length": 4, "color": "red" },
+    { "id": "r13", "a": "CHI", "b": "NYC", "length": 5, "color": "blue", "parallel": "r14" },
+    { "id": "r14", "a": "CHI", "b": "NYC", "length": 5, "color": "orange", "parallel": "r13" },
+    { "id": "r15", "a": "ATL", "b": "NYC", "length": 5, "color": "yellow" }
+  ],
+  "preClaimed": [
+    { "route": "r8", "player": "p2" },
+    { "route": "r12", "player": "p3" }
+  ],
+  "demoClaim": { "route": "r9", "player": "p1" },
+  "terrainHints": [
+    { "kind": "mountains", "name": "Rockies", "polygon": [[-116, 49], [-104.5, 45], [-104.5, 36], [-107, 32], [-111, 33], [-114, 40], [-117, 46]] },
+    { "kind": "mountains", "name": "Sierra and Cascades", "polygon": [[-122.5, 49], [-120.5, 49], [-118, 37], [-116.5, 35], [-118.5, 35.5], [-121.5, 41], [-122.8, 46]] },
+    { "kind": "mountains", "name": "Appalachians", "polygon": [[-85.5, 34], [-82, 34.5], [-77, 39.5], [-73.5, 42.5], [-70, 45], [-71.5, 45.5], [-76, 42], [-80, 38], [-84.5, 35.5]] },
+    { "kind": "desert", "name": "Southwest", "polygon": [[-118, 36], [-112, 37], [-106, 34], [-106.5, 31.8], [-111, 31.3], [-114.7, 32.7], [-117, 33]] },
+    { "kind": "plains", "name": "Great Plains", "polygon": [[-104, 49], [-96, 49], [-97, 30], [-102, 31], [-104.5, 36]] },
+    { "kind": "lakes", "name": "Great Lakes", "polygon": [[-92, 47], [-84.5, 46.5], [-82.5, 43], [-79, 43.3], [-76.5, 44], [-80, 42.3], [-83, 41.7], [-87.5, 41.7], [-88, 44.5]] }
+  ],
+  "outline": [
+    [-124.7, 48.4], [-124.1, 46.2], [-124.4, 42.0], [-123.8, 39.8], [-122.5, 37.7], [-120.6, 34.6],
+    [-117.1, 32.5], [-114.7, 32.7], [-111.1, 31.3], [-108.2, 31.3], [-106.5, 31.8], [-104.5, 29.6],
+    [-103.0, 29.0], [-101.4, 29.8], [-99.5, 27.5], [-97.4, 25.9], [-97.4, 27.8], [-94.7, 29.4],
+    [-93.8, 29.7], [-91.0, 29.2], [-89.4, 29.0], [-89.6, 30.2], [-88.0, 30.5], [-85.4, 29.7],
+    [-84.0, 30.0], [-82.7, 28.0], [-81.8, 26.1], [-80.9, 25.1], [-80.1, 25.8], [-80.6, 28.4],
+    [-81.4, 30.7], [-79.2, 33.2], [-75.5, 35.2], [-76.0, 37.0], [-74.0, 39.7], [-74.0, 40.6],
+    [-72.0, 41.0], [-70.0, 41.7], [-70.7, 43.1], [-67.0, 44.8], [-67.8, 47.1], [-69.2, 47.4],
+    [-71.5, 45.0], [-74.7, 45.0], [-76.8, 43.6], [-79.0, 43.3], [-79.0, 42.8], [-83.0, 42.0],
+    [-82.5, 43.0], [-84.4, 46.5], [-89.6, 47.9], [-95.2, 49.0], [-123.0, 49.0], [-124.7, 48.4]
+  ]
+}

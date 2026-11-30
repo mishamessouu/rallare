@@ -48,3 +48,12 @@ _Avoid_: biome, zone
 
 **Claim animation**:
 The Wagons dropping into a Track's Slots one by one after a Claim.
+
+**Colour symbol**:
+The shape that goes with each Card colour, on the Card and on the Track,
+so colour is never the only sign.
+_Avoid_: icon, glyph, marker
+
+**Message table**:
+The one place that holds every word the Board shows, in each language.
+_Avoid_: strings file, copy, translations

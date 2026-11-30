@@ -1,4 +1,4 @@
-import type { Action, ApplyResult, GameState } from '../types.js';
+import type { Action, ApplyResult, GameState, RuleErrorCode } from '../types.js';
 
 /**
  * One Action's rule, inside the engine. Not part of the Rules interface:
@@ -12,6 +12,11 @@ export type ActionHandler<T extends Action['type']> = (
   action: Extract<Action, { type: T }>,
 ) => ApplyResult;
 
+/** An illegal Action. Add new codes to RuleErrorCode in types.ts. */
+export function fail(code: RuleErrorCode, message: string): ApplyResult {
+  return { ok: false, error: { code, message } };
+}
+
 export function notBuiltYet(what: string, issue: number): ApplyResult {
-  return { ok: false, error: `not built yet: ${what} (issue #${issue})` };
+  return fail('notBuiltYet', `not built yet: ${what} (issue #${issue})`);
 }

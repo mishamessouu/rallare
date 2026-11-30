@@ -114,3 +114,15 @@ _Avoid_: longest road, longest route
 **Final score**:
 A Player's total after the Game ends: Route points, Destination ticket
 points, and the Longest line bonus.
+
+## Records and errors
+
+**Rule error**:
+Why an Action is illegal, as a code the Board translates and an English
+message for logs.
+_Avoid_: exception, failure, error message
+
+**Game record**:
+The Seed, the Map, the rules version, and every Action of one Game.
+Replaying it gives the same Game.
+_Avoid_: log, history, save

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/index.js';
-import type { GameState } from '../src/index.js';
+import type { ApplyResult, GameState } from '../src/index.js';
 import { DEFAULT_RULES } from '../src/rules.js';
 
 // A minimal Game state for the checks `apply` makes before any Action rule.
@@ -16,23 +16,26 @@ function state(overrides: Partial<GameState> = {}): GameState {
   };
 }
 
+// Tests check the error code, which the Board translates, not the English message.
+const errorCode = (result: ApplyResult) => (result.ok ? null : result.error.code);
+
 describe('apply', () => {
   it('rejects a Player who is not in the Game', () => {
-    expect(apply(state(), 'p9', { type: 'drawDeck' })).toEqual({ ok: false, error: 'no such Player: p9' });
+    expect(errorCode(apply(state(), 'p9', { type: 'drawDeck' }))).toBe('unknownPlayer');
   });
 
   it('rejects every Action after the Game has ended', () => {
-    expect(apply(state({ phase: 'ended' }), 'p1', { type: 'drawDeck' })).toEqual({ ok: false, error: 'the Game has ended' });
+    expect(errorCode(apply(state({ phase: 'ended' }), 'p1', { type: 'drawDeck' }))).toBe('gameEnded');
   });
 
   it("rejects an Action out of Turn", () => {
     const result = apply(state(), 'p2', { type: 'drawDeck' });
-    expect(result).toEqual({ ok: false, error: "not your Turn: it is p1's Turn" });
+    expect(result).toEqual({ ok: false, error: { code: 'notYourTurn', message: "not your Turn: it is p1's Turn" } });
   });
 
   it('lets any Player keep starting Destination tickets while Players choose them', () => {
     const result = apply(state({ phase: 'choosingTickets' }), 'p2', { type: 'keepTickets', ticketIds: [] });
-    expect(result.ok === false && result.error).not.toMatch(/not your Turn/);
+    expect(errorCode(result)).not.toBe('notYourTurn');
   });
 
   it('does not mutate the Game state it is given', () => {

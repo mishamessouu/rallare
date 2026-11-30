@@ -10,8 +10,8 @@ The name comes from the Swedish word for the workers who built the railways.
 ## Status
 
 Day one. The rules, the architecture, and the first tasks are written down.
-The 3D Look is Claytable (ADR-0004). The 3D engine is still being chosen. Work that does not
-depend on the engine choice (Rules, Map data, Rooms, Bots) can start now.
+The 3D Look is Claytable (ADR-0004), on React Three Fiber (ADR-0006).
+Rules, Map data, Rooms, Bots, and the Board can all start now.
 
 ## Start here
 
@@ -23,6 +23,8 @@ Read these files, in this order:
    Board), their words, and where they meet.
 3. [`docs/rules.md`](docs/rules.md): the rules of v1.
 4. [`docs/architecture.md`](docs/architecture.md): how the contexts fit together.
+5. [`docs/pillars.md`](docs/pillars.md): what makes the game worth playing,
+   with a number for each pillar. When in doubt, the pillars decide.
 
 Decisions that are hard to reverse are in [`docs/adr/`](docs/adr/).
 The scope and the plan are in [`docs/roadmap.md`](docs/roadmap.md).
