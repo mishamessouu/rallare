@@ -3,14 +3,14 @@
 // screens, a rule error message, the second-draw state, and the console, and
 // saves screenshots to test/shots/.
 // Run from the repo root: npm run test:play -w apps/hotseat
-// Needs the Chromium that matches playwright-core. Set PLAYWRIGHT_BROWSERS_PATH
-// if it is not in the default place.
+// Needs the Chromium that matches playwright-core, installed once with
+// `npx playwright-core install chromium-headless-shell` from the repo root.
+// Set PLAYWRIGHT_BROWSERS_PATH if it is not in the platform's default cache.
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
-process.env.PLAYWRIGHT_BROWSERS_PATH ??= '/data/cache/xdg/ms-playwright';
-const { chromium } = await import('playwright-core');
+import { chromium } from './chromium.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const shots = fileURLToPath(new URL('shots/', import.meta.url));
