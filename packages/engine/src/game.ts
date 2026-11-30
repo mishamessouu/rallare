@@ -4,11 +4,16 @@ import { drawDeck, drawMarket } from './actions/draw.js';
 import { claimRoute } from './actions/claim.js';
 import { drawTickets, keepTickets } from './actions/tickets.js';
 import { fail } from './actions/handler.js';
+import { setupGame } from './setup.js';
+import { playerView } from './view.js';
 import type { Action, ApplyResult, FinalScore, GameConfig, GameState, PlayerId, PlayerView } from './types.js';
 
-/** Start a Game from a Seed, a Map, and the Seats. Issue #2. */
-export function setup(_config: GameConfig): GameState {
-  throw new Error('not built yet: setup (issue #2)');
+/**
+ * Start a Game from a Seed, a Map, and the Seats. Never mutates `config`.
+ * Throws an Error when the config cannot start a Game.
+ */
+export function setup(config: GameConfig): GameState {
+  return setupGame(config);
 }
 
 /**
@@ -37,9 +42,13 @@ export function apply(state: GameState, player: PlayerId, action: Action): Apply
   }
 }
 
-/** What one Player may see. Never another Player's hand or tickets. Issue #2. */
-export function view(_state: GameState, _player: PlayerId): PlayerView {
-  throw new Error('not built yet: view (issue #2)');
+/**
+ * What one Player may see. Never another Player's hand or Destination
+ * tickets, the Deck order, or the random generator state. Throws an Error
+ * for a Player who is not in the Game.
+ */
+export function view(state: GameState, player: PlayerId): PlayerView {
+  return playerView(state, player);
 }
 
 /** Every legal Action for this Player right now. Issue #10. */
