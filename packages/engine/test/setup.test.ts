@@ -150,6 +150,12 @@ describe('setup', () => {
     ['a Seed that is not an integer', config(1.5), /Seed/],
     ['too few Destination tickets', config(1, 4, { map: { ...testMap, tickets: testMap.tickets.slice(0, 11) } }), /Destination tickets/],
     ['too few Train cards', config(1, 4, { rules: { cardsPerColor: 2, wildCards: 0 } }), /Train cards/],
+    ['more starting tickets to keep than to draw', config(1, 2, { rules: { startingTickets: { draw: 1, keepAtLeast: 2 } } }), /startingTickets/],
+    ['more drawn tickets to keep than to draw', config(1, 2, { rules: { ticketDraw: { draw: 3, keepAtLeast: 4 } } }), /ticketDraw/],
+    ['no starting tickets to draw', config(1, 2, { rules: { startingTickets: { draw: 0, keepAtLeast: 0 } } }), /startingTickets/],
+    ['Train pieces that are not a whole number', config(1, 2, { rules: { trainPieces: 1.5 } }), /trainPieces/],
+    ['a negative starting hand', config(1, 2, { rules: { startingHand: -1 } }), /startingHand/],
+    ['an empty Market', config(1, 2, { rules: { marketSize: 0 } }), /marketSize/],
   ])('refuses a config with %s', (_name, cfg, message) => {
     expect(() => setup(cfg)).toThrow(message);
   });

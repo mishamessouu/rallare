@@ -1,7 +1,7 @@
 // Shared test fixtures. Each engine task builds its test states from these,
 // so tasks can be written side by side without waiting for setup().
 import { CARD_COLORS, type Card, type GameMap, type GameState, type Hand, type PlayerState } from '../src/types.js';
-import { DEFAULT_RULES } from '../src/rules.js';
+import { DEFAULT_RULES, RULES_VERSION } from '../src/rules.js';
 import { seedRng } from '../src/random.js';
 
 /**
@@ -78,6 +78,7 @@ export function orderedDeck(): Card[] {
 /** A mid-game state on the tiny map with two players. Override what a test needs. */
 export function testState(overrides: Partial<GameState> = {}): GameState {
   return {
+    rulesVersion: RULES_VERSION,
     map: tinyMap,
     rules: DEFAULT_RULES,
     rng: seedRng(1),

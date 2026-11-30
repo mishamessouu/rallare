@@ -70,6 +70,7 @@ function validate(config: GameConfig, rules: RulesConfig): void {
     if (ids.has(seat.id)) throw new Error(`the Seat id ${seat.id} is used more than once`);
     ids.add(seat.id);
   }
+  validateRules(rules);
   const ticketsNeeded = seats.length * rules.startingTickets.draw;
   if (map.tickets.length < ticketsNeeded) {
     throw new Error(`the Map has ${map.tickets.length} Destination tickets, and ${seats.length} Players need ${ticketsNeeded}`);
@@ -79,6 +80,29 @@ function validate(config: GameConfig, rules: RulesConfig): void {
   if (cards < cardsNeeded) {
     throw new Error(`the rules make ${cards} Train cards, and setup needs ${cardsNeeded}`);
   }
+}
+
+/** Every number in the rules config must be a whole number a Game can use. */
+function validateRules(rules: RulesConfig): void {
+  const counts = ['trainPieces', 'cardsPerColor', 'wildCards', 'startingHand', 'marketSize',
+    'marketWildLimit', 'finalRoundAt', 'longestLineBonus'] as const;
+  for (const key of counts) wholeNumber(`rules.${key}`, rules[key]);
+  if (rules.marketSize < 1) throw new Error(`rules.marketSize must be 1 or more, got ${rules.marketSize}`);
+  for (const key of ['startingTickets', 'ticketDraw'] as const) {
+    const { draw, keepAtLeast } = rules[key];
+    wholeNumber(`rules.${key}.draw`, draw);
+    wholeNumber(`rules.${key}.keepAtLeast`, keepAtLeast);
+    if (draw < 1) throw new Error(`rules.${key}.draw must be 1 or more, got ${draw}`);
+    // A Player who must keep more tickets than they drew could never finish choosing.
+    if (keepAtLeast > draw) {
+      throw new Error(`rules.${key}.keepAtLeast (${keepAtLeast}) is more than rules.${key}.draw (${draw})`);
+    }
+  }
+  for (const [length, points] of Object.entries(rules.routePoints)) wholeNumber(`rules.routePoints[${length}]`, points);
+}
+
+function wholeNumber(name: string, value: number): void {
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${name} must be a whole number of 0 or more, got ${value}`);
 }
 
 function fullDeck(cardsPerColor: number, wildCards: number): Card[] {
