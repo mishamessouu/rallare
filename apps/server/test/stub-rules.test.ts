@@ -26,4 +26,14 @@ describe('stub Rules', () => {
     expect(result.events).toEqual([{ type: 'cardDrawn', player: 's0', card: 'hidden', from: 'deck' }]);
     expect(stubRules.view(result.state, 's0').me.hand[game.deck[0]!]).toBe(1);
   });
+
+  it('ranks Players by hand size without changing Player order', () => {
+    const game = stubRules.setup({ seed: 1, map: stubMap, seats: [...seats, { id: 's2', name: 'Cy', color: 'green' }] });
+    const players = game.players.map((player, index) => ({ ...player, hand: { ...player.hand, red: index === 0 ? 1 : 2 } }));
+    expect(stubRules.score({ ...game, players })).toMatchObject([
+      { player: 's0', total: 1, rank: 3 },
+      { player: 's1', total: 2, rank: 1 },
+      { player: 's2', total: 2, rank: 1 },
+    ]);
+  });
 });
