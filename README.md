@@ -56,6 +56,45 @@ Play a whole Game headless and save screenshots to `apps/hotseat/test/shots/`:
 
     npm run test:play -w apps/hotseat
 
+### Online play (stop-gap)
+
+A stop-gap online mode lets each Player play from their own browser (#42).
+It is not the Rooms server: `apps/hotseat/online/` is deleted when
+`apps/server` lands. One Node process runs the Rules engine, holds every Game
+state, and serves the pages and a WebSocket on the same port. Each browser
+gets only its own Player view.
+
+Build the pages and the server once after each pull:
+
+    npm run build:online -w apps/hotseat
+
+Start the server. It listens on 127.0.0.1:8122:
+
+    npm run online -w apps/hotseat
+
+Environment variables:
+
+- `PORT`: the port, default `8122`.
+- `HOST`: the address to bind, default `127.0.0.1`.
+- `DATA_DIR`: where each Game record is saved as JSON after every accepted
+  Action, default `~/.local/share/rallare-online/games`. A restart replays
+  the records, so Games and Seat links survive it.
+
+To play over the internet, put an HTTPS tunnel in front of the port, for
+example Tailscale Funnel or Cloudflare Tunnel. The pages use relative
+addresses, so no extra setup is needed. The Host opens the tunnel address,
+creates the Game, and sends each Player their secret Seat link. Open the Host
+page through the tunnel address, so the links carry that address. Anyone who
+can reach the page can create a Game (at most 50 in memory), and anyone with a
+Seat link plays that Seat.
+
+Test the room logic, then play a whole 3-Player Game through the server in a
+headless browser (it builds first, and saves screenshots to
+`apps/hotseat/test/shots/`):
+
+    npx vitest run apps/hotseat/test/online.test.ts
+    npm run test:online -w apps/hotseat
+
 ## Take a task
 
 Open the [issues](../../issues), pick one that nobody is assigned to, and
