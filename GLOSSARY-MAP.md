@@ -6,8 +6,7 @@ thing can have a different word in each context, and that is on purpose.
 ## Contexts
 
 - [Rules](./packages/engine/GLOSSARY.md): what a game is, what is legal, and
-  who wins. Lives in `packages/engine`, with its map data in `packages/maps`
-  and its bots in `packages/bots`.
+  who wins. Lives in `packages/engine`, with its map data in `packages/maps`.
 - [Rooms](./apps/server/GLOSSARY.md): how people find each other, sit down,
   stay connected, and send their moves. Lives in `apps/server`.
 - [Board](./apps/client/GLOSSARY.md): what the table looks like and how a

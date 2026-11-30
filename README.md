@@ -11,7 +11,7 @@ The name comes from the Swedish word for the workers who built the railways.
 
 Day one. The rules, the architecture, and the first tasks are written down.
 The 3D Look is Claytable (ADR-0004). The 3D engine is still being chosen. Work that does not
-depend on the engine choice (Rules, Map data, Rooms, Bots) can start now.
+depend on the engine choice (Rules, Map data, Rooms) can start now.
 
 ## Start here
 

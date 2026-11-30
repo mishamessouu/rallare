@@ -5,7 +5,7 @@ Each milestone ends with something we can run. Issues carry the detail.
 ## Scope of v1
 
 - Online Rooms with a Join link. Each Guest uses their own browser.
-- Two to four Players. Bots fill empty Seats.
+- Two to four Players, all real people. No Bots in v1. Maybe later.
 - Desktop Chrome and Safari only. No phone or tablet layout.
 - One Map: the United States, with real Cities and our own Routes.
   More Maps later, for example Scandinavia.
@@ -18,13 +18,13 @@ Each milestone ends with something we can run. Issues carry the detail.
 
 - Rules: setup, the three Turn Actions, the Final round, scoring.
 - The US Map with about 30 Cities, its Routes, and its Destination tickets.
-- A random Bot and a bot-game test in CI.
-- Done when: four bots finish 1,000 seeded games with no illegal action and
-  no crash.
+- A random-play test in CI.
+- Done when: the random-play test finishes 1,000 seeded Games with no
+  illegal Action and no crash.
 
 ## M2: Play online with a plain board
 
-- Room server with Rooms, Seats, Join links, and Bots in empty Seats.
+- Room server with Rooms, Seats, and Join links.
 - A plain 2D client that shows the Player view and sends Actions.
 - Done when: four people finish one game online in four browsers.
 
