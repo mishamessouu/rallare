@@ -25,7 +25,9 @@ export function endTurn(state: GameState): TurnEnd {
   if (next.phase === 'ended') return { state: next, events };
   if (!next.players.some((_, i) => canAct(next, i))) {
     events.push({ type: 'gameEnded' });
-    return { state: { ...next, phase: 'ended' }, events };
+    // An ended Game has no Final round Turns left. Before the Final round the count stays null.
+    const finalTurnsLeft = next.finalTurnsLeft === null ? null : 0;
+    return { state: { ...next, phase: 'ended', finalTurnsLeft }, events };
   }
   while (next.phase !== 'ended' && !canAct(next, next.current)) {
     events.push({ type: 'turnSkipped', player: next.players[next.current]!.id });
