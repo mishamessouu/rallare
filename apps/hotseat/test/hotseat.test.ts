@@ -102,4 +102,31 @@ describe('Host', () => {
     expect(result.ok).toBe(false);
     expect(host.state).toBe(before);
   });
+
+  describe('Turns played', () => {
+    it('counts no Turn for the starting ticket choices, the last one included', () => {
+      const host = playing();
+      expect(host.turns).toBe(0);
+      const me = host.view('p1').currentPlayer;
+      host.act(me, { type: 'drawDeck' });
+      expect(host.turns).toBe(0);
+      host.act(me, { type: 'drawDeck' });
+      expect(host.turns).toBe(1);
+    });
+
+    it('counts a skipped Turn as a Turn', () => {
+      // A bare table: one red card in the Market, nothing else to draw. Only the current Player holds cards.
+      const host = playing();
+      const me = withHand(host, { red: 2 });
+      host.state = {
+        ...host.state, deck: [], discard: [], market: ['red'], ticketPile: [],
+        players: host.state.players.map((p) => (p.id === me ? p : { ...p, hand: { ...p.hand, ...Object.fromEntries(CARD_COLORS.map((c) => [c, 0])), wild: 0 } })),
+      };
+      const result = host.act(me, { type: 'drawMarket', index: 0 });
+      const skipped = result.ok ? result.events.filter((e) => e.type === 'turnSkipped').length : 0;
+      expect(skipped).toBe(2);
+      // The Player's own Turn, and the two Turns of the Players who could not act.
+      expect(host.turns).toBe(3);
+    });
+  });
 });

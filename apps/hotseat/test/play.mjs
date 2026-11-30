@@ -148,6 +148,8 @@ try {
   const ended = await screen() === 'end';
   check(ended, `the Game reached the end screen after ${turns} Turns`);
   if (ended) {
+    const shown = Number(await page.getAttribute('[data-turns]', 'data-turns'));
+    check(shown === turns, `the end screen counts ${shown} Turns, the Turns played`);
     const ranks = await page.locator('.scores tbody tr').count();
     check(ranks === 3, `the end screen ranks ${ranks} Players`);
     console.log(await page.textContent('.end h1'));
