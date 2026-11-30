@@ -141,6 +141,25 @@ describe('claiming a Route', () => {
     expect([...state.deck, ...state.discard, ...state.market].sort()).toEqual(['blue', 'red', 'yellow', 'yellow', 'yellow', 'yellow', 'yellow']);
   });
 
+  it('resets a Market of 3 Wild cards once the paid cards make a better one possible', () => {
+    // Before the claim, no Market with fewer than 3 Wild cards could be dealt.
+    const start = rich(2, { deck: [], discard: [], market: ['wild', 'wild', 'wild', 'blue', 'yellow'] });
+    const { state, events } = ok(start, 'p1', claim('AB', { red: 3 }));
+    expect(state.market.filter(c => c === 'wild').length).toBeLessThan(3);
+    expect([...state.deck, ...state.discard, ...state.market].sort()).toEqual(['blue', 'red', 'red', 'red', 'wild', 'wild', 'wild', 'yellow']);
+    expect(events.map(e => e.type)).toEqual(['routeClaimed', 'marketReset']);
+  });
+
+  it('reports each Market reset of a top-up as a public event, before the Turn passes', () => {
+    // The case from the review of this PR, with the random generator state of testState (1).
+    const start = rich(2, { players: [player('p1', { hand: hand({ red: 6, wild: 4 }), trainPieces: 5 }), player('p2')],
+      deck: [], discard: [], market: ['wild', 'wild', 'blue', 'yellow'] });
+    const { state, events } = ok(start, 'p1', claim('AB', { red: 2, wild: 1 }));
+    expect(state.market).toEqual(['yellow', 'blue', 'red', 'wild', 'red']);
+    // The first new Market also showed 3 Wild cards, so it reset twice.
+    expect(events.map(e => e.type)).toEqual(['routeClaimed', 'marketReset', 'marketReset', 'finalRoundStarted']);
+  });
+
   it('does not mutate the Game state it is given', () => {
     const start = rich();
     const before = JSON.stringify(start);

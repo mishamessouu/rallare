@@ -98,9 +98,11 @@ The engine needs an answer for each of these. We picked the smallest safe one.
   when the next card is needed, not before.
 - **No second card:** if after your first card the deck, the discard pile,
   and every non-wild market card are gone, your turn ends with one card.
-- **A short market fills up again.** If the market has fewer than 5 cards
+- **The market after a claim.** If the market has fewer than 5 cards
   because the deck and the discard pile were empty, it fills up from the
-  cards paid for the next claimed route.
+  cards paid for the next claimed route. If it shows 3 or more wild cards
+  that could not be avoided before, it resets as soon as the paid cards
+  make a market with fewer wild cards possible.
 - **No routes, no bonus:** if no player holds a route at the end, nobody
   gets the longest line bonus.
 - **Nothing you can do:** if at the start of your turn you cannot draw a
