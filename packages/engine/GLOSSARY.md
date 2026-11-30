@@ -70,6 +70,14 @@ A Route that takes Train cards of any one colour.
 Two parallel Routes between the same two Cities.
 _Avoid_: twin route, parallel route
 
+**Map validator**:
+The check that a Map is playable data before any Game uses it.
+_Avoid_: linter, schema check
+
+**Map problem**:
+One named reason why the Map validator does not accept a Map.
+_Avoid_: error, warning
+
 ## The pieces
 
 **Train card**:

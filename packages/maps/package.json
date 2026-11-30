@@ -1,0 +1,19 @@
+{
+  "name": "@rallare/maps",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "balance": "node scripts/balance.ts",
+    "svg": "node scripts/svg.ts",
+    "typecheck": "tsc -p scripts/tsconfig.json"
+  },
+  "dependencies": {
+    "@rallare/engine": "0.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4"
+  }
+}
