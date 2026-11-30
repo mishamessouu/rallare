@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameMap } from '@rallare/engine';
-import { shortestLength, validateMap } from '../src/index.js';
-import type { MapProblemCode } from '../src/index.js';
+import { shortestLength, US_MAP, validateMap } from '../src/index.js';
+import type { MapProblem, MapProblemCode } from '../src/index.js';
 
 // A small valid Map: a triangle a-b-c with a Double route a-b, and an arm c-d.
 function small(): GameMap {
@@ -105,5 +105,35 @@ describe('shortestLength', () => {
   it('is null when no path joins the Cities', () => {
     const map = broken((m) => m.cities.push({ id: 'e', name: 'E', lon: 5, lat: 5 }));
     expect(shortestLength(map, 'a', 'e')).toBeNull();
+  });
+});
+
+describe('validateMap on Map JSON of the wrong shape', () => {
+  // Each case starts from a fresh copy of the US Map, as Map JSON from a file would.
+  type MapJson = { cities: unknown[]; routes?: unknown[]; tickets: unknown[] };
+  const usCopy = (): MapJson => JSON.parse(JSON.stringify(US_MAP)) as MapJson;
+  const cases: [string, (map: ReturnType<typeof usCopy>) => void, string[]][] = [
+    ['a Destination ticket with no id', (m) => { delete (m.tickets[0] as { id?: string }).id; }, ['tickets[0]']],
+    ['a City with no name', (m) => { delete (m.cities[0] as { name?: string }).name; }, [String((US_MAP.cities[0]!).id)]],
+    ['no routes collection', (m) => { delete m.routes; }, ['routes']],
+    ['a City that is null', (m) => { m.cities[0] = null; }, ['cities[0]']],
+  ];
+
+  it.each(cases)('names a badShape problem, and no other, for %s', (_, change, ids) => {
+    const map = usCopy();
+    change(map);
+    let problems: MapProblem[] = [];
+    expect(() => { problems = validateMap(map); }).not.toThrow();
+    expect(problems).toEqual([expect.objectContaining({ code: 'badShape', ids })]);
+  });
+
+  it('names a badShape problem for input that is not a Map object', () => {
+    for (const input of [null, [], 'us', 7]) {
+      expect(validateMap(input).map((p) => p.code)).toEqual(['badShape']);
+    }
+  });
+
+  it('still finds no problem in the US Map', () => {
+    expect(validateMap(usCopy())).toEqual([]);
   });
 });

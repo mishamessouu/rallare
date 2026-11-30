@@ -37,7 +37,6 @@ interface Ui {
   /** True after the first Train card of a Turn, while the second is still to come. */
   secondDraw: boolean;
   startedAt: number;
-  turns: number;
   seats: { on: boolean; name: string; color: string }[];
   seed: number;
 }
@@ -52,7 +51,6 @@ const ui: Ui = {
   keep: new Set(),
   secondDraw: false,
   startedAt: 0,
-  turns: 0,
   seats: PLAYER_COLORS.slice(0, 4).map((c, i) => ({ on: i < 3, name: '', color: c.value })),
   seed: randomSeed(),
 };
@@ -106,7 +104,6 @@ function startGame(): void {
   if (!Number.isSafeInteger(ui.seed)) return fail('The Seed must be a whole number.');
   ui.host = new Host(US_MAP, seats, ui.seed);
   ui.startedAt = Date.now();
-  ui.turns = 0;
   ui.error = null;
   passOn();
 }
@@ -368,7 +365,7 @@ function endScreen(): string {
   const winners = scores.filter((s) => s.rank === 1).map((s) => host.name(s.player));
   return `<div class="end">
     <h1>${winners.length > 1 ? `Shared win: ${esc(winners.join(' and '))}` : `${esc(winners[0] ?? '')} wins`}</h1>
-    <p>${ui.turns} Turns in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}. Seed ${ui.seed}.</p>
+    <p data-turns="${host.turns}">${host.turns} Turns in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}. Seed ${ui.seed}.</p>
     <table class="scores"><thead><tr><th>Rank</th><th>Player</th><th>Routes</th><th>Destination tickets</th><th>Longest line</th><th>Total</th></tr></thead>
       <tbody>${rows}</tbody></table>
     <div class="end-map">${board}</div>
@@ -435,7 +432,6 @@ function act(action: Action): void {
   if (action.type === 'drawTickets') ui.keep = new Set((ui.host as Host).view(player).me.pendingTickets);
   if (result.turnOver) {
     ui.screen = { kind: 'table', player, over: true };
-    if ((ui.host as Host).state.phase !== 'choosingTickets') ui.turns++;
   }
   render();
 }

@@ -2,7 +2,7 @@
 // full GameConfig, the rules version, and every accepted Action in order with
 // the Player who took it.
 import { describe, expect, it } from 'vitest';
-import { apply, RULES_VERSION, setup } from '../src/index.js';
+import { apply, REPLAYABLE_RULES_VERSIONS, RULES_VERSION, setup } from '../src/index.js';
 import type { Action, GameConfig, GameState, PlayerId } from '../src/index.js';
 import { tinyMap } from './fixtures.js';
 
@@ -13,7 +13,9 @@ interface GameRecord {
 }
 
 function replay(record: GameRecord): GameState {
-  if (record.rulesVersion !== RULES_VERSION) throw new Error('this engine plays another rules version');
+  if (!REPLAYABLE_RULES_VERSIONS.includes(record.rulesVersion)) {
+    throw new Error(`this engine replays rules versions ${REPLAYABLE_RULES_VERSIONS.join(', ')}, not ${record.rulesVersion}`);
+  }
   let state = setup(record.config);
   for (const { player, action } of record.actions) {
     const result = apply(state, player, action);
@@ -73,5 +75,27 @@ describe('Game record replay', () => {
     const asPlayed = { ...record, actions: record.actions.slice(0, 2) };
     const swapped = { ...record, actions: [record.actions[1]!, record.actions[0]!] };
     expect(replay(swapped).ticketPile).not.toEqual(replay(asPlayed).ticketPile);
+  });
+
+  describe('rules versions', () => {
+    it('writes rules version 2, the version with the "Nothing you can do" rule, into every new Game', () => {
+      expect(RULES_VERSION).toBe(2);
+      expect(setup(config).rulesVersion).toBe(2);
+      expect(playLive(config, script).record.rulesVersion).toBe(2);
+    });
+
+    it('still replays a Game record of rules version 1', () => {
+      // Version 1 had no "Nothing you can do" rule. Every Action it accepted, version 2 accepts too.
+      const { record, state } = playLive(config, script);
+      expect(REPLAYABLE_RULES_VERSIONS).toEqual([1, 2]);
+      expect(replay({ ...record, rulesVersion: 1 })).toEqual(state);
+    });
+
+    it('refuses a Game record of a rules version it does not know, with a clear error', () => {
+      const { record } = playLive(config, script);
+      for (const version of [0, 3]) {
+        expect(() => replay({ ...record, rulesVersion: version })).toThrow(`not ${version}`);
+      }
+    });
   });
 });

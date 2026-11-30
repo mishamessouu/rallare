@@ -2,7 +2,8 @@
 // Pure graph code over each Player's own Claimed routes.
 import type { CityId, FinalScore, GameState, PlayerId, Route } from './types.js';
 
-type Unranked = Omit<FinalScore, 'rank'>;
+/** A score before ranking. `holdsLongestLine` decides the tie-break even when the bonus is 0. */
+type Unranked = Omit<FinalScore, 'rank'> & { holdsLongestLine: boolean };
 
 /** One score per Player, in seat order, with the rank from docs/rules.md. */
 export function finalScores(state: GameState): FinalScore[] {
@@ -26,8 +27,10 @@ export function finalScores(state: GameState): FinalScore[] {
     }
     const longest = lines[i] as number;
     // With no Routes anywhere there is no line to reward.
-    const longestLineBonus = best > 0 && longest === best ? state.rules.longestLineBonus : 0;
+    const holdsLongestLine = best > 0 && longest === best;
+    const longestLineBonus = holdsLongestLine ? state.rules.longestLineBonus : 0;
     return {
+      holdsLongestLine,
       player: p.id,
       routePoints: p.routeScore,
       ticketsCompleted,
@@ -39,14 +42,17 @@ export function finalScores(state: GameState): FinalScore[] {
     };
   });
   // Rank 1 wins. Players equal on every tie-break share a rank.
-  return unranked.map(s => ({ ...s, rank: 1 + unranked.filter(o => beats(o, s)).length }));
+  return unranked.map(({ holdsLongestLine: _, ...s }, i) => ({
+    ...s,
+    rank: 1 + unranked.filter(o => beats(o, unranked[i]!)).length,
+  }));
 }
 
 /** Highest total, then most completed tickets, then the Longest line holder. */
 function beats(a: Unranked, b: Unranked): boolean {
   if (a.total !== b.total) return a.total > b.total;
   if (a.ticketsCompleted.length !== b.ticketsCompleted.length) return a.ticketsCompleted.length > b.ticketsCompleted.length;
-  return a.longestLineBonus > 0 && b.longestLineBonus === 0;
+  return a.holdsLongestLine && !b.holdsLongestLine;
 }
 
 function ownRoutes(state: GameState, player: PlayerId): Route[] {

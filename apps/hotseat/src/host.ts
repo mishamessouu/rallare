@@ -17,6 +17,11 @@ export type ActResult =
 export class Host {
   state: GameState;
   readonly log: LogLine[] = [];
+  /**
+   * Turns played so far. The starting ticket choice is not a Turn. A skipped
+   * Turn counts as a Turn, as the Rules count it in the Final round.
+   */
+  turns = 0;
 
   constructor(map: GameMap, seats: SeatConfig[], seed: number) {
     this.state = setup({ seed, map, seats });
@@ -53,10 +58,12 @@ export class Host {
     this.state = result.state;
     for (const e of result.events) this.record(e);
     const after = view(this.state, player);
+    const skipped = result.events.filter((e) => e.type === 'turnSkipped').length;
     const turnOver = starting
       || after.phase === 'ended'
       || after.currentPlayer !== player
-      || result.events.some((e) => e.type === 'turnSkipped');
+      || skipped > 0;
+    if (turnOver && !starting) this.turns += 1 + skipped;
     return { ok: true, turnOver, events: result.events };
   }
 

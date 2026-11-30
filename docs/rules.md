@@ -108,7 +108,9 @@ The engine needs an answer for each of these. We picked the smallest safe one.
 - **Nothing you can do:** if at the start of your turn you cannot draw a
   card, draw tickets, or claim any route, your turn is skipped. In the final
   round, a skipped turn is your last turn. If no player can do anything,
-  the game ends at once and scoring happens.
+  the game ends at once and scoring happens. This rule came with rules
+  version 2. Game records of version 1 still replay; see
+  `packages/engine/src/rules.ts`.
 - **The final round starts once.** A second player who runs low in the final
   round does not start it again.
 
