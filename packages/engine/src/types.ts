@@ -1,5 +1,5 @@
 // Types shared by the engine, the server, the client, and the bots.
-// The words follow CONTEXT.md. The engine-core issue may refine these types;
+// The words follow the Rules glossary (../GLOSSARY.md). The engine-core issue may refine these types;
 // change them in a pull request and say why.
 
 export const CARD_COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'black', 'white'] as const;

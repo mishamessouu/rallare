@@ -1,0 +1,17 @@
+import type { Action, ApplyResult, GameState } from '../types.js';
+
+/**
+ * One Action's rule, inside the engine. Not part of the Rules interface:
+ * callers and tests go through `apply` in game.ts.
+ * `player` is an index into state.players. `apply` has already checked that
+ * the Player exists, the Game has not ended, and it is that Player's Turn.
+ */
+export type ActionHandler<T extends Action['type']> = (
+  state: GameState,
+  player: number,
+  action: Extract<Action, { type: T }>,
+) => ApplyResult;
+
+export function notBuiltYet(what: string, issue: number): ApplyResult {
+  return { ok: false, error: `not built yet: ${what} (issue #${issue})` };
+}

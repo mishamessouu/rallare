@@ -4,18 +4,78 @@ Four people build this game, and each of them works with coding agents.
 This file is the shared contract for every agent and every person.
 `CLAUDE.md` only points here.
 
+We work domain-driven, in the style of Matt Pocock's engineering skills: a
+glossary per bounded context, short ADRs, deep modules, and test-driven
+vertical slices.
+
 ## Start of every session
 
-1. Read `README.md`, `CONTEXT.md`, `docs/rules.md`, `docs/architecture.md`,
-   and `docs/decisions.md`.
-2. Run `git fetch` and read the issue you work on, including its comments.
-3. Use the words in `CONTEXT.md`. If a concept has no word there, add the word
-   to `CONTEXT.md` in the same pull request.
+1. Read `README.md`, `GLOSSARY-MAP.md`, and the `GLOSSARY.md` of every
+   context you will touch.
+2. Read the ADRs in `docs/adr/` that touch your area, and `docs/rules.md`
+   if you touch the Rules context.
+3. Run `git fetch` and read your issue, including its comments.
+
+## Agent skills
+
+We use [Matt Pocock's skills](https://github.com/mattpocock/skills). In
+Claude Code, install them once with
+`/plugin install mattpocock-skills@claude-plugins-official`. Other agents can
+read the same `SKILL.md` files from that repo.
+
+### Issue tracker
+
+GitHub Issues in this repo, through the `gh` CLI. See
+`docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default roles: `needs-triage`, `needs-info`, `ready-for-agent`,
+`ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Multi-context: Rules, Rooms, Board. See `docs/agents/domain.md`.
+
+### The skills we lean on
+
+- `tdd`: every rule and behaviour starts as a failing test, one vertical
+  slice at a time.
+- `domain-modeling`: when a new concept appears, sharpen it and add it to the
+  right glossary in the same pull request.
+- `codebase-design`: design deep modules. Small interface, lots behind it.
+- `pr`: the shape of every pull request body.
+- `code-review`: review a teammate's pull request on Standards and Spec.
+- `to-tickets`: split a plan into issues with real blocking links.
+
+## Domain rules
+
+- **Speak the context's language.** Types, functions, files, tests, and
+  issue titles use the glossary words of the context they live in. Never a
+  word from its `_Avoid_` list.
+- **Contexts meet only at the seams** in `GLOSSARY-MAP.md`. Rooms calls the
+  Rules interface. Board renders a Player view and sends Actions. Nothing
+  else crosses.
+- **Rules is pure** (ADR-0001). No I/O, no clock, no `Math.random`, no DOM,
+  no network in `packages/engine`. Randomness comes only from the Seed in
+  the Game state.
+- **The server decides** (ADR-0001). A client never decides an outcome, and
+  hidden information leaves the server only in its owner's Player view.
+- **Deep modules.** Each context exposes a small interface and hides the
+  rest. The Rules interface is `setup`, `apply`, `view`, `legalActions`, and
+  `score`. Per-Action files inside the engine are implementation.
+- **Test through the interface.** Tests call the same interface that callers
+  use. A test that reaches past it means the module has the wrong shape.
+- **Maps are data.** A Map is a JSON file that the Map validator accepts. No
+  Map-specific code.
+- **Our own game** (ADR-0003). Nothing from any existing commercial board
+  game. Every asset is our own or CC0, listed in `ASSETS.md`.
 
 ## The workflow
 
 - **A task is a GitHub issue.** Assign yourself to claim it. If somebody else
-  is assigned, do not start. Pick another issue or comment on that one.
+  is assigned, do not start. An issue with an open blocker (GitHub's native
+  "blocked by" link) is not ready.
 - **One branch and one pull request for each issue.** Branch name:
   `<your-github-name>/<issue-number>-<short-slug>`. Put `Closes #N` in the
   pull request body.
@@ -26,59 +86,40 @@ This file is the shared contract for every agent and every person.
 - **Never force-push** `main` or a branch that somebody else works on.
 - **Run the checks before you push:** `npm test` and `npm run typecheck`.
   CI runs the same checks, and a red pull request does not merge.
-- **The pull request body says** what changed, why, how you tested it (the
-  command and its result), and what you did not test.
-- If you find work outside your issue, open a new issue. Do not grow the
-  pull request.
-
-## Invariants
-
-A change that breaks one of these needs a new row in `docs/decisions.md`
-first, agreed in a pull request, not a workaround.
-
-- **The engine is pure.** `packages/engine` has no I/O, no clock, no
-  `Math.random`, no DOM, and no network. All randomness comes from the seeded
-  random generator in the game state. The same seed and the same actions
-  always give the same game.
-- **The server decides.** The server runs the engine and holds the true game
-  state. A client sends actions and draws what the server tells it. A client
-  never decides an outcome.
-- **Hidden information stays hidden.** A player's hand and destination
-  tickets leave the server only in that player's own view.
-- **The engine is the only home of the rules.** The server, the client, and
-  the bots call the engine. They never copy a rule.
-- **Every rule has a test.** A rule change without a test does not merge.
-- **Our own game.** No names, text, art, maps, or other assets from any
-  existing commercial board game. Every asset is our own or CC0, listed in
-  `ASSETS.md` with its source and license.
-- **Maps are data.** A map is a JSON file that the map validator accepts.
-  No map-specific code.
+- **The pull request body** follows the `pr` skill: what changed and why, the
+  evidence that it works (the command and its result), what you did not test,
+  and how risky the merge is.
+- Work outside your issue goes into a new issue, not into the pull request.
 
 ## Code style
 
 - TypeScript in strict mode, ES modules, Node 24.
 - English for code, comments, commits, and docs.
-- Short functions with names from `CONTEXT.md`.
 - Commit messages: an imperative subject under 70 characters, and a body that
-  says why.
-- If an agent wrote the code, keep the agent's co-author trailer in the
-  commit.
+  says why. Keep the agent's co-author trailer when an agent wrote the code.
 
 ## Map of the repo
 
 | Path | What |
 |------|------|
-| `packages/engine` | The rules engine: pure TypeScript, deterministic |
-| `packages/maps` | Map data and the map validator (to be made, see issues) |
-| `packages/bots` | Bots that play through the engine (to be made) |
-| `apps/server` | The room server on Cloudflare (to be made) |
-| `apps/client` | The 3D browser client (waits for the look decision) |
-| `docs/` | Rules, architecture, decisions, roadmap |
+| `GLOSSARY-MAP.md` | The three contexts and their seams |
+| `packages/engine` | Rules context: the pure engine, and its `GLOSSARY.md` |
+| `packages/maps` | Rules context: Map data and the Map validator (to be made) |
+| `packages/bots` | Rules context: Bots and the bot-game test (to be made) |
+| `apps/server` | Rooms context: the Room server on Cloudflare, and its `GLOSSARY.md` |
+| `apps/client` | Board context: the 3D Claytable client, and its `GLOSSARY.md` |
+| `docs/adr/` | Decisions that are hard to reverse, one short file each |
+| `docs/rules.md` | The rules of v1 in our own words |
+| `docs/architecture.md` | How the contexts fit together at runtime |
+| `docs/roadmap.md` | The v1 scope and the milestones |
+| `docs/agents/` | How agents use the issue tracker, labels, and domain docs |
 
 ## Where things go
 
+- A word for a concept: the right context's `GLOSSARY.md`. Nothing else
+  goes in a glossary: no implementation, no rationale.
+- A decision that is hard to reverse, surprising, and a real trade-off: a new
+  ADR in `docs/adr/`. Anything less does not need one.
 - A rule of the game: `docs/rules.md`.
-- A decision and its reason: `docs/decisions.md`.
-- A word for a concept: `CONTEXT.md`.
-- Structure and protocols: `docs/architecture.md`.
+- Scope and order of work: `docs/roadmap.md` and the issues.
 - A task: a GitHub issue.
