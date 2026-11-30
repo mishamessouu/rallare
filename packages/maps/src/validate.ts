@@ -212,5 +212,5 @@ function isFiniteNumber(value: unknown): value is number {
 }
 
 function sortedPair(a: string, b: string): string {
-  return a < b ? `${a}|${b}` : `${b}|${a}`;
+  return JSON.stringify(a < b ? [a, b] : [b, a]);
 }
