@@ -32,7 +32,9 @@ top of the deck.
 - A wild card from the top of the deck counts as a normal draw.
 - After you take a market card, refill the market from the deck at once.
 - If the market ever shows **3 or more wild cards**, discard all five and
-  deal five new ones. Repeat if it happens again.
+  deal five new ones. Repeat if it happens again. Stop when the cards left
+  in the deck, the discard pile, and the market cannot make a market with
+  fewer wild cards.
 - When the deck runs out, shuffle the discard pile into a new deck.
   If both are empty, you can only take from the market.
 

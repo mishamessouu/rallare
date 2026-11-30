@@ -102,6 +102,8 @@ export interface PlayerState {
 export type Phase = 'choosingTickets' | 'playing' | 'finalRound' | 'ended';
 
 export interface GameState {
+  /** RULES_VERSION of the engine that set up this Game. Part of the Game record. */
+  rulesVersion: number;
   map: GameMap;
   rules: RulesConfig;
   /** State of the seeded random generator. The only source of randomness. */
@@ -110,9 +112,11 @@ export interface GameState {
   players: PlayerState[];
   /** Index into players of whose turn it is. */
   current: number;
+  /** The face-down Train cards. deck[0] is the top. */
   deck: Card[];
   discard: Card[];
   market: Card[];
+  /** ticketPile[0] is the top. Returned Destination tickets go on the end. */
   ticketPile: TicketId[];
   claims: Record<RouteId, PlayerId>;
   /** Cards drawn so far this turn (0 or 1) when a draw is in progress. */
@@ -166,7 +170,10 @@ export interface OpponentView {
   bot: boolean;
   trainPieces: number;
   handSize: number;
+  /** Destination tickets kept. */
   ticketCount: number;
+  /** Destination tickets drawn and not yet kept or returned. */
+  pendingTicketCount: number;
   routeScore: number;
 }
 

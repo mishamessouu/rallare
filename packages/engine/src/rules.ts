@@ -1,5 +1,12 @@
 import type { RulesConfig } from './types.js';
 
+/**
+ * The version of the rules this engine plays. A Game record stores it, so a
+ * replay can tell whether this engine still plays that Game the same way.
+ * Raise it when a change makes an old Game record replay differently.
+ */
+export const RULES_VERSION = 1;
+
 /** The v1 numbers from docs/rules.md. Change both together. */
 export const DEFAULT_RULES: RulesConfig = {
   trainPieces: 45,
