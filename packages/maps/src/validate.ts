@@ -3,6 +3,7 @@
 import type { CityId, GameMap, RouteColor } from '@rallare/engine';
 
 export type MapProblemCode =
+  | 'badShape'
   | 'duplicateId'
   | 'badCoordinates'
   | 'unknownCity'
@@ -41,7 +42,15 @@ const noneExtra: [Exclude<Listed, RouteColor>] extends [never] ? true : false = 
 void allListed;
 void noneExtra;
 
-export function validateMap(map: GameMap, options: ValidateOptions = {}): MapProblem[] {
+/**
+ * Check a Map, or any value read from Map JSON. Returns the named Map problems;
+ * an empty list means the Rules can play the Map. Never throws: input of the
+ * wrong shape gives `badShape` problems, and then no other check runs.
+ */
+export function validateMap(input: unknown, options: ValidateOptions = {}): MapProblem[] {
+  const shape = shapeProblems(input);
+  if (shape.length > 0) return shape;
+  const map = input as GameMap;
   const tolerance = options.ticketTolerance ?? DEFAULT_TICKET_TOLERANCE;
   const problems: MapProblem[] = [];
   const add = (code: MapProblemCode, message: string, ...ids: string[]) => problems.push({ code, message, ids });
@@ -116,6 +125,48 @@ export function validateMap(map: GameMap, options: ValidateOptions = {}): MapPro
       add('ticketUnreachable', `No Route path joins ${t.a} and ${t.b} for Destination ticket ${t.id}`, t.id);
     } else if (Math.abs(t.points - shortest) > tolerance) {
       add('ticketPoints', `Destination ticket ${t.id} gives ${t.points} points, the shortest path is ${shortest}`, t.id);
+    }
+  }
+  return problems;
+}
+
+type Json = Record<string, unknown>;
+const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isText = (value: unknown, empty = false): value is string => typeof value === 'string' && (empty || value !== '');
+
+/**
+ * The fields the other checks and the Map's readers depend on: the Map's
+ * id and name, the three collections, and in each entry its id, its name
+ * or its two Cities. Numbers and colours are left to their own checks.
+ */
+function shapeProblems(input: unknown): MapProblem[] {
+  const problems: MapProblem[] = [];
+  const add = (message: string, id: string) => problems.push({ code: 'badShape', message, ids: [id] });
+  if (!isObject(input)) return [{ code: 'badShape', message: 'the Map is not a JSON object', ids: [] }];
+  if (!isText(input.id)) add('the Map has no id: it needs a non-empty string', 'id');
+  if (!isText(input.name, true)) add('the Map has no name: it needs a string', 'name');
+  const collections = [
+    ['cities', 'City', ['name']],
+    ['routes', 'Route', ['a', 'b']],
+    ['tickets', 'Destination ticket', ['a', 'b']],
+  ] as const;
+  for (const [key, kind, fields] of collections) {
+    const items = input[key];
+    if (!Array.isArray(items)) {
+      add(`the Map has no ${key} list`, key);
+      continue;
+    }
+    for (const [i, item] of items.entries()) {
+      const where = `${key}[${i}]`;
+      if (!isObject(item)) {
+        add(`${kind} ${i} in ${key} is not a JSON object`, where);
+        continue;
+      }
+      if (!isText(item.id)) add(`${kind} ${i} in ${key} has no id: it needs a non-empty string`, where);
+      const name = isText(item.id) ? item.id : where;
+      for (const field of fields) {
+        if (!isText(item[field], field === 'name')) add(`${kind} ${name} has no ${field}: it needs a string`, name);
+      }
     }
   }
   return problems;

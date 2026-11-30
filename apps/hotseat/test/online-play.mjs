@@ -5,7 +5,7 @@
 // Player's page, and it restarts the server. Screenshots go to test/shots/.
 // Run from the repo root: npm run test:online -w apps/hotseat
 // Set SKIP_BUILD=1 to use the last build. Needs the Chromium that matches
-// playwright-core (see play.mjs).
+// playwright-core (see play.mjs and chromium.mjs).
 //
 // Three servers:
 // - default: the Node stop-gap server (dist/server/server.js).
@@ -22,8 +22,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-process.env.PLAYWRIGHT_BROWSERS_PATH ??= '/data/cache/xdg/ms-playwright';
-const { chromium } = await import('playwright-core');
+import { chromium } from './chromium.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const shots = fileURLToPath(new URL('shots/', import.meta.url));

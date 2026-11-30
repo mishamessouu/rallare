@@ -1,7 +1,7 @@
 // The Map as a flat SVG: Cities, and each Route as a Track of Slots.
-// The projection follows packages/maps/scripts/svg.ts.
-import type { City, GameMap, PlayerId, Route, RouteId } from '@rallare/engine';
-import { escapeXml } from '@rallare/maps';
+// The geometry comes from packages/maps, the same as the Map picture.
+import type { City, GameMap, PlayerId, RouteId } from '@rallare/engine';
+import { escapeXml, projectMap, trackSide, type Point } from '@rallare/maps';
 
 export const WIDTH = 1200;
 const MARGIN = 70;
@@ -12,7 +12,6 @@ export const PAINT: Record<string, string> = {
   purple: '#8e44ad', black: '#222222', white: '#fbfbf7', grey: '#b0b0b0',
 };
 
-type Point = { x: number; y: number };
 type Box = [number, number, number, number];
 
 interface Geometry {
@@ -26,16 +25,7 @@ const cache = new WeakMap<GameMap, Geometry>();
 function geometry(map: GameMap): Geometry {
   const known = cache.get(map);
   if (known) return known;
-  const lats = map.cities.map((c) => c.lat);
-  const lons = map.cities.map((c) => c.lon);
-  // Equirectangular, with longitude shrunk by the cosine of the middle latitude.
-  const k = Math.cos((((Math.min(...lats) + Math.max(...lats)) / 2) * Math.PI) / 180);
-  const scale = (WIDTH - 2 * MARGIN) / ((Math.max(...lons) - Math.min(...lons)) * k);
-  const height = Math.round((Math.max(...lats) - Math.min(...lats)) * scale + 2 * MARGIN);
-  const at = new Map<string, Point>(map.cities.map((c) => [c.id, {
-    x: MARGIN + (c.lon - Math.min(...lons)) * k * scale,
-    y: MARGIN + (Math.max(...lats) - c.lat) * scale,
-  }]));
+  const { height, at } = projectMap(map, WIDTH, MARGIN);
   const g = { height, at, labels: '' };
   g.labels = placeLabels(map, g);
   cache.set(map, g);
@@ -64,7 +54,7 @@ export function renderBoard(input: BoardInput): string {
   const tracks: string[] = [];
   const hits: string[] = [];
   for (const r of map.routes) {
-    const seg = segment(r, p(r.a), p(r.b));
+    const seg = segment(trackSide(r, map), p(r.a), p(r.b));
     const owner = input.claims[r.id];
     const line = (x1: number, y1: number, x2: number, y2: number) =>
       `x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"`;
@@ -133,11 +123,11 @@ function cityName(map: GameMap, id: string): string {
 }
 
 /** The drawn part of a Route: between the two City dots, moved aside for a Double route. */
-function segment(r: Route, a: Point, b: Point) {
+function segment(sideOf: -1 | 0 | 1, a: Point, b: Point) {
   const dx0 = b.x - a.x;
   const dy0 = b.y - a.y;
   const d0 = Math.hypot(dx0, dy0);
-  const side = r.parallel === undefined ? 0 : r.id < r.parallel ? -5.5 : 5.5;
+  const side = sideOf * 5.5;
   const ox = (-dy0 / d0) * side;
   const oy = (dx0 / d0) * side;
   const inset = CITY_GAP / d0;

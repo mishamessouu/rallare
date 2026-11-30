@@ -3,9 +3,27 @@ import type { RulesConfig } from './types.js';
 /**
  * The version of the rules this engine plays. A Game record stores it, so a
  * replay can tell whether this engine still plays that Game the same way.
- * Raise it when a change makes an old Game record replay differently.
+ * Raise it when a change makes an old Game record replay differently, and
+ * say in REPLAYABLE_RULES_VERSIONS which old records still replay.
+ *
+ * 1: the rules of docs/rules.md, with no "Nothing you can do" rule.
+ * 2: adds "Nothing you can do": a Player who cannot act is skipped, and the
+ *    Game ends when no Player can act.
  */
-export const RULES_VERSION = 1;
+export const RULES_VERSION = 2;
+
+/**
+ * The rules versions whose Game records this engine replays to the same
+ * Actions. A replay reader refuses any other version with a clear error.
+ *
+ * Version 1 replays here. Version 2 accepts every Action that version 1
+ * accepted: the two differ only after a Turn that leaves the next Player with
+ * no legal Action. Version 1 can record no Action after that point, so its
+ * records end there; version 2 skips the Player or ends the Game. Version 1
+ * records from the online stop-gap were already played under version 2, so
+ * they replay exactly.
+ */
+export const REPLAYABLE_RULES_VERSIONS: readonly number[] = [1, 2];
 
 /** The v1 numbers from docs/rules.md. Change both together. */
 export const DEFAULT_RULES: RulesConfig = {
