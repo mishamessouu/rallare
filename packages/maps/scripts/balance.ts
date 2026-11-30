@@ -73,7 +73,7 @@ for (const t of map.tickets) for (const c of [t.a, t.b]) perCity.set(c, (perCity
 const counts = map.cities.map((c) => perCity.get(c.id) ?? 0);
 console.log(`  Destination tickets per City: min ${Math.min(...counts)}, max ${Math.max(...counts)}`);
 
-console.log('\nPacing estimate for a four-Player Game (an estimate, the bot-game test measures it)');
+console.log('\nPacing estimate for a four-Player Game (an estimate, the random-play test measures Turns)');
 // The Game ends when one Player is down to FINAL_ROUND_AT pieces. The fastest Player sets the pace.
 const placed = TRAIN_PIECES - FINAL_ROUND_AT;
 const claims = Math.ceil(placed / meanLength);

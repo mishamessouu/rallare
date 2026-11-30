@@ -117,15 +117,17 @@ The target is a four-Player Game in 30 minutes or less.
   2.14 (two Players).
 - **Routes of length 3 to 4 are the middle** of the histogram, so a Claim
   places three pieces on average and a Game needs fewer Claim Turns.
-- **If Games run long**, change the rules config first (pillar 5): fewer
-  Train pieces shorten every Game. A smaller Map does not.
+- **v1 keeps the real rules**, 45 Train pieces included. If Games run long,
+  we first find out where the time goes in our own Games. The screen can
+  remove dead time (`docs/pillars.md`, pillar 5) without a rule change.
 
-The bot-game test (milestone M1) measures the real median Game length. Until
+The random-play test (milestone M1) measures the median Game length in Turns. Until
 then these are estimates.
 
 ## Not measured yet
 
-- How it plays. No person or Bot has played this Map.
+- How it plays. Nobody has played this Map.
 - Whether Denver is too strong as the crossing.
 - Whether 1.29 units of Route length for each Train piece is too tight for four
-  Players. The bot-game test can show how often a Bot finds no Route to claim.
+  Players. The random-play test can show how often a Player finds no Route
+  to claim.
