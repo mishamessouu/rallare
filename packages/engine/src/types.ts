@@ -139,6 +139,8 @@ export type GameEvent =
   | { type: 'ticketsDrawn'; player: PlayerId; count: number }
   | { type: 'ticketsKept'; player: PlayerId; count: number }
   | { type: 'finalRoundStarted'; by: PlayerId }
+  /** The Player had no legal Action, so their Turn passed. */
+  | { type: 'turnSkipped'; player: PlayerId }
   | { type: 'gameEnded' };
 
 /**
