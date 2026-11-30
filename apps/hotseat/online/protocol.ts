@@ -21,7 +21,8 @@ export interface LegalNow {
 export interface SeatState {
   type: 'state';
   you: PlayerId;
-  seed: number;
+  /** Only once the Game has ended: with the public engine, the Seed gives every hand and the Deck order. */
+  seed?: number;
   view: PlayerView;
   /** Seat order, public facts only. */
   seats: { id: PlayerId; name: string; color: string; connected: boolean }[];
@@ -55,6 +56,5 @@ export type ClientMessage = { type: 'act'; action: Action };
 export interface HostLinks {
   game: string;
   hostToken: string;
-  seed: number;
   seats: { player: PlayerId; name: string; color: string; path: string; connected: boolean }[];
 }

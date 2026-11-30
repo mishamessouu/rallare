@@ -48,7 +48,8 @@ export class Room {
   private game: OnlineGame | null = null;
   private loaded = false;
 
-  constructor(private readonly store: RoomStore) {}
+  /** `seed` fixes the Seed of a new Game, for tests. */
+  constructor(private readonly store: RoomStore, private readonly seed?: () => number) {}
 
   /** Start the Game of this Room. Refuses when the Room already holds a Game. */
   create(id: string, input: unknown): HostLinks | { error: string } {
@@ -115,6 +116,7 @@ export class Room {
       save: (record) => this.store.save(record),
       maxGames: 1,
       token: () => `${id}-${randomHex(16)}`,
+      ...(this.seed ? { seed: this.seed } : {}),
     });
   }
 

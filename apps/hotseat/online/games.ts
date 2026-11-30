@@ -39,6 +39,8 @@ export interface GamesOptions {
   maxGames?: number;
   /** A fresh unguessable token. */
   token?: () => string;
+  /** The Seed of a new Game. Tests fix it; the default is a cryptographic random number. */
+  seed?: () => number;
 }
 
 export class OnlineGame {
@@ -81,7 +83,8 @@ export class OnlineGame {
     return {
       type: 'state',
       you: player,
-      seed: this.record.config.seed,
+      // The Seed with the public engine gives every hand and the Deck order (#57): only after the end.
+      ...(state.phase === 'ended' ? { seed: this.record.config.seed } : {}),
       view,
       seats: state.players.map((p) => ({ id: p.id, name: p.name, color: p.color, connected: this.connected(p.id) })),
       log: host.log.slice(-LOG_LINES),
@@ -126,7 +129,6 @@ export class OnlineGame {
     return {
       game: this.record.id,
       hostToken: this.record.hostToken,
-      seed: this.record.config.seed,
       seats: this.record.seats.map((s) => {
         const seat = this.record.config.seats.find((c) => c.id === s.player)!;
         return { player: s.player, name: seat.name, color: seat.color, path: `play?seat=${s.token}`, connected: this.connected(s.player) };
@@ -141,10 +143,12 @@ export class Games {
   private readonly hostIndex = new Map<string, OnlineGame>();
   private readonly maxGames: number;
   private readonly token: () => string;
+  private readonly seed: () => number;
 
   constructor(private readonly map: GameMap, private readonly options: GamesOptions) {
     this.maxGames = options.maxGames ?? MAX_GAMES;
     this.token = options.token ?? randomToken;
+    this.seed = options.seed ?? randomSeed;
   }
 
   get size(): number {
@@ -152,8 +156,9 @@ export class Games {
   }
 
   /**
-   * Start a new Game for 2 to 4 Seats. Returns a plain English error for the
-   * Host page on bad input. `id` names the Game when the caller already chose
+   * Start a new Game for 2 to 4 Seats. The server chooses the Seed; a Seed in
+   * the input is ignored. Returns a plain English error for the Host page on
+   * bad input. `id` names the Game when the caller already chose
    * it, as the Cloudflare Worker does to address the Game's Durable Object.
    */
   create(input: unknown, id?: string): OnlineGame | { error: string } {
@@ -161,10 +166,11 @@ export class Games {
     if ('error' in parsed) return parsed;
     if (!this.makeRoom()) return { error: 'This server holds too many Games. Try again later.' };
     const seats: SeatConfig[] = parsed.seats.map((s, i) => ({ id: `p${i + 1}`, name: s.name, color: s.color }));
-    const config: GameConfig = { seed: parsed.seed, map: this.map, seats };
+    const seed = this.seed();
+    const config: GameConfig = { seed, map: this.map, seats };
     let host: Host;
     try {
-      host = new Host(this.map, seats, parsed.seed);
+      host = new Host(this.map, seats, seed);
     } catch (e) {
       return { error: `The Game could not start: ${(e as Error).message}` };
     }
@@ -289,11 +295,16 @@ function randomToken(): string {
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** A Seed nobody can choose or guess: 32 random bits, all the engine's generator uses. */
+function randomSeed(): number {
+  return crypto.getRandomValues(new Uint32Array(1))[0]!;
+}
+
 const CARDS: Card[] = [...CARD_COLORS, 'wild'];
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 
-function parseCreate(input: unknown): { seats: { name: string; color: string }[]; seed: number } | { error: string } {
-  const body = input as { seats?: unknown; seed?: unknown } | null;
+function parseCreate(input: unknown): { seats: { name: string; color: string }[] } | { error: string } {
+  const body = input as { seats?: unknown } | null;
   if (!body || typeof body !== 'object' || !Array.isArray(body.seats)) return { error: 'Send the Seats.' };
   if (body.seats.length < 2 || body.seats.length > 4) return { error: 'Choose 2 to 4 Players.' };
   const seats: { name: string; color: string }[] = [];
@@ -305,8 +316,7 @@ function parseCreate(input: unknown): { seats: { name: string; color: string }[]
     seats.push({ name: name || `Player ${i + 1}`, color });
   }
   if (new Set(seats.map((s) => s.color)).size !== seats.length) return { error: 'Each Player needs a different colour.' };
-  if (typeof body.seed !== 'number' || !Number.isSafeInteger(body.seed)) return { error: 'The Seed must be a whole number.' };
-  return { seats, seed: body.seed };
+  return { seats };
 }
 
 /** The shape of an Action, checked before it reaches `apply`. The Rules still decide if it is legal. */
