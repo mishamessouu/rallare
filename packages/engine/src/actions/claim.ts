@@ -2,7 +2,7 @@
 import { fillMarket } from '../market.js';
 import { endTurn } from '../turn.js';
 import { fail, type ActionHandler } from './handler.js';
-import { CARD_COLORS, type ApplyResult, type Card, type GameState, type Hand, type PlayerState, type Route } from '../types.js';
+import { CARD_COLORS, type ApplyResult, type Card, type GameEvent, type GameState, type Hand, type PlayerState, type Route } from '../types.js';
 
 /** With fewer Players than this, claiming one Route of a Double route closes the other. */
 const PLAYERS_FOR_BOTH_DOUBLE_ROUTES = 4;
@@ -41,12 +41,12 @@ export const claimRoute: ActionHandler<'claimRoute'> = (state, player, action) =
     players: state.players.map((p, i) => (i === player ? claimed : p)),
     claims: { ...state.claims, [route.id]: me.id },
   };
-  const events = [{ type: 'routeClaimed', player: me.id, routeId: route.id, points } as const];
-  // A Market left short by an empty Deck and discard pile fills up again from the paid cards.
-  if (next.market.length < next.rules.marketSize) {
-    const piles = fillMarket(next, next.rules);
-    next = { ...next, deck: piles.deck, discard: piles.discard, market: piles.market, rng: piles.rng };
-  }
+  const events: GameEvent[] = [{ type: 'routeClaimed', player: me.id, routeId: route.id, points }];
+  // The paid cards can change the Market: a short Market fills up from them,
+  // and a Market of 3 Wild cards that could not be avoided before may now reset.
+  const piles = fillMarket(next, next.rules);
+  next = { ...next, deck: piles.deck, discard: piles.discard, market: piles.market, rng: piles.rng };
+  for (let i = 0; i < piles.resets; i++) events.push({ type: 'marketReset' });
   const end = endTurn(next);
   return { ok: true, state: end.state, events: [...events, ...end.events] };
 };
