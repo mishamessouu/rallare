@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { City, GameMap, Route } from '@rallare/engine';
 import { escapeXml } from '../src/xml.ts';
+import { projectMap, trackSide, type Point } from '../src/layout.ts';
 
 const WIDTH = 1200;
 const MARGIN = 80;
@@ -21,19 +22,7 @@ const input = process.argv[2] ? resolve(cwd, process.argv[2]) : new URL('../us.j
 const output = process.argv[3] ? resolve(cwd, process.argv[3]) : new URL('../us.svg', import.meta.url);
 const map = JSON.parse(readFileSync(input, 'utf8')) as GameMap;
 
-// An equirectangular projection, with longitude shrunk by the cosine of the middle latitude.
-const lats = map.cities.map((c) => c.lat);
-const lons = map.cities.map((c) => c.lon);
-const k = Math.cos((((Math.min(...lats) + Math.max(...lats)) / 2) * Math.PI) / 180);
-const spanX = (Math.max(...lons) - Math.min(...lons)) * k;
-const spanY = Math.max(...lats) - Math.min(...lats);
-const scale = (WIDTH - 2 * MARGIN) / spanX;
-const height = Math.round(spanY * scale + 2 * MARGIN);
-type Point = { x: number; y: number };
-const at = new Map<string, Point>(map.cities.map((c: City) => [c.id, {
-  x: MARGIN + (c.lon - Math.min(...lons)) * k * scale,
-  y: MARGIN + (Math.max(...lats) - c.lat) * scale,
-}]));
+const { height, at } = projectMap(map, WIDTH, MARGIN);
 const point = (id: string): Point => at.get(id) ?? { x: 0, y: 0 };
 
 type Box = [number, number, number, number];
@@ -54,7 +43,7 @@ for (const r of map.routes) {
   const dy = b.y - a.y;
   const d = Math.hypot(dx, dy);
   // The two Routes of a Double route sit side by side.
-  const side = r.parallel === undefined ? 0 : r.id < r.parallel ? -4.5 : 4.5;
+  const side = trackSide(r, map) * 4.5;
   const ox = (-dy / d) * side;
   const oy = (dx / d) * side;
   // Leave room around each City dot, then split the rest into one dash per Slot.
