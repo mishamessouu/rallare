@@ -163,7 +163,17 @@ export type RuleErrorCode =
   | 'drawInProgress'
   | 'deckEmpty'
   | 'noSuchMarketCard'
-  | 'wildAsSecondCard';
+  | 'wildAsSecondCard'
+  // Claiming a Route (issue #4)
+  | 'noSuchRoute'
+  | 'routeAlreadyClaimed'
+  | 'doubleRouteOwned'
+  | 'doubleRouteClosed'
+  | 'notEnoughTrainPieces'
+  | 'invalidCards'
+  | 'wrongCardCount'
+  | 'wrongCardColor'
+  | 'cardsNotInHand';
 
 export interface RuleError {
   code: RuleErrorCode;

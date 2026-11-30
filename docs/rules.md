@@ -98,6 +98,9 @@ The engine needs an answer for each of these. We picked the smallest safe one.
   when the next card is needed, not before.
 - **No second card:** if after your first card the deck, the discard pile,
   and every non-wild market card are gone, your turn ends with one card.
+- **A short market fills up again.** If the market has fewer than 5 cards
+  because the deck and the discard pile were empty, it fills up from the
+  cards paid for the next claimed route.
 - **The final round starts once.** A second player who runs low in the final
   round does not start it again.
 
