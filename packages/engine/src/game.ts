@@ -2,8 +2,9 @@
 // the engine is implementation. Callers and tests use only these.
 import { drawDeck, drawMarket } from './actions/draw.js';
 import { claimRoute } from './actions/claim.js';
-import { drawTickets, keepTickets } from './actions/tickets.js';
+import { drawTickets, keepTickets, ticketChoices } from './actions/tickets.js';
 import { fail } from './actions/handler.js';
+import { claimChoices } from './claim-check.js';
 import { setupGame } from './setup.js';
 import { finalScores } from './score.js';
 import { playerView } from './view.js';
@@ -57,9 +58,20 @@ export function view(state: GameState, player: PlayerId): PlayerView {
   return playerView(state, player);
 }
 
-/** Every legal Action for this Player right now. Issue #10. */
-export function legalActions(_state: GameState, _player: PlayerId): Action[] {
-  throw new Error('not built yet: legalActions (issue #10)');
+/** Every legal Action for this Player, once per payment or subset of Destination tickets. */
+export function legalActions(state: GameState, player: PlayerId): Action[] {
+  const me = state.players.find(candidate => candidate.id === player);
+  if (!me || state.phase === 'ended') return [];
+  if (state.phase !== 'choosingTickets' && me !== state.players[state.current]) return [];
+  if (state.phase === 'choosingTickets' || me.pendingTickets.length) return ticketChoices(state, me.pendingTickets);
+  const actions: Action[] = [];
+  if (state.deck.length || state.discard.length) actions.push({ type: 'drawDeck' });
+  state.market.forEach((card, index) => {
+    if (card !== 'wild' || state.drawsThisTurn === 0) actions.push({ type: 'drawMarket', index });
+  });
+  if (state.drawsThisTurn > 0) return actions;
+  if (state.ticketPile.length) actions.push({ type: 'drawTickets' });
+  return [...actions, ...claimChoices(state, me)];
 }
 
 /**

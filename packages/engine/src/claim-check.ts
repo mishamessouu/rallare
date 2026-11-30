@@ -1,7 +1,7 @@
 // Whether a Player may claim a Route with these cards. Implementation, not
 // interface: `claimRoute` uses it to judge an Action, and `endTurn` uses it to
 // find out whether a Player can act at all.
-import { CARD_COLORS, type Card, type GameState, type Hand, type PlayerState, type Route, type RuleError, type RuleErrorCode } from './types.js';
+import { CARD_COLORS, type Action, type Card, type GameState, type Hand, type PlayerState, type Route, type RuleError, type RuleErrorCode } from './types.js';
 
 /** With fewer Players than this, claiming one Route of a Double route closes the other. */
 const PLAYERS_FOR_BOTH_DOUBLE_ROUTES = 4;
@@ -15,28 +15,43 @@ export function checkClaim(state: GameState, player: number, routeId: string, ca
   const me = state.players[player] as PlayerState;
   const route = state.map.routes.find(r => r.id === routeId);
   if (!route) return refuse('noSuchRoute', `the Map has no Route ${routeId}`);
+  const unavailable = routeError(state, route, me);
+  if (unavailable) return unavailable;
+  const paid = payment(cards);
+  if (!paid) return refuse('invalidCards', 'card counts must be whole numbers of 0 or more, for Train card colours only');
+  return checkPayment(route, paid, me.hand) ?? { ok: true, route, paid };
+}
+
+function routeError(state: GameState, route: Route, me: PlayerState): ClaimCheck | null {
   if (state.claims[route.id] !== undefined) return refuse('routeAlreadyClaimed', `Route ${route.id} is already claimed`);
   const closed = doubleRouteError(state, route, me.id);
   if (closed) return closed;
   if (me.trainPieces < route.length) {
     return refuse('notEnoughTrainPieces', `Route ${route.id} needs ${route.length} Train pieces, you have ${me.trainPieces}`);
   }
-  const paid = payment(cards);
-  if (!paid) return refuse('invalidCards', 'card counts must be whole numbers of 0 or more, for Train card colours only');
-  return checkPayment(route, paid, me.hand) ?? { ok: true, route, paid };
+  return null;
 }
 
 /** True if this Player can pay for some open Route right now. */
 export function canClaimAny(state: GameState, player: number): boolean {
-  const hand = (state.players[player] as PlayerState).hand;
-  return state.map.routes.some(route => {
-    // Most of one colour, then Wild cards: if any payment works, this one does.
+  return !claimChoices(state, state.players[player]!).next().done;
+}
+
+export function* claimChoices(state: GameState, me: PlayerState): Generator<Extract<Action, { type: 'claimRoute' }>> {
+  for (const route of state.map.routes) {
+    if (routeError(state, route, me)) continue;
+    if (me.hand.wild >= route.length) yield { type: 'claimRoute', routeId: route.id, cards: { wild: route.length } };
     const colours = route.color === 'grey' ? CARD_COLORS : [route.color];
-    return colours.some(c => {
-      const own = Math.min(hand[c], route.length);
-      return checkClaim(state, player, route.id, { [c]: own, wild: route.length - own }).ok;
-    });
-  });
+    const minimum = Math.max(1, route.length - me.hand.wild);
+    for (const colour of colours) {
+      const maximum = Math.min(route.length, me.hand[colour]);
+      for (let count = minimum; count <= maximum; count++) {
+        const wild = route.length - count;
+        const cards = wild ? { [colour]: count, wild } : { [colour]: count };
+        yield { type: 'claimRoute', routeId: route.id, cards };
+      }
+    }
+  }
 }
 
 /** One Player never holds both Routes of a pair, and with 2 or 3 Players the pair has one Route to give. */
