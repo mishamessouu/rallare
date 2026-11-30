@@ -84,6 +84,8 @@ const GEOMETRY: Record<Shape, T.BufferGeometry> = {
   peak: alpinePeak(),
   disc: new T.CylinderGeometry(0.5,0.5,1,16).rotateX(Math.PI/2),
   sail: wheel(),
+  rock: new T.CylinderGeometry(0.45,0.55,1,7),
+  brace: new T.BoxGeometry(1,1,1).scale(1.05,0.12,1).rotateZ(Math.PI/4),
   cyl: new T.CylinderGeometry(0.47, 0.50, 1, 14),
   cone: new T.ConeGeometry(0.50, 1, 14),
   gable: makeGableGeometry(),
@@ -253,8 +255,8 @@ export function buildWorld(map: GameMap): World {
     0.18,
   );
   const allSlots = [...tracks.values()].flatMap((t) => t.slots);
-  const terrain = relief(allSlots,[...stations.values()]);
-  group.add(terrain.mesh);
+  const terrain = relief(allSlots,[...stations.values()],clayBump);
+  group.add(terrain.mesh,terrain.surface);
   const clear = (x: number, z: number, r: number) =>
     allSlots.every((s) => Math.hypot(s.x - x, s.z - z) > r + TRACK.slotLength * 0.44)
     && [...stations.values()].every((c) => Math.hypot(c.x - x, c.z - z) > 1.75);
@@ -271,6 +273,19 @@ export function buildWorld(map: GameMap): World {
     }, size, tint);
   }
 
+  const dry = (x:number,z:number) => inside(x,z,land.outline) && !land.lakes.some(lake => inside(x,z,lake));
+  function grove(name:'tree'|'pine'|'palm'|'cactus', x:number,z:number) {
+    const palette = name === 'pine' ? woodland.pineTints : woodland.tints;
+    const count = 4+Math.floor(rand()*5);
+    for(let i=0;i<count;i++) {
+      const angle=i*2.4+rand()*0.5;
+      const radius=Math.sqrt(i)*0.38;
+      const px=x+Math.cos(angle)*radius, pz=z+Math.sin(angle)*radius;
+      if(dry(px,pz) && clear(px,pz,0.30)) {
+        place(name,px,pz,0.55+rand()*0.70,palette[Math.floor(rand()*palette.length)]!,angle);
+      }
+    }
+  }
   for (const region of land.regions) {
     const style = dressing[region.kind];
     if (!style?.prop) continue;
@@ -279,7 +294,15 @@ export function buildWorld(map: GameMap): World {
       const x = rand() * 59 - 29;
       const z = rand() * 30 - 14;
       if (land.lakes.some(lake => inside(x,z,lake)) || !inside(x, z, region.polygon) || !inside(x, z, land.outline) || !clear(x, z, 0.92)) continue;
-      place(style.prop, x, z, 0.52 + rand() * 0.56, style.prop === 'mountain' ? '#ffffff' : style.tints[n % Math.max(1, style.tints.length)] ?? '#fff', rand() * 6);
+      if(region.name==='Appalachians') grove('tree',x,z);
+      else if(style.prop==='cactus') {
+        grove('cactus',x,z);
+        if(clear(x+0.65,z+0.54,0.22)) place('scrub',x+0.65,z+0.54,1,'#fff',0);
+        if(n%2===0) place('mesa',x,z,0.7+rand()*0.8,'#be7145',rand()*6);
+      } else if(style.prop==='wheat' && n%4===0) {
+        place(n%12===0?'windmill':'barn',x,z,0.95,'#fff',rand()*2);
+      } else place(style.prop, x, z, 0.52 + rand() * 0.56, style.prop === 'mountain' ? '#ffffff' : style.tints[n % Math.max(1, style.tints.length)] ?? '#fff', rand() * 6);
+      if(style.prop==='mountain' && x<0) grove('pine',x+0.65,z);
       n++;
     }
   }
@@ -287,15 +310,16 @@ export function buildWorld(map: GameMap): World {
     const x = rand() * 57 - 28;
     const z = rand() * 29 - 14;
     if (!inside(x, z, land.outline) || !clear(x, z, 1.0) || land.regions.some((r) => inside(x, z, r.polygon))) continue;
-    const northernOrWest = z < -3.2 || x < -10.5;
-    if (northernOrWest && rand() < 0.65) {
-      for (let j=0;j<3;j++) {
-        const dx = x+(rand()-0.5)*1.6, dz=z+(rand()-0.5)*1.6;
-        if(clear(dx,dz,0.28) && inside(dx,dz,land.outline)) place('pine',dx,dz,0.45+rand()*0.54,'#2c654e',rand()*6);
-      }
-      place('pine', x, z, 0.68 + rand() * 0.52, woodland.pineTints[Math.floor(rand() * woodland.pineTints.length)]!, rand() * 6);
-    } else {
-      place('tree', x, z, 0.60 + rand() * 0.48, woodland.tints[Math.floor(rand() * woodland.tints.length)]!, rand() * 6);
+    if(z>8 && x>0) grove('palm',x,z);
+    else if(x<-9 && z>1) grove('cactus',x,z);
+    else grove(x < -9 ? 'pine' : 'tree',x,z);
+  }
+  for(const river of terrain.channels.slice(0,2)) {
+    for(let i=3;i<river.length;i+=5) {
+      const point=river[i]!, next=river[i+1] ?? point;
+      const bank=next.clone().sub(point).normalize();
+      const side=i%2 ? 0.62 : -0.62;
+      grove('tree',point.x-bank.y*side,point.y+bank.x*side);
     }
   }
   for (const l of landmarks) {
@@ -303,18 +327,22 @@ export function buildWorld(map: GameMap): World {
     if (c) place(l.prop, c.x + l.dx, c.z + l.dz, l.size, '#fff8e8', l.heading ?? 0, l.y < LAND_TOP ? l.y : undefined);
   }
 
-  // Gentle seafoam ripples on the ocean
-  const ripples: Piece[] = [];
-  for (let i = 0; i < 95; i++) {
-    const x = rand() * 60 - 30;
-    const z = rand() * 33 - 15.5;
-    if (inside(x, z, land.outline)) continue;
-    ripples.push({ x, y: SEA + 0.025, z, sx: 0.28 + rand() * 0.68, sy: 0.032, sz: 0.070, color: '#b4e6df', heading: 0 });
-    if (i % 3 === 0) ripples.push({ x: x + 0.52, y: SEA + 0.025, z: z + 0.24, sx: 0.26, sy: 0.032, sz: 0.065, color: '#b4e6df', heading: 0 });
+  const coastPoints = land.outline.map(([lon,lat]) => project(lon!,lat!));
+  function quay(city: Point) {
+    let edge=city, nearest=Infinity;
+    for(let i=1;i<coastPoints.length;i++) {
+      const a=coastPoints[i-1]!, b=coastPoints[i]!;
+      const dx=b.x-a.x, dz=b.z-a.z;
+      const t=T.MathUtils.clamp(((city.x-a.x)*dx+(city.z-a.z)*dz)/(dx*dx+dz*dz),0,1);
+      const x=a.x+t*dx, z=a.z+t*dz, d=Math.hypot(city.x-x,city.z-z);
+      if(d<nearest) {nearest=d; edge={x,z};}
+    }
+    const heading=Math.atan2(edge.z-city.z,edge.x-city.x);
+    place('pier',edge.x+Math.cos(heading)*0.84,edge.z+Math.sin(heading)*0.84,1,'#fff',heading,SEA);
   }
-
-
-  for (const c of stations.values()) {
+  const ports = new Set(['new-york','boston','san-francisco','new-orleans','miami']);
+  for (const [city,c] of stations) {
+    if(ports.has(city)) quay(c);
     place('station', c.x, c.z, 0.72, '#fff', 0);
     // Keep satellite buildings outside approaches to the Station.
     let placed = 0;
@@ -322,7 +350,9 @@ export function buildWorld(map: GameMap): World {
       const angle = i*2.4;
       const x = c.x+Math.cos(angle)*0.95, z = c.z+Math.sin(angle)*0.95;
       if (!inside(x,z,land.outline) || allSlots.some(s => Math.hypot(s.x-x,s.z-z)<1.02)) continue;
-      place(c.x < -9 && c.z>0 ? 'adobe' : 'house',x,z,0.64+rand()*0.16,c.x < -9 ? '#cfaa78' : c.x > 8 ? '#ae6850' : '#ead19c',angle);
+      const prop = placed===0 && (city==='new-york' || city==='chicago') ? 'tower'
+        : ports.has(city) ? 'warehouse' : c.x < -9 && c.z>0 ? 'adobe' : 'house';
+      place(prop,x,z,0.86+rand()*0.24,c.x < -9 ? '#cfaa78' : c.x > 8 ? '#ae6850' : '#ead19c',angle);
       placed++;
     }
   }
@@ -334,6 +364,9 @@ export function buildWorld(map: GameMap): World {
     track.slots.forEach((s, i) => {
       const cs = Math.cos(s.heading);
       const sn = Math.sin(s.heading);
+      if (terrain.crossesRiver(s,TRACK.slotLength+TRACK.maxGap)) {
+        place('bridge',s.x,s.z,TRACK.slotLength,'#576561',s.heading,LAND_TOP);
+      }
       // Gravel ballast bed
       beds.push({ x: s.x, y: LAND_TOP + 0.06, z: s.z, sx: TRACK.slotLength + 0.14, sy: 0.18, sz: TRACK.slotWidth + 0.16, color: grey ? GREY_BED : BED, heading: s.heading });
       // Three wooden cross-tie sleepers peeking past the rails
@@ -405,7 +438,6 @@ export function buildWorld(map: GameMap): World {
     return { mesh, pieces };
   }
 
-  instanced('bean', ripples, false, undefined, false);
   for (const [shape, pieces] of statics) {
     const mat = clayMaterial();
     mat.vertexColors = shape === 'peak';

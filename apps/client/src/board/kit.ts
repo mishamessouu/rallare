@@ -1,12 +1,57 @@
 // The Kit of the Claytable Look: every Prop is a recipe of sculpted clay parts.
 // Local x follows a Prop's length, y is up, and the surface is y = 0.
 // CONTENT.md says how to add a recipe.
-export type Shape = 'block' | 'bean' | 'peak' | 'cyl' | 'cone' | 'gable' | 'boiler' | 'disc' | 'sail';
+export type Shape = 'block' | 'bean' | 'peak' | 'cyl' | 'cone' | 'gable' | 'boiler' | 'disc' | 'sail' | 'brace' | 'rock';
 /** Place one part: shape, local centre, size (full sizes for blocks/cyl/cone/gable/boiler, radii for beans, radii and height for peaks), colour. */
 export type Part = (shape: Shape, x: number, y: number, z: number, width: number, height: number, depth: number, color: string) => void;
 type Recipe = (part: Part, size: number, tint: string) => void;
 
 export const kit = {
+  bridge(p,s,tint) {
+    // Paired girders with stone abutments and open panels above the deck.
+    for(const side of [-1,1]) {
+      const z=side*0.39;
+      p('block',0,0.41,z,s*1.12,0.08,0.08,tint);
+      for(const bay of [-0.33,-0.11,0.11,0.33]) p('brace',bay*s,0.27,z,0.32*s,0.34,0.06,tint);
+      for(const end of [-0.46,0,0.46]) p('block',end*s,0.23,z,0.09,0.36,0.08,tint);
+      for(const end of [-0.48,0.48]) p('block',end*s,0.08,z,0.20,0.18,0.14,'#b5a48b');
+    }
+  },
+  mesa(p,s,tint) {
+    p('bean',0,0.15*s,0,0.82*s,0.32*s,0.58*s,'#cb8e5a');
+    for(const [i,ink] of [tint,'#d99e69','#ad6647','#deb183'].entries()) {
+      const width=(1.36-i*0.14)*s;
+      p('rock',i*s*0.025,(0.28+i*0.16)*s,0,width,0.21*s,width*0.68,ink);
+    }
+  },
+  tower(p,s) {
+    for(let i=0;i<3;i++) {
+      const w=(0.62-i*0.12)*s, y=(0.26+0.48*i)*s;
+      p('block',0,y,0,w,0.52*s,w,'#a24e3d');
+      p('block',0,y+0.19*s,0,w+0.04*s,0.065*s,w+0.04*s,'#dabf91');
+      for(const side of [-1,1]) p('block',side*w/4,y,w/2,0.055*s,0.20*s,0.025*s,'#f3d996');
+    }
+  },
+  pier(p,s) {
+    for(const z of [-0.19,0.19]) {
+      for(const x of [-0.72,0,0.72]) p('cyl',x*s,0.25*s,z*s,0.10*s,0.5*s,0.10*s,'#68513b');
+    }
+    for(let i=-4;i<=4;i++) p('block',i*0.19*s,0.47*s,0,0.18*s,0.10*s,0.5*s,'#bd956c');
+  },
+  barrier(p,s) {
+    p('bean',0,-0.05*s,0,1.35*s,0.15*s,0.20*s,'#e1cc91');
+    p('bean',0.25*s,0.045*s,0,0.58*s,0.075*s,0.12*s,'#b3b675');
+  },
+  scrub(p,s) {
+    p('bean',0,0.12*s,0,0.24*s,0.15*s,0.22*s,'#99915f');
+    p('bean',0.19*s,0.09*s,0.12*s,0.14*s,0.11*s,0.13*s,'#a7a26f');
+  },
+  warehouse(p,s,tint) {
+    p('block',0,0.08*s,0.1*s,1.05*s,0.15*s,0.85*s,'#ad8459');
+    p('block',0,0.33*s,0,0.84*s,0.49*s,0.50*s,tint);
+    p('gable',0,0.65*s,0,0.91*s,0.24*s,0.58*s,'#507778');
+    for(const x of [-0.27,0,0.27]) p('block',x*s,0.28*s,0.26*s,0.17*s,0.29*s,0.03*s,'#60483c');
+  },
   lighthouse(p, s) {
     // Rocky islet base + tapered striped cylindrical tower + lantern gallery + conical cap
     p('bean', 0, 0.14 * s, 0, 0.96 * s, 0.28 * s, 0.88 * s, '#8a7a68');
@@ -70,7 +115,7 @@ export const kit = {
   },
 
   cactus(p, s) {
-    const h = 0.75 + s * 0.25;
+    const h = s;
     p('cyl', 0, 0.38 * h, 0, 0.24 * h, 0.76 * h, 0.24 * h, '#469473');
     p('bean', 0, 0.76 * h, 0, 0.12 * h, 0.12 * h, 0.12 * h, '#469473');
     p('cyl', 0.22 * h, 0.52 * h, 0, 0.13 * h, 0.28 * h, 0.13 * h, '#4ca17c');
@@ -125,7 +170,7 @@ export const kit = {
   loco(p, length) {
     const w = 0.56;
     // Cast-iron underframe & brass couplers
-    p('block', 0, 0.32, 0, length * 0.94, 0.14, w * 0.86, '#393f4a');
+    p('block', 0, 0.32, 0, length * 0.94, 0.14, w * 0.86, 'owner');
     p('cone', length * 0.47, 0.31, 0, 0.24, 0.20, w * 0.76, '#4c5360');
     // Cylindrical clay boiler in owner colour + brass steam dome + black smokestack + glowing headlamp
     p('boiler', length * 0.10, 0.56, 0, length * 0.62, 0.38, w * 0.78, 'owner');
@@ -153,7 +198,7 @@ export const kit = {
   wagon(p, length) {
     const w = 0.56;
     // Dark steel chassis + couplers
-    p('block', 0, 0.31, 0, length * 0.96, 0.12, w * 0.84, '#3a404b');
+    p('block', 0, 0.31, 0, length * 0.96, 0.12, w * 0.84, 'owner');
     // Sculpted passenger car body + warm gold waist stripe
     p('block', 0, 0.54, 0, length * 0.88, 0.40, w * 0.92, 'owner');
     p('block', 0, 0.44, 0, length * 0.90, 0.06, w * 0.94, '#f1cf84');

@@ -14,6 +14,9 @@ export const landmarks: Landmark[] = [
   // Pacific & Atlantic coastal beacons
   { prop: 'lighthouse', city: 'san-francisco', dx: -2.6, dz: 1.2, y: SEA, size: 1.1 },
   { prop: 'lighthouse', city: 'boston', dx: 2.8, dz: -0.9, y: SEA, size: 0.95 },
+  { prop: 'barrier', city: 'tampa', dx: -1.6, dz: 1.8, y: SEA, size: 0.84, heading: 1.20 },
+  { prop: 'barrier', city: 'miami', dx: -0.84, dz: 1.72, y: SEA, size: 0.72, heading: -0.54 },
+  { prop: 'barrier', city: 'houston', dx: 1.42, dz: 1.08, y: SEA, size: 1.18, heading: -0.56 },
   // Tiny sculpted sailboats on the open sea
   { prop: 'boat', city: 'los-angeles', dx: -3.2, dz: 1.8, y: SEA + 0.04, size: 1.15, heading: 0.45 },
   { prop: 'boat', city: 'miami', dx: 3.4, dz: -1.4, y: SEA + 0.04, size: 1.1, heading: -0.6 },
@@ -34,8 +37,8 @@ export const dressing: Record<string, Dressing> = {
 };
 
 export const woodland = {
-  attempts: 520,
-  tints: ['#3d7d5e', '#6f9b58', '#8ea85c', '#408372'],
+  attempts: 335,
+  tints: ['#3d7d5e', '#6f9b58', '#8ea85c', '#408372', '#8e9447', '#b69b54'],
   pineTints: ['#2f6b52', '#3a7a5c', '#285e4b'],
 };
 

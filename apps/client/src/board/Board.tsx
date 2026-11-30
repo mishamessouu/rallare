@@ -62,7 +62,6 @@ const GLIDE_MS = 260;
 const LIT_TOP = new T.Color('#fff4c8');
 const HOVER_TOP = new T.Color('#ffffff');
 const DIM_TOP = new T.Color('#9ea796');
-const SHADE = new T.Color('#1d1410');
 
 const HALO_LIT = new T.Color('#ffe156');
 const HALO_SELECTED = new T.Color('#ffffff');
@@ -163,8 +162,9 @@ export function Board(props: BoardProps) {
   useEffect(() => {
     const cam = camera as T.OrthographicCamera;
     const free = latest.current.freeRect();
-    const targetPose = computeViewPose(cam, props.viewId, size.width, size.height, free);
-    const fullPose = props.viewId === 'full' ? targetPose : computeViewPose(cam, 'full', size.width, size.height, free);
+    const portraitOpening = props.resetKey === 0 && props.viewId === 'full' && free.right - free.left < free.bottom - free.top;
+    const targetPose = computeViewPose(cam, props.viewId, size.width, size.height, free, portraitOpening);
+    const fullPose = props.viewId === 'full' && !portraitOpening ? targetPose : computeViewPose(cam, 'full', size.width, size.height, free);
     const c = controls.current;
     if (c) {
       c.minZoom = fullPose.zoom * 0.72;
@@ -203,7 +203,8 @@ export function Board(props: BoardProps) {
       const r = canvas.getBoundingClientRect();
       pt.set((2 * (e.clientX - r.left)) / r.width - 1, 1 - (2 * (e.clientY - r.top)) / r.height);
       ray.setFromCamera(pt, camera);
-      const pad = e.pointerType === 'touch' ? 0.24 : 0;
+      const zoom = (camera as T.OrthographicCamera).zoom;
+      const pad = e.pointerType === 'touch' ? Math.min(1.0, Math.max(0.24, 14 / zoom - 0.36)) : 0;
       return ray.ray.intersectPlane(plane, on) ? slotAt(world.tracks, on.x, on.z, pad) : null;
     };
     const move = (e: PointerEvent) => {
@@ -294,7 +295,7 @@ export function Board(props: BoardProps) {
   const color = useMemo(() => new T.Color(), []);
   const base = useMemo(() => new T.Color(), []);
   const owner = useMemo(() => new T.Color(), []);
-  const roof = useMemo(() => new T.Color(), []);
+
   const lerpPos = useMemo(() => new T.Vector3(), []);
   const lerpTarget = useMemo(() => new T.Vector3(), []);
 
@@ -437,8 +438,7 @@ export function Board(props: BoardProps) {
           if (piece.color === 'owner' || piece.color === 'roof') {
             owner.set(p.colors[holder] ?? '#888888');
             // The roof is what the camera sees: the owner's colour, full. The body is a shade darker.
-            if (piece.color === 'roof') color.copy(owner);
-            else color.copy(roof.copy(owner).lerp(SHADE, 0.22));
+            color.copy(owner).offsetHSL(0, 0.16, piece.color === 'roof' ? 0.14 : 0.055);
           } else {
             color.set(piece.color);
           }
@@ -465,12 +465,15 @@ export function Board(props: BoardProps) {
         anchor.set(at.x, LAND_TOP + 0.9, at.z).project(camera);
         const x = ((anchor.x + 1) / 2) * size.width;
         const y = ((1 - anchor.y) / 2) * size.height;
+        const offscreen = x < 0 || x > size.width || y < 0 || y > size.height;
+        el.style.visibility = offscreen ? 'hidden' : '';
+        if (offscreen) { el.dataset.side = 'outside'; continue; }
         // offsetWidth rounds; one pixel more keeps fractional widths from touching.
         boxes.push({ id: city, x, y, w: el.offsetWidth + 1, h: el.offsetHeight + 1, el });
       }
-      for (const b of placeLabels(boxes)) {
-        const left = size.width <= 900 ? Math.max(4, Math.min(size.width - b.w - 4, b.left)) : b.left;
-        b.el.style.transform = `translate(${Math.round(left)}px, ${Math.round(b.top)}px)`;
+      const bounds = size.width <= 900 ? p.freeRect() : undefined;
+      for (const b of placeLabels(boxes, bounds)) {
+        b.el.style.transform = `translate(${Math.round(b.left)}px, ${Math.round(b.top)}px)`;
         b.el.dataset.side = b.side;
       }
     }
@@ -573,7 +576,7 @@ function applyPose(cam: T.OrthographicCamera, c: OrbitControls | null, p: Camera
  * Compute the camera pose that frames a ViewPreset tightly inside the free screen
  * rectangle. Uses setViewOffset so orbiting still turns around the view centre.
  */
-function computeViewPose(cam: T.OrthographicCamera, viewId: ViewId, width: number, height: number, free: Rect): CameraPose {
+function computeViewPose(cam: T.OrthographicCamera, viewId: ViewId, width: number, height: number, free: Rect, portraitOpening = false): CameraPose {
   const preset = VIEWS[viewId];
   const target = new T.Vector3((preset.minX + preset.maxX) / 2, -0.4, (preset.minZ + preset.maxZ) / 2);
   const dir = new T.Vector3(preset.dir[0], preset.dir[1], preset.dir[2]).normalize();
@@ -603,7 +606,11 @@ function computeViewPose(cam: T.OrthographicCamera, viewId: ViewId, width: numbe
   }
   const freeW = Math.max(100, free.right - free.left);
   const freeH = Math.max(100, free.bottom - free.top);
-  const zoom = Math.min(freeW / Math.max(1, maxX - minX), freeH / Math.max(1, maxY - minY)) * preset.fill;
+  const fitWidth = freeW / Math.max(1, maxX - minX);
+  const fitHeight = freeH / Math.max(1, maxY - minY);
+  const overview = Math.min(fitWidth, fitHeight) * preset.fill;
+  // The wooden frame extends beyond the Map. Fit the frame vertically on tall phones.
+  const zoom = portraitOpening ? Math.max(overview * 1.7, fitHeight * 0.96) : overview;
   const cx = width / 2 + ((minX + maxX) / 2 - width / 2) * zoom;
   const cy = height / 2 + ((minY + maxY) / 2 - height / 2) * zoom;
   const shiftX = (free.left + free.right) / 2 - cx;

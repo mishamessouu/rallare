@@ -155,9 +155,9 @@ export function createOceanTextures(size = 1024): { map: T.CanvasTexture; bump: 
   });
   coast.closePath();
   cg.lineJoin = 'round';
-  for (let ring=18;ring>0;ring--) {
-    cg.lineWidth = ring*0.34;
-    cg.strokeStyle = 'rgba(86,190,179,0.095)';
+  for (let ring=22;ring>0;ring--) {
+    cg.lineWidth = ring*0.20;
+    cg.strokeStyle = 'rgba(86,190,179,0.072)';
     cg.stroke(coast);
   }
   // Narrow, broken wave crests sit just outside the cliff foot.

@@ -27,7 +27,7 @@ const PAD = 2;
 /** Half the size of a Station on screen, kept free of labels. */
 const STATION = 7;
 
-export function placeLabels<E>(boxes: LabelBox<E>[]): Placed<E>[] {
+export function placeLabels<E>(boxes: LabelBox<E>[], bounds?: { left: number; top: number; right: number; bottom: number }): Placed<E>[] {
   // What is already on screen: Stations first, then each placed label. Covering a label is worst.
   const taken: { l: number; t: number; r: number; b: number; weight: number }[] = boxes.map((b) => ({ l: b.x - STATION, t: b.y - STATION, r: b.x + STATION, b: b.y + STATION, weight: 30 }));
   const placed: Placed<E>[] = [];
@@ -55,11 +55,25 @@ export function placeLabels<E>(boxes: LabelBox<E>[]): Placed<E>[] {
     });
     let best = near[0]!;
     let bestOverlap = Infinity;
-    for (const o of [...near, ...far]) {
+    const candidates = [...near, ...far];
+    if (bounds) {
+      // If the edge blocks both rings, try successive rows near the Station.
+      for (let d = b.h + PAD; d < bounds.bottom - bounds.top; d += b.h + PAD) {
+        candidates.push(['above', b.x - b.w / 2, up - d], ['below', b.x - b.w / 2, down + d]);
+      }
+    }
+    for (const o of candidates) {
+      if (bounds) {
+        o[1] = Math.max(bounds.left, Math.min(bounds.right - b.w, o[1]));
+        o[2] = Math.max(bounds.top, Math.min(bounds.bottom - b.h, o[2]));
+      }
       // A real overlap counts by what it covers. Then the padding, so labels do not touch when there is room.
       const box = { l: o[1], t: o[2], r: o[1] + b.w, b: o[2] + b.h };
       const padded = { l: box.l - PAD, t: box.t - PAD, r: box.r + PAD, b: box.b + PAD };
-      const overlap = taken.reduce((n, q) => n + q.weight * area(box, q) + area(padded, q), 0);
+      const collisions = taken.reduce((n, q) => n + q.weight * area(box, q) + area(padded, q), 0);
+      // A distant label can look like it belongs to a different Station.
+      const distance = Math.hypot(box.l+b.w/2-b.x, box.t+b.h/2-b.y);
+      const overlap = collisions + (bounds ? Math.max(0,distance-b.h*2) : 0);
       if (overlap < bestOverlap) { best = o; bestOverlap = overlap; }
       if (overlap === 0) break;
     }

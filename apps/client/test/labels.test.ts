@@ -18,3 +18,10 @@ describe('placeLabels', () => {
     for (const p of placed) for (const q of placed) if (p !== q) expect(overlap(p, q), `${p.id} and ${q.id}`).toBe(false);
   });
 });
+
+it('keeps Buffalo and Boston apart at the right screen edge', () => {
+  const bounds = { left: 4, top: 4, right: 386, bottom: 840 };
+  const labels = placeLabels([box('buffalo', 350, 240), box('boston', 380, 240)], bounds);
+  for (const label of labels) expect(label.left + label.w).toBeLessThanOrEqual(bounds.right);
+  expect(overlap(labels[0]!, labels[1]!)).toBe(false);
+});

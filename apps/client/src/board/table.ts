@@ -130,7 +130,7 @@ export function makeTable() {
     map: ocean.map,
     bumpMap: ocean.bump,
     bumpScale: 0.04,
-    roughness: 0.22,
+    roughness: 0.19,
     metalness: 0.12,
     envMapIntensity: 1.15,
   });

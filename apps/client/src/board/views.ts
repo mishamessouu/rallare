@@ -31,7 +31,7 @@ export const VIEWS: Record<ViewId, ViewPreset> = {
     minZ: -14.2,
     maxZ: 16.6,
     dir: [0, 48, 32],
-    fill: 0.96,
+    fill: 0.98,
   },
   west: {
     id: 'west',
