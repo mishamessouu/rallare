@@ -10,7 +10,7 @@
 // page may receive another Guest's token. Screenshots go to test/shots/.
 // Run from the repo root: npm run test:online -w apps/hotseat
 // Set SKIP_BUILD=1 to use the last build. Needs the Chromium that matches
-// playwright-core (see play.mjs). PORT and INSPECTOR_PORT choose the ports
+// playwright-core (see play.mjs and chromium.mjs). PORT and INSPECTOR_PORT choose the ports
 // this test starts on; by default it takes free ones.
 //
 // Three servers:
@@ -28,8 +28,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-process.env.PLAYWRIGHT_BROWSERS_PATH ??= '/data/cache/xdg/ms-playwright';
-const { chromium } = await import('playwright-core');
+import { chromium } from './chromium.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const shots = fileURLToPath(new URL('shots/', import.meta.url));
@@ -360,6 +359,8 @@ try {
   for (const s of seats) {
     const rows = await s.page.locator('.scores tbody tr').count();
     check(rows === 3, `${s.name}'s end screen ranks ${rows} Players`);
+    const turnsLine = await s.page.textContent('.end p');
+    check(/Seed \d+\./.test(turnsLine ?? ''), `${s.name}'s end screen shows the Seed: "${turnsLine}"`);
   }
   console.log(await seats[0].page.textContent('.end h1'));
   for (const s of seats) await shot(s.page, `11-end-${s.name}`);
@@ -381,6 +382,12 @@ try {
   check(readyStates.join(',') === 'true,false,false', `after Play again only the Host is Ready (${readyStates})`);
   await seats[0].page.waitForFunction(() => document.querySelectorAll('.seat:not(.empty) .online.on').length === 3);
   await shot(seats[0].page, '13-lobby-again', true);
+
+  // The Seed arrives only with the Final scores (#57): never in the Lobby, never before the end.
+  for (const p of people.values()) {
+    const early = p.frames.filter((f) => f.includes('"seed"') && !f.includes('"final":['));
+    check(early.length === 0, `${p.name}'s page got the Seed only after the end (${early.length} early)`);
+  }
 
   // No page received another Guest's token, ever.
   const own = new Map();

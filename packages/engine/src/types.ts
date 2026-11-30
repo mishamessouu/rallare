@@ -119,7 +119,7 @@ export interface GameState {
   claims: Record<RouteId, PlayerId>;
   /** Cards drawn so far this turn (0 or 1) when a draw is in progress. */
   drawsThisTurn: number;
-  /** Turns left in the final round, or null before it starts. */
+  /** Turns left in the final round: null before it starts, 0 once the Game ends in it. */
   finalTurnsLeft: number | null;
 }
 

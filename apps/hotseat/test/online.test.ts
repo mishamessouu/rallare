@@ -4,11 +4,12 @@
 // server's Rooms in memory. Delete with apps/hotseat/online when the Rooms
 // server lands.
 import { describe, expect, it } from 'vitest';
+import { replay } from '../online/games.js';
 import { cleanName, CODE_LENGTH, MAX_SEATS, NAME_MAX, newRoomCode, parseRoomCode, PLAYER_COLORS, Rooms, type NodeConnection, type RoomRecord } from '../online/rooms.js';
 import type { LobbyState, SeatState, ServerMessage } from '../online/protocol.js';
 import { COLOR_NAMES } from '../src/messages.js';
 import { codeFromPath, NAME_MAX as PAGE_NAME_MAX, ROOM_CODE_LENGTH } from '../src/room-link.js';
-import { CODE, conn, last, lastLobby, lastState, leaks, MemoryStore, Table, type Conn } from './room-harness.js';
+import { CODE, conn, last, lastLobby, lastState, leaks, MemoryStore, SEED, Table, type Conn } from './room-harness.js';
 
 /** A Room with a Host and two friends in the Lobby. */
 function lobby(): { t: Table; ada: Conn; ben: Conn; cy: Conn } {
@@ -242,6 +243,69 @@ describe('Room: the Game', () => {
     t.say(ada, JSON.stringify({ type: 'act', action: { type: 'claimRoute', routeId: 'r1', cards: { gold: 3 } } }));
     expect(last(ada)).toEqual({ type: 'error', code: 'badMessage' });
     expect(ben.inbox.length).toBe(n);
+  });
+});
+
+describe('Room: the Seed and the Turn count (#57)', () => {
+  it('hides the Seed from the Lobby and the Game until the end, then shows it with the Final scores', () => {
+    const { t, ada } = lobby();
+    t.startGame(ada);
+    t.playToEnd();
+    for (const c of t.seated()) {
+      const early = c.inbox.filter((m) => !(m.type === 'state' && m.final));
+      expect(early.map((m) => JSON.stringify(m)).join('\n')).not.toContain(String(SEED));
+      expect(early.some((m) => m.type === 'state' && 'seed' in m)).toBe(false);
+      expect(lastState(c)!.seed).toBe(SEED);
+    }
+    // The stored record keeps the Seed, so the Game replays after a restart.
+    expect(JSON.parse((t.store as MemoryStore).text!).game.config.seed).toBe(SEED);
+  });
+
+  it('chooses each Seed on the server with crypto, and ignores a Seed the page sends', () => {
+    const seeds: number[] = [];
+    for (let i = 0; i < 2; i++) {
+      const t = new Table(new MemoryStore(), null);
+      const ada = t.create('Ada');
+      const ben = t.join('Ben');
+      t.say(ben, JSON.stringify({ type: 'ready', ready: true, seed: 5 }));
+      t.say(ada, JSON.stringify({ type: 'start', seed: 5 }));
+      const seed = t.room.current!.record.game!.config.seed;
+      expect(Number.isSafeInteger(seed) && seed >= 0 && seed < 2 ** 32).toBe(true);
+      seeds.push(seed);
+    }
+    // Two 32-bit draws from crypto.getRandomValues match with chance 2^-32.
+    expect(seeds[0]).not.toBe(seeds[1]);
+  });
+
+  it('counts Turns the way the Host does: a skipped Turn is a Turn', () => {
+    const { t, ada, ben, cy } = lobby();
+    t.startGame(ada);
+    for (const c of [ada, ben, cy]) t.act(c, { type: 'keepTickets', ticketIds: lastState(c)!.view.me.pendingTickets });
+    const host = t.room.current!.game!.host;
+    expect(host.state.phase).toBe('playing');
+    expect(lastState(ada)!.turns).toBe(0);
+    // A bare table: one red card in the Market, nothing else to draw. Only the current Player holds cards.
+    const me = host.state.players[host.state.current]!.id;
+    const none = Object.fromEntries(Object.keys(host.state.players[0]!.hand).map((c) => [c, 0]));
+    host.state = {
+      ...host.state, deck: [], discard: [], market: ['red'], ticketPile: [],
+      players: host.state.players.map((p) => ({ ...p, hand: { ...p.hand, ...none, ...(p.id === me ? { red: 2 } : {}) } })),
+    };
+    const current = [ada, ben, cy].find((c) => lastState(c)!.you === me)!;
+    t.act(current, { type: 'drawMarket', index: 0 });
+    // The Player's own Turn, and the two Turns of the Players who could not act.
+    expect(lastState(current)!.turns).toBe(3);
+  });
+
+  it('writes rules version 2 into new Game records, still replays version 1, and refuses an unknown one', () => {
+    const { t, ada, ben, cy } = lobby();
+    t.startGame(ada);
+    for (const c of [ada, ben, cy]) t.act(c, { type: 'keepTickets', ticketIds: lastState(c)!.view.me.pendingTickets });
+    const record = (JSON.parse((t.store as MemoryStore).text!) as RoomRecord).game!;
+    expect(record.rulesVersion).toBe(2);
+    expect(replay({ ...record, rulesVersion: 1 }).host.state.players).toEqual(t.room.current!.game!.host.state.players);
+    expect(() => replay({ ...record, rulesVersion: 3 }))
+      .toThrow(`Game ${record.id} has rules version 3; this engine replays rules versions 1, 2`);
   });
 });
 

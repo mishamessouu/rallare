@@ -3,7 +3,7 @@
 // through the hot-seat Host, and sends each Connection only its own Player
 // view (ADR-0001). The Lobby around it is in `rooms.ts`. Delete this folder
 // when the Rooms server (apps/server, #8 #20 #21) lands.
-import { CARD_COLORS, RULES_VERSION, score, type Card, type Action, type GameConfig, type GameMap, type PlayerId, type RouteId, type RuleErrorCode, type SeatConfig } from '@rallare/engine';
+import { CARD_COLORS, REPLAYABLE_RULES_VERSIONS, RULES_VERSION, score, type Card, type Action, type GameConfig, type GameMap, type PlayerId, type RouteId, type RuleErrorCode, type SeatConfig } from '@rallare/engine';
 import { Host } from '../src/host.js';
 import { bestTry, paymentOptions, type Payment } from '../src/payment.js';
 import type { LegalNow, SeatError, SeatState } from './protocol.js';
@@ -32,9 +32,13 @@ export interface Connection {
 
 export class OnlineGame {
   readonly connections = new Set<Connection>();
-  turns = 0;
 
   constructor(readonly record: GameRecord, readonly host: Host) {}
+
+  /** Turns played, as the Host counts them. */
+  get turns(): number {
+    return this.host.turns;
+  }
 
   get ended(): boolean {
     return this.host.state.phase === 'ended';
@@ -42,11 +46,9 @@ export class OnlineGame {
 
   /** Apply one Action and record it. Rule errors change nothing. */
   act(player: PlayerId, action: Action): { ok: true } | { ok: false; code: RuleErrorCode } {
-    const starting = this.host.state.phase === 'choosingTickets';
     const result = this.host.act(player, action);
     if (!result.ok) return { ok: false, code: result.error.code };
     this.record.actions.push({ player, action });
-    if (result.turnOver && !starting) this.turns++;
     return { ok: true };
   }
 
@@ -66,7 +68,8 @@ export class OnlineGame {
     return {
       type: 'state',
       you: player,
-      seed: this.record.config.seed,
+      // The Seed with the public engine gives every hand and the Deck order (#57): only after the end.
+      ...(state.phase === 'ended' ? { seed: this.record.config.seed } : {}),
       view,
       seats: state.players.map((p) => ({ id: p.id, name: p.name, color: p.color, connected: this.connected(p.id) })),
       log: host.log.slice(-LOG_LINES),
@@ -117,11 +120,12 @@ export function newGame(id: string, map: GameMap, seats: SeatConfig[], seed: num
 
 /**
  * Replay a Game record to its Game state. Throws when the record does not
- * replay: another rules version, or an Action this engine refuses.
+ * replay: a rules version not in REPLAYABLE_RULES_VERSIONS, or an Action
+ * this engine refuses.
  */
 export function replay(record: GameRecord): OnlineGame {
-  if (record.rulesVersion !== RULES_VERSION) {
-    throw new Error(`Game ${record.id} has rules version ${record.rulesVersion}, this engine plays ${RULES_VERSION}`);
+  if (!REPLAYABLE_RULES_VERSIONS.includes(record.rulesVersion)) {
+    throw new Error(`Game ${record.id} has rules version ${record.rulesVersion}; this engine replays rules versions ${REPLAYABLE_RULES_VERSIONS.join(', ')}`);
   }
   const { map, seats, seed } = record.config;
   const game = new OnlineGame({ ...record, actions: [] }, new Host(map, seats, seed));

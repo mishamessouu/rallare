@@ -8,6 +8,8 @@ import type { ClientMessage, LobbyState, SeatState, ServerMessage, Welcome } fro
 import { Room, type RoomConnection, type RoomRecord, type RoomStore } from '../online/rooms.js';
 
 export const CODE = 'ABCDEF';
+/** A Seed with ten digits, so its text cannot appear in a message by chance. */
+export const SEED = 3_141_592_653;
 
 /** Keeps the Room record as JSON, as a file or a SQLite row would. */
 export class MemoryStore implements RoomStore {
@@ -49,13 +51,19 @@ export class Table {
   all: Conn[] = [];
   tokens = new Map<string, string>();
 
-  constructor(readonly store: RoomStore = new MemoryStore(), readonly seed = 11) {
-    this.room = new Room(store, { seed: () => this.seed });
+  /** `seed` fixes the Seed of every Game; null keeps the server's own crypto Seed. */
+  constructor(readonly store: RoomStore = new MemoryStore(), readonly seed: number | null = SEED) {
+    this.room = this.newRoom(store);
+  }
+
+  private newRoom(store: RoomStore): Room {
+    const seed = this.seed;
+    return new Room(store, seed === null ? {} : { seed: () => seed });
   }
 
   /** The Durable Object hibernates and wakes: a new Room on the same storage, the same open Connections. */
   wake(store: RoomStore = this.store): void {
-    this.room = new Room(store, { seed: () => this.seed });
+    this.room = this.newRoom(store);
   }
 
   /** The Guest token the server gave this Guest. */
@@ -166,13 +174,15 @@ export function last(c: Conn): ServerMessage | undefined {
 }
 
 const TICKET_IDS = new Set(US_MAP.tickets.map((t) => t.id));
-const HIDDEN_KEYS = new Set(['deck', 'discard', 'rng', 'ticketPile', 'hand', 'tickets', 'pendingTickets']);
+const HIDDEN_KEYS = new Set(['deck', 'discard', 'rng', 'ticketPile', 'hand', 'tickets', 'pendingTickets', 'seed']);
 
-/** Every place in a message where hidden information could sit, except this Player's own. */
-export function leaks(message: ServerMessage): string[] {
-  if (message.type !== 'state' || message.final) return [];
-  const own = new Set([...message.view.me.tickets, ...message.view.me.pendingTickets]);
+/** Every place in a message where hidden information could sit, except this Player's own. The Seed is hidden until the end (#57). */
+export function leaks(message: ServerMessage, seed = SEED): string[] {
+  if (message.type === 'state' && message.final) return [];
   const found: string[] = [];
+  if (JSON.stringify(message).includes(String(seed))) found.push(`the Seed ${seed}`);
+  if (message.type !== 'state') return found;
+  const own = new Set([...message.view.me.tickets, ...message.view.me.pendingTickets]);
   const walk = (value: unknown, path: string[]): void => {
     if (typeof value === 'string') {
       if (TICKET_IDS.has(value) && !own.has(value)) found.push(`${path.join('.')} = ${value}`);

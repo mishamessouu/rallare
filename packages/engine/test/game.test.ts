@@ -3,7 +3,7 @@
 // (issue #10) and not a Bot: it guesses candidate Actions and keeps the ones
 // `apply` accepts.
 import { describe, expect, it } from 'vitest';
-import { apply, CARD_COLORS, score, setup } from '../src/index.js';
+import { apply, CARD_COLORS, RULES_VERSION, score, setup } from '../src/index.js';
 import type { Action, Card, GameConfig, GameState, Hand } from '../src/index.js';
 import { tinyMap } from './fixtures.js';
 
@@ -109,5 +109,23 @@ describe('a whole Game', () => {
       expect(state.phase).toBe('ended');
       expect(score(state)).toHaveLength(2);
     }
+  });
+
+  it('plays these Games the way rules version 2 plays them', () => {
+    // The version boundary. If a rule change moves these numbers, an old Game
+    // record replays differently: raise RULES_VERSION in src/rules.ts, say in
+    // REPLAYABLE_RULES_VERSIONS which old records still replay, and pin again.
+    let actions = 0;
+    const endedBy = { inFinalRound: 0, beforeFinalRound: 0 };
+    let points = 0;
+    for (let seed = 1; seed <= 100; seed++) {
+      const game = playGame(config(seed), seed * 31);
+      actions += game.actions;
+      endedBy[game.state.finalTurnsLeft === null ? 'beforeFinalRound' : 'inFinalRound']++;
+      points += score(game.state).reduce((sum, s) => sum + s.total, 0);
+    }
+    expect({ version: RULES_VERSION, actions, endedBy, points }).toEqual({
+      version: 2, actions: 6263, endedBy: { inFinalRound: 72, beforeFinalRound: 28 }, points: 708,
+    });
   });
 });
