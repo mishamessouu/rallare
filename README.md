@@ -43,6 +43,19 @@ Check the types:
 
     npm run typecheck
 
+## Play at one computer
+
+The hot-seat table (`apps/hotseat`) plays a full Game of the real rules on the
+US Map, with two to four people passing one screen. Start it:
+
+    npm run dev -w apps/hotseat
+
+Then open http://127.0.0.1:8120 in the browser.
+
+Play a whole Game headless and save screenshots to `apps/hotseat/test/shots/`:
+
+    npm run test:play -w apps/hotseat
+
 ## Take a task
 
 Open the [issues](../../issues), pick one that nobody is assigned to, and

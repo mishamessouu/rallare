@@ -1,0 +1,219 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 709" width="1200" height="709">
+<rect width="100%" height="100%" fill="#efe9dc"/>
+<style>text{font:600 14px sans-serif;text-anchor:middle;fill:#222;paint-order:stroke;stroke:#efe9dc;stroke-width:4px}</style>
+<text x="80" y="30" style="text-anchor:start;font-size:18px">United States: 33 Cities, 74 Routes. Generated from the Map file by scripts/svg.ts.</text>
+<line x1="85.8" y1="88.9" x2="81.2" y2="123.6" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="85.8" y1="88.9" x2="81.2" y2="123.6" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="33.0 2"><title>r1 seattle to portland, 1, grey</title></line>
+<line x1="94.0" y1="85.7" x2="203.5" y2="174.6" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="94.0" y1="85.7" x2="203.5" y2="174.6" stroke="#2f6fd6" stroke-width="5" stroke-dasharray="33.3 2"><title>r2 seattle to boise, 4, blue</title></line>
+<line x1="95.9" y1="81.5" x2="356.8" y2="124.3" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="95.9" y1="81.5" x2="356.8" y2="124.3" stroke="#f5d327" stroke-width="5" stroke-dasharray="42.1 2"><title>r3 seattle to billings, 6, yellow</title></line>
+<line x1="88.5" y1="135.6" x2="202.0" y2="177.2" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="88.5" y1="135.6" x2="202.0" y2="177.2" stroke="#f5d327" stroke-width="5" stroke-dasharray="38.3 2"><title>r4 portland to boise, 3, yellow</title></line>
+<line x1="80.2" y1="141.5" x2="85.0" y2="318.0" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="80.2" y1="141.5" x2="85.0" y2="318.0" stroke="#f28c28" stroke-width="5" stroke-dasharray="33.3 2"><title>r5 portland to san-francisco, 5, orange</title></line>
+<line x1="94.6" y1="330.7" x2="166.7" y2="410.8" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="94.6" y1="330.7" x2="166.7" y2="410.8" stroke="#8e44ad" stroke-width="5" stroke-dasharray="33.9 2"><title>r6 san-francisco to los-angeles, 3, purple</title></line>
+<line x1="87.9" y1="336.7" x2="160.0" y2="416.8" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="87.9" y1="336.7" x2="160.0" y2="416.8" stroke="#2e9e4f" stroke-width="5" stroke-dasharray="33.9 2"><title>r7 san-francisco to los-angeles, 3, green</title></line>
+<line x1="93.7" y1="324.0" x2="288.9" y2="255.0" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="93.7" y1="324.0" x2="288.9" y2="255.0" stroke="#d7263d" stroke-width="5" stroke-dasharray="32.5 2"><title>r8 san-francisco to salt-lake-city, 6, red</title></line>
+<line x1="174.3" y1="428.1" x2="186.3" y2="446.6" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="174.3" y1="428.1" x2="186.3" y2="446.6" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="20.0 2"><title>r9 los-angeles to san-diego, 1, grey</title></line>
+<line x1="173.3" y1="411.3" x2="222.1" y2="369.7" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="173.3" y1="411.3" x2="222.1" y2="369.7" stroke="#f28c28" stroke-width="5" stroke-dasharray="30.1 2"><title>r10 los-angeles to las-vegas, 2, orange</title></line>
+<line x1="179.1" y1="418.1" x2="227.9" y2="376.6" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="179.1" y1="418.1" x2="227.9" y2="376.6" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="30.1 2"><title>r11 los-angeles to las-vegas, 2, grey</title></line>
+<line x1="200.0" y1="452.5" x2="284.8" y2="437.3" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="200.0" y1="452.5" x2="284.8" y2="437.3" stroke="#d7263d" stroke-width="5" stroke-dasharray="26.7 2"><title>r12 san-diego to phoenix, 3, red</title></line>
+<line x1="220.3" y1="182.5" x2="293.3" y2="242.8" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="220.3" y1="182.5" x2="293.3" y2="242.8" stroke="#2e9e4f" stroke-width="5" stroke-dasharray="29.5 2"><title>r13 boise to salt-lake-city, 3, green</title></line>
+<line x1="214.6" y1="189.5" x2="287.5" y2="249.7" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="214.6" y1="189.5" x2="287.5" y2="249.7" stroke="#f28c28" stroke-width="5" stroke-dasharray="29.5 2"><title>r14 boise to salt-lake-city, 3, orange</title></line>
+<line x1="219.0" y1="177.3" x2="357.2" y2="128.8" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="219.0" y1="177.3" x2="357.2" y2="128.8" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="34.6 2"><title>r15 boise to billings, 4, grey</title></line>
+<line x1="292.9" y1="259.8" x2="236.3" y2="359.5" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="292.9" y1="259.8" x2="236.3" y2="359.5" stroke="#f5d327" stroke-width="5" stroke-dasharray="36.2 2"><title>r16 salt-lake-city to las-vegas, 3, yellow</title></line>
+<line x1="307.0" y1="249.2" x2="428.3" y2="271.6" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="307.0" y1="249.2" x2="428.3" y2="271.6" stroke="#2f6fd6" stroke-width="5" stroke-dasharray="28.8 2"><title>r17 salt-lake-city to denver, 4, blue</title></line>
+<line x1="305.4" y1="258.0" x2="426.7" y2="280.4" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="305.4" y1="258.0" x2="426.7" y2="280.4" stroke="#fbfbf7" stroke-width="5" stroke-dasharray="28.8 2"><title>r18 salt-lake-city to denver, 4, white</title></line>
+<line x1="237.9" y1="374.0" x2="287.6" y2="429.0" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="237.9" y1="374.0" x2="287.6" y2="429.0" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="35.1 2"><title>r19 las-vegas to phoenix, 2, grey</title></line>
+<line x1="302.1" y1="432.5" x2="394.5" y2="397.8" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="302.1" y1="432.5" x2="394.5" y2="397.8" stroke="#fbfbf7" stroke-width="5" stroke-dasharray="30.9 2"><title>r20 phoenix to albuquerque, 3, white</title></line>
+<line x1="401.1" y1="384.7" x2="429.6" y2="285.1" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="401.1" y1="384.7" x2="429.6" y2="285.1" stroke="#f28c28" stroke-width="5" stroke-dasharray="32.5 2"><title>r21 albuquerque to denver, 3, orange</title></line>
+<line x1="409.7" y1="387.2" x2="438.2" y2="287.5" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="409.7" y1="387.2" x2="438.2" y2="287.5" stroke="#d7263d" stroke-width="5" stroke-dasharray="32.5 2"><title>r22 albuquerque to denver, 3, red</title></line>
+<line x1="411.6" y1="397.1" x2="592.8" y2="450.0" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="411.6" y1="397.1" x2="592.8" y2="450.0" stroke="#2e9e4f" stroke-width="5" stroke-dasharray="29.5 2"><title>r23 albuquerque to dallas, 6, green</title></line>
+<line x1="411.9" y1="394.1" x2="578.0" y2="385.4" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="411.9" y1="394.1" x2="578.0" y2="385.4" stroke="#2f6fd6" stroke-width="5" stroke-dasharray="31.3 2"><title>r24 albuquerque to oklahoma-city, 5, blue</title></line>
+<line x1="369.4" y1="134.0" x2="432.6" y2="269.5" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="369.4" y1="134.0" x2="432.6" y2="269.5" stroke="#2e9e4f" stroke-width="5" stroke-dasharray="35.4 2"><title>r25 billings to denver, 4, green</title></line>
+<line x1="374.6" y1="124.8" x2="592.6" y2="99.4" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="374.6" y1="124.8" x2="592.6" y2="99.4" stroke="#fbfbf7" stroke-width="5" stroke-dasharray="41.9 2"><title>r26 billings to fargo, 5, white</title></line>
+<line x1="445.2" y1="275.8" x2="610.0" y2="241.4" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="445.2" y1="275.8" x2="610.0" y2="241.4" stroke="#8e44ad" stroke-width="5" stroke-dasharray="31.7 2"><title>r27 denver to omaha, 5, purple</title></line>
+<line x1="443.7" y1="282.9" x2="579.6" y2="379.7" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="443.7" y1="282.9" x2="579.6" y2="379.7" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="31.4 2"><title>r28 denver to oklahoma-city, 5, grey</title></line>
+<line x1="301.6" y1="244.1" x2="361.4" y2="133.7" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="301.6" y1="244.1" x2="361.4" y2="133.7" stroke="#222222" stroke-width="5" stroke-dasharray="29.4 2"><title>r29 salt-lake-city to billings, 4, black</title></line>
+<line x1="445.7" y1="273.8" x2="637.5" y2="288.5" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="445.7" y1="273.8" x2="637.5" y2="288.5" stroke="#222222" stroke-width="5" stroke-dasharray="36.5 2"><title>r30 denver to kansas-city, 5, black</title></line>
+<line x1="445.0" y1="282.8" x2="636.8" y2="297.5" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="445.0" y1="282.8" x2="636.8" y2="297.5" stroke="#f5d327" stroke-width="5" stroke-dasharray="36.5 2"><title>r31 denver to kansas-city, 5, yellow</title></line>
+<line x1="609.1" y1="103.3" x2="665.1" y2="141.0" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="609.1" y1="103.3" x2="665.1" y2="141.0" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="31.8 2"><title>r32 fargo to minneapolis, 2, grey</title></line>
+<line x1="602.7" y1="107.2" x2="617.7" y2="230.6" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="602.7" y1="107.2" x2="617.7" y2="230.6" stroke="#f28c28" stroke-width="5" stroke-dasharray="29.1 2"><title>r33 fargo to omaha, 4, orange</title></line>
+<line x1="668.1" y1="153.8" x2="623.3" y2="231.7" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="668.1" y1="153.8" x2="623.3" y2="231.7" stroke="#222222" stroke-width="5" stroke-dasharray="28.0 2"><title>r34 minneapolis to omaha, 3, black</title></line>
+<line x1="680.0" y1="151.1" x2="778.7" y2="218.8" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="680.0" y1="151.1" x2="778.7" y2="218.8" stroke="#f28c28" stroke-width="5" stroke-dasharray="37.9 2"><title>r35 minneapolis to chicago, 3, orange</title></line>
+<line x1="622.9" y1="247.6" x2="642.1" y2="285.7" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="622.9" y1="247.6" x2="642.1" y2="285.7" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="19.3 2"><title>r36 omaha to kansas-city, 2, grey</title></line>
+<line x1="627.4" y1="234.2" x2="776.8" y2="220.3" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="627.4" y1="234.2" x2="776.8" y2="220.3" stroke="#d7263d" stroke-width="5" stroke-dasharray="35.5 2"><title>r37 omaha to chicago, 4, red</title></line>
+<line x1="628.2" y1="243.2" x2="777.6" y2="229.2" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="628.2" y1="243.2" x2="777.6" y2="229.2" stroke="#fbfbf7" stroke-width="5" stroke-dasharray="35.5 2"><title>r38 omaha to chicago, 4, white</title></line>
+<line x1="655.7" y1="290.5" x2="726.0" y2="299.9" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="655.7" y1="290.5" x2="726.0" y2="299.9" stroke="#d7263d" stroke-width="5" stroke-dasharray="33.5 2"><title>r39 kansas-city to st-louis, 2, red</title></line>
+<line x1="654.5" y1="299.4" x2="724.8" y2="308.8" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="654.5" y1="299.4" x2="724.8" y2="308.8" stroke="#fbfbf7" stroke-width="5" stroke-dasharray="33.5 2"><title>r40 kansas-city to st-louis, 2, white</title></line>
+<line x1="641.2" y1="301.3" x2="591.8" y2="377.4" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="641.2" y1="301.3" x2="591.8" y2="377.4" stroke="#2e9e4f" stroke-width="5" stroke-dasharray="28.3 2"><title>r41 kansas-city to oklahoma-city, 3, green</title></line>
+<line x1="588.8" y1="393.8" x2="599.6" y2="443.8" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="588.8" y1="393.8" x2="599.6" y2="443.8" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="23.6 2"><title>r42 oklahoma-city to dallas, 2, grey</title></line>
+<line x1="595.9" y1="385.4" x2="728.4" y2="392.5" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="595.9" y1="385.4" x2="728.4" y2="392.5" stroke="#8e44ad" stroke-width="5" stroke-dasharray="31.2 2"><title>r43 oklahoma-city to memphis, 4, purple</title></line>
+<line x1="608.8" y1="459.4" x2="631.2" y2="518.3" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="608.8" y1="459.4" x2="631.2" y2="518.3" stroke="#fbfbf7" stroke-width="5" stroke-dasharray="29.5 2"><title>r44 dallas to houston, 2, white</title></line>
+<line x1="600.4" y1="462.6" x2="622.8" y2="521.5" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="600.4" y1="462.6" x2="622.8" y2="521.5" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="29.5 2"><title>r45 dallas to houston, 2, grey</title></line>
+<line x1="609.7" y1="449.0" x2="729.2" y2="396.6" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="609.7" y1="449.0" x2="729.2" y2="396.6" stroke="#f28c28" stroke-width="5" stroke-dasharray="30.6 2"><title>r46 dallas to memphis, 4, orange</title></line>
+<line x1="639.2" y1="527.9" x2="728.0" y2="524.0" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="639.2" y1="527.9" x2="728.0" y2="524.0" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="27.6 2"><title>r47 houston to new-orleans, 3, grey</title></line>
+<line x1="737.0" y1="514.6" x2="737.4" y2="402.0" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="737.0" y1="514.6" x2="737.4" y2="402.0" stroke="#fbfbf7" stroke-width="5" stroke-dasharray="35.5 2"><title>r48 new-orleans to memphis, 3, white</title></line>
+<line x1="743.9" y1="517.8" x2="844.5" y2="433.9" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="743.9" y1="517.8" x2="844.5" y2="433.9" stroke="#222222" stroke-width="5" stroke-dasharray="30.8 2"><title>r49 new-orleans to atlanta, 4, black</title></line>
+<line x1="737.1" y1="384.0" x2="734.7" y2="314.6" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="737.1" y1="384.0" x2="734.7" y2="314.6" stroke="#222222" stroke-width="5" stroke-dasharray="32.7 2"><title>r50 memphis to st-louis, 2, black</title></line>
+<line x1="745.8" y1="389.7" x2="794.8" y2="370.7" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="745.8" y1="389.7" x2="794.8" y2="370.7" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="24.3 2"><title>r51 memphis to nashville, 2, grey</title></line>
+<line x1="739.2" y1="298.0" x2="781.3" y2="231.5" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="739.2" y1="298.0" x2="781.3" y2="231.5" stroke="#2f6fd6" stroke-width="5" stroke-dasharray="37.4 2"><title>r52 st-louis to chicago, 2, blue</title></line>
+<line x1="787.2" y1="232.8" x2="802.2" y2="358.6" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="787.2" y1="232.8" x2="802.2" y2="358.6" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="29.7 2"><title>r53 chicago to nashville, 4, grey</title></line>
+<line x1="744.1" y1="308.3" x2="799.5" y2="358.1" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="744.1" y1="308.3" x2="799.5" y2="358.1" stroke="#2e9e4f" stroke-width="5" stroke-dasharray="35.3 2"><title>r54 st-louis to nashville, 2, green</title></line>
+<line x1="738.1" y1="315.0" x2="793.5" y2="364.8" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="738.1" y1="315.0" x2="793.5" y2="364.8" stroke="#8e44ad" stroke-width="5" stroke-dasharray="35.3 2"><title>r55 st-louis to nashville, 2, purple</title></line>
+<line x1="794.5" y1="218.3" x2="869.0" y2="209.2" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="794.5" y1="218.3" x2="869.0" y2="209.2" stroke="#8e44ad" stroke-width="5" stroke-dasharray="35.5 2"><title>r56 chicago to detroit, 2, purple</title></line>
+<line x1="795.6" y1="227.3" x2="870.1" y2="218.1" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="795.6" y1="227.3" x2="870.1" y2="218.1" stroke="#222222" stroke-width="5" stroke-dasharray="35.5 2"><title>r57 chicago to detroit, 2, black</title></line>
+<line x1="885.8" y1="217.7" x2="992.2" y2="293.3" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="885.8" y1="217.7" x2="992.2" y2="293.3" stroke="#f5d327" stroke-width="5" stroke-dasharray="30.6 2"><title>r58 detroit to washington, 4, yellow</title></line>
+<line x1="886.6" y1="206.6" x2="952.8" y2="195.6" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="886.6" y1="206.6" x2="952.8" y2="195.6" stroke="#d7263d" stroke-width="5" stroke-dasharray="31.6 2"><title>r59 detroit to buffalo, 2, red</title></line>
+<line x1="888.1" y1="215.5" x2="954.3" y2="204.5" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="888.1" y1="215.5" x2="954.3" y2="204.5" stroke="#2f6fd6" stroke-width="5" stroke-dasharray="31.6 2"><title>r60 detroit to buffalo, 2, blue</title></line>
+<line x1="970.3" y1="203.0" x2="1052.8" y2="248.8" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="970.3" y1="203.0" x2="1052.8" y2="248.8" stroke="#2e9e4f" stroke-width="5" stroke-dasharray="29.4 2"><title>r61 buffalo to new-york, 3, green</title></line>
+<line x1="971.4" y1="199.3" x2="1111.0" y2="211.0" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="971.4" y1="199.3" x2="1111.0" y2="211.0" stroke="#222222" stroke-width="5" stroke-dasharray="33.0 2"><title>r62 buffalo to boston, 4, black</title></line>
+<line x1="812.1" y1="369.2" x2="914.0" y2="389.3" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="812.1" y1="369.2" x2="914.0" y2="389.3" stroke="#f5d327" stroke-width="5" stroke-dasharray="32.6 2"><title>r63 nashville to charlotte, 3, yellow</title></line>
+<line x1="812.4" y1="371.7" x2="849.4" y2="418.3" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="812.4" y1="371.7" x2="849.4" y2="418.3" stroke="#fbfbf7" stroke-width="5" stroke-dasharray="27.7 2"><title>r64 nashville to atlanta, 2, white</title></line>
+<line x1="805.3" y1="377.3" x2="842.3" y2="423.9" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="805.3" y1="377.3" x2="842.3" y2="423.9" stroke="#d7263d" stroke-width="5" stroke-dasharray="27.7 2"><title>r65 nashville to atlanta, 2, red</title></line>
+<line x1="859.4" y1="424.0" x2="914.9" y2="395.2" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="859.4" y1="424.0" x2="914.9" y2="395.2" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="29.2 2"><title>r66 atlanta to charlotte, 2, grey</title></line>
+<line x1="853.8" y1="436.8" x2="888.0" y2="565.1" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="853.8" y1="436.8" x2="888.0" y2="565.1" stroke="#2f6fd6" stroke-width="5" stroke-dasharray="31.2 2"><title>r67 atlanta to tampa, 4, blue</title></line>
+<line x1="896.1" y1="580.7" x2="930.2" y2="621.9" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="896.1" y1="580.7" x2="930.2" y2="621.9" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="24.7 2"><title>r68 tampa to miami, 2, grey</title></line>
+<line x1="923.4" y1="400.0" x2="935.5" y2="619.8" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="923.4" y1="400.0" x2="935.5" y2="619.8" stroke="#8e44ad" stroke-width="5" stroke-dasharray="34.7 2"><title>r69 charlotte to miami, 6, purple</title></line>
+<line x1="928.6" y1="384.1" x2="993.8" y2="305.5" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="928.6" y1="384.1" x2="993.8" y2="305.5" stroke="#2f6fd6" stroke-width="5" stroke-dasharray="32.0 2"><title>r70 charlotte to washington, 3, blue</title></line>
+<line x1="1004.1" y1="289.6" x2="1050.7" y2="254.9" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="1004.1" y1="289.6" x2="1050.7" y2="254.9" stroke="#d7263d" stroke-width="5" stroke-dasharray="27.0 2"><title>r71 washington to new-york, 2, red</title></line>
+<line x1="1009.5" y1="296.8" x2="1056.1" y2="262.2" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="1009.5" y1="296.8" x2="1056.1" y2="262.2" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="27.0 2"><title>r72 washington to new-york, 2, grey</title></line>
+<line x1="1065.4" y1="244.3" x2="1110.0" y2="213.3" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="1065.4" y1="244.3" x2="1110.0" y2="213.3" stroke="#8e44ad" stroke-width="5" stroke-dasharray="25.2 2"><title>r73 new-york to boston, 2, purple</title></line>
+<line x1="1070.6" y1="251.7" x2="1115.2" y2="220.6" stroke="#3b3b3b" stroke-width="7"/>
+<line x1="1070.6" y1="251.7" x2="1115.2" y2="220.6" stroke="#a3a3a3" stroke-width="5" stroke-dasharray="25.2 2"><title>r74 new-york to boston, 2, grey</title></line>
+<circle cx="87.0" cy="80.0" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="87.0" y="69.0" style="text-anchor:middle">Seattle</text>
+<circle cx="80.0" cy="132.5" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="69.0" y="137.5" style="text-anchor:end">Portland</text>
+<circle cx="85.2" cy="327.0" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="96.2" y="332.0" style="text-anchor:start">San Francisco</text>
+<circle cx="169.3" cy="420.5" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="180.3" y="425.5" style="text-anchor:start">Los Angeles</text>
+<circle cx="191.2" cy="454.1" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="191.2" y="475.1" style="text-anchor:middle">San Diego</text>
+<circle cx="210.5" cy="180.3" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="199.5" y="201.3" style="text-anchor:end">Boise</text>
+<circle cx="297.3" cy="252.0" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="286.3" y="257.0" style="text-anchor:end">Salt Lake City</text>
+<circle cx="231.9" cy="367.3" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="242.9" y="372.3" style="text-anchor:start">Las Vegas</text>
+<circle cx="293.7" cy="435.7" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="293.7" y="456.7" style="text-anchor:middle">Phoenix</text>
+<circle cx="402.9" cy="394.6" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="413.9" y="383.6" style="text-anchor:start">Albuquerque</text>
+<circle cx="436.4" cy="277.6" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="425.4" y="298.6" style="text-anchor:end">Denver</text>
+<circle cx="365.6" cy="125.8" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="365.6" y="114.8" style="text-anchor:middle">Billings</text>
+<circle cx="601.6" cy="98.3" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="601.6" y="87.3" style="text-anchor:middle">Fargo</text>
+<circle cx="672.6" cy="146.0" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="683.6" y="135.0" style="text-anchor:start">Minneapolis</text>
+<circle cx="618.8" cy="239.5" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="607.8" y="228.5" style="text-anchor:end">Omaha</text>
+<circle cx="646.1" cy="293.7" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="657.1" y="282.7" style="text-anchor:start">Kansas City</text>
+<circle cx="586.9" cy="385.0" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="575.9" y="406.0" style="text-anchor:end">Oklahoma City</text>
+<circle cx="601.4" cy="452.6" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="590.4" y="473.6" style="text-anchor:end">Dallas</text>
+<circle cx="630.2" cy="528.3" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="630.2" y="549.3" style="text-anchor:middle">Houston</text>
+<circle cx="736.9" cy="523.6" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="736.9" y="544.6" style="text-anchor:middle">New Orleans</text>
+<circle cx="737.4" cy="393.0" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="726.4" y="382.0" style="text-anchor:end">Memphis</text>
+<circle cx="734.4" cy="305.6" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="723.4" y="326.6" style="text-anchor:end">St. Louis</text>
+<circle cx="786.1" cy="223.9" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="797.1" y="244.9" style="text-anchor:start">Chicago</text>
+<circle cx="878.5" cy="212.5" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="878.5" y="201.5" style="text-anchor:middle">Detroit</text>
+<circle cx="803.2" cy="367.5" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="814.2" y="356.5" style="text-anchor:start">Nashville</text>
+<circle cx="851.5" cy="428.1" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="862.5" y="449.1" style="text-anchor:start">Atlanta</text>
+<circle cx="890.4" cy="573.8" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="879.4" y="578.8" style="text-anchor:end">Tampa</text>
+<circle cx="936.0" cy="628.8" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="936.0" y="649.8" style="text-anchor:middle">Miami</text>
+<circle cx="922.9" cy="391.0" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="933.9" y="396.0" style="text-anchor:start">Charlotte</text>
+<circle cx="999.6" cy="298.5" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1010.6" y="319.5" style="text-anchor:start">Washington</text>
+<circle cx="962.5" cy="198.6" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="962.5" y="187.6" style="text-anchor:middle">Buffalo</text>
+<circle cx="1060.6" cy="253.2" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1071.6" y="274.2" style="text-anchor:start">New York</text>
+<circle cx="1120.0" cy="211.8" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1120.0" y="200.8" style="text-anchor:middle">Boston</text>
+</svg>

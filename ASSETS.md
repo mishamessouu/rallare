@@ -7,3 +7,5 @@ CC0 or similar. An asset that is not listed here does not merge.
 | File | Source | License |
 |------|--------|---------|
 | `prototypes/claytable/shot.png` | Screenshot of our own Claytable prototype, rendered by our code in headless Chromium. No outside art. | MIT (our own) |
+| `packages/maps/us.svg` | Picture of our own US Map, drawn by our code (`packages/maps/scripts/svg.ts`) from `us.json`. Real geography, no outside art. | MIT (our own) |
+| `apps/hotseat/shot.png` | Screenshot of our own Hot-seat table in the middle of a test Game, rendered by our code in headless Chromium. No outside art. | MIT (our own) |

@@ -57,3 +57,16 @@ _Avoid_: icon, glyph, marker
 **Message table**:
 The one place that holds every word the Board shows, in each language.
 _Avoid_: strings file, copy, translations
+
+**Hot-seat table**:
+A flat 2D Board on one screen that two to four people pass between Turns.
+_Avoid_: local mode, offline mode
+
+**Cover**:
+The screen between Turns that hides the table until the next Player shows
+it. It names the Player who acts next.
+_Avoid_: curtain, lock screen
+
+**Lit route**:
+A Route that the current Player can claim now with the Train cards in hand.
+_Avoid_: legal route, highlighted route

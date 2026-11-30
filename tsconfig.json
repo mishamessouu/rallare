@@ -12,5 +12,8 @@
     "lib": ["ES2023"],
     "types": []
   },
-  "include": ["packages/*/src", "packages/*/test", "apps/*/src"]
+  "include": ["packages/*/src", "packages/*/test", "apps/*/src"],
+  // Tests that need Node types are checked by their package's scripts tsconfig.
+  // The hot-seat table needs the DOM types, so its own tsconfig checks it.
+  "exclude": ["packages/maps/test/svg.test.ts", "apps/hotseat"]
 }
