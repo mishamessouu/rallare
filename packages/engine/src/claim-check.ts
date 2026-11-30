@@ -2,9 +2,9 @@
 // interface: `claimRoute` uses it to judge an Action, and `endTurn` uses it to
 // find out whether a Player can act at all.
 import { CARD_COLORS, type Card, type GameState, type Hand, type PlayerState, type Route, type RuleError, type RuleErrorCode } from './types.js';
+import { FIXED_RULES } from './rules.js';
 
-/** With fewer Players than this, claiming one Route of a Double route closes the other. */
-const PLAYERS_FOR_BOTH_DOUBLE_ROUTES = 4;
+const PLAYERS_FOR_BOTH_DOUBLE_ROUTES = FIXED_RULES.playersForBothDoubleRoutes;
 export const CARDS: readonly Card[] = [...CARD_COLORS, 'wild'];
 
 export type ClaimCheck = { ok: true; route: Route; paid: Hand } | { ok: false; error: RuleError };
