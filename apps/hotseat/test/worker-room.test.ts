@@ -16,7 +16,9 @@ const SEATS = [
 ];
 const ID = '0123456789abcdef';
 const TICKET_IDS = new Set(US_MAP.tickets.map((t) => t.id));
-const HIDDEN_KEYS = new Set(['deck', 'discard', 'rng', 'ticketPile', 'hand', 'tickets', 'pendingTickets']);
+const HIDDEN_KEYS = new Set(['deck', 'discard', 'rng', 'ticketPile', 'hand', 'tickets', 'pendingTickets', 'seed']);
+/** A Seed with ten digits, so its text cannot appear in a message by chance. */
+const SEED = 3_141_592_653;
 
 /** Stores what the SQLite store stores: the Game row once, then one JSON row per Action, appended. */
 class MemoryStore implements RoomStore {
@@ -42,10 +44,10 @@ interface Table {
   connections: (SeatConnection & { inbox: ServerMessage[] })[];
 }
 
-function table(seed = 11, seats = SEATS): Table {
+function table(seed = SEED, seats = SEATS): Table {
   const store = new MemoryStore();
-  const room = new Room(store);
-  const links = room.create(ID, { seats, seed });
+  const room = new Room(store, () => seed);
+  const links = room.create(ID, { seats });
   if ('error' in links) throw new Error(links.error);
   const t: Table = { store, room, links, connections: [] };
   for (const s of links.seats) {
@@ -90,11 +92,12 @@ function step(t: Table, n: number): boolean {
   return true;
 }
 
-/** Every place in a message where hidden information could sit, except this Player's own. */
-function leaks(message: ServerMessage): string[] {
+/** Every place in a message where hidden information could sit, except this Player's own. The Seed is hidden until the end. */
+function leaks(message: ServerMessage, seed = SEED): string[] {
   if (message.type !== 'state' || message.final) return [];
-  const own = new Set([...message.view.me.tickets, ...message.view.me.pendingTickets]);
   const found: string[] = [];
+  if (JSON.stringify(message).includes(String(seed))) found.push(`the Seed ${seed}`);
+  const own = new Set([...message.view.me.tickets, ...message.view.me.pendingTickets]);
   const walk = (value: unknown, path: string[]): void => {
     if (typeof value === 'string') {
       if (TICKET_IDS.has(value) && !own.has(value)) found.push(`${path.join('.')} = ${value}`);
@@ -136,7 +139,16 @@ describe('Cloudflare Room', () => {
       expect(text).not.toContain('"rng"');
       expect(text).not.toContain('"deck":[');
       expect(latest(t, s.player).final?.length).toBe(3);
+      // The end screen may show the Seed, for a replay check.
+      expect(latest(t, s.player).seed).toBe(SEED);
     }
+    // The Host links never carry the Seed, at creation or on a reload of the Host page.
+    for (const links of [t.links, t.room.links(t.links.hostToken, t.connections)]) {
+      expect(links).not.toHaveProperty('seed');
+      expect(JSON.stringify(links)).not.toContain(String(SEED));
+    }
+    // The stored record keeps the Seed, so the Game replays after a wake.
+    expect(JSON.parse(t.store.game!).config.seed).toBe(SEED);
     // One stored row per accepted Action, plus the Game row.
     expect(t.store.writes).toBe(t.store.actions.length + 1);
     expect(t.store.actions.length).toBe(t.room.current!.record.actions.length);
@@ -183,17 +195,33 @@ describe('Cloudflare Room', () => {
 
   it('refuses a second Game in the same Room, a bad Game id, and bad Host input', () => {
     const t = table();
-    expect(t.room.create(ID, { seats: SEATS, seed: 1 })).toEqual({ error: 'This Game exists already.' });
-    expect(new Room(new MemoryStore()).create('nope', { seats: SEATS, seed: 1 })).toEqual({ error: 'No such Game.' });
+    expect(t.room.create(ID, { seats: SEATS })).toEqual({ error: 'This Game exists already.' });
+    expect(new Room(new MemoryStore()).create('nope', { seats: SEATS })).toEqual({ error: 'No such Game.' });
     const five = [...SEATS, { name: 'D', color: '#8cc63f' }, { name: 'E', color: '#5b6b8c' }];
-    expect(new Room(new MemoryStore()).create(ID, { seats: five, seed: 1 })).toEqual({ error: 'Choose 2 to 4 Players.' });
-    expect(new Room(new MemoryStore()).create(ID, { seats: SEATS.slice(0, 1), seed: 1 })).toEqual({ error: 'Choose 2 to 4 Players.' });
+    expect(new Room(new MemoryStore()).create(ID, { seats: five })).toEqual({ error: 'Choose 2 to 4 Players.' });
+    expect(new Room(new MemoryStore()).create(ID, { seats: SEATS.slice(0, 1) })).toEqual({ error: 'Choose 2 to 4 Players.' });
     // An empty Room answers nothing and stores nothing.
     const empty = new MemoryStore();
     const room = new Room(empty);
     expect(room.seat(`${ID}-${'0'.repeat(32)}`)).toBeNull();
     room.changed([]);
     expect(empty.game).toBeNull();
+  });
+
+  it('chooses the Seed on the server with a cryptographic source and ignores a Seed from the Host page', () => {
+    const seeds = [0, 1].map(() => {
+      const store = new MemoryStore();
+      const links = new Room(store).create(ID, { seats: SEATS, seed: 5 });
+      if ('error' in links) throw new Error(links.error);
+      return (JSON.parse(store.game!) as GameRecord).config.seed;
+    });
+    for (const seed of seeds) {
+      expect(Number.isSafeInteger(seed)).toBe(true);
+      expect(seed).toBeGreaterThanOrEqual(0);
+      expect(seed).toBeLessThan(2 ** 32);
+    }
+    // Two 32-bit draws match with chance 2^-32.
+    expect(seeds[0]).not.toBe(seeds[1]);
   });
 
   it('ignores malformed, oversized, and keep-alive messages, and refuses a bad Action shape to the sender only', () => {

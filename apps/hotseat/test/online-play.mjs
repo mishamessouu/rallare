@@ -131,13 +131,13 @@ async function active() {
 
 try {
   await startServer();
-  // The Host page: three Players, a fixed Seed.
+  // The Host page: three Players. The server chooses the Seed (#57).
   const hostContext = await browser.newContext({ viewport: { width: 1200, height: 800 } });
   const host = await hostContext.newPage();
   host.on('console', (m) => { if (m.type() === 'error') problems.push(`host console: ${m.text()}`); });
   await host.goto(base);
   for (const [i, name] of ['Anna', 'Bea', 'Cem'].entries()) await host.fill(`[data-seat-name="${i}"]`, name);
-  await host.fill('[data-seed]', '2026');
+  check(await host.locator('[data-seed]').count() === 0, 'the Host page has no Seed field');
   await host.click('[data-action="create"]');
   await host.waitForSelector('.link-row');
   const links = await host.$$eval('.link-row', (rows) => rows.map((r) => ({ name: r.querySelector('strong').textContent, url: r.querySelector('input').value })));
@@ -294,6 +294,8 @@ try {
   for (const s of seats) {
     const rows = await s.page.locator('.scores tbody tr').count();
     check(rows === 3, `${s.name}'s end screen ranks ${rows} Players`);
+    const turnsLine = await s.page.textContent('.end p');
+    check(/Seed \d+\./.test(turnsLine ?? ''), `${s.name}'s end screen shows the Seed: "${turnsLine}"`);
   }
   console.log(await seats[0].page.textContent('.end h1'));
   for (const s of seats) await shot(s.page, `10-end-${s.name}`);

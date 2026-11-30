@@ -13,7 +13,9 @@ const SEATS = [
   { name: 'Cy', color: '#8b5a2b' },
 ];
 const TICKET_IDS = new Set(US_MAP.tickets.map((t) => t.id));
-const HIDDEN_KEYS = new Set(['deck', 'discard', 'rng', 'ticketPile', 'hand', 'tickets', 'pendingTickets']);
+const HIDDEN_KEYS = new Set(['deck', 'discard', 'rng', 'ticketPile', 'hand', 'tickets', 'pendingTickets', 'seed']);
+/** A Seed with ten digits, so its text cannot appear in a message by chance. */
+const SEED = 3_141_592_653;
 
 interface Table {
   games: Games;
@@ -23,10 +25,10 @@ interface Table {
   conns: Map<PlayerId, ReturnType<Games['connect']> & object>;
 }
 
-function table(seed = 11, seats = SEATS): Table {
+function table(seed = SEED, seats = SEATS): Table {
   const saved = new Map<string, string>();
-  const games = new Games(US_MAP, { save: (r) => saved.set(r.id, JSON.stringify(r)) });
-  const game = games.create({ seats, seed });
+  const games = new Games(US_MAP, { save: (r) => saved.set(r.id, JSON.stringify(r)), seed: () => seed });
+  const game = games.create({ seats });
   if ('error' in game) throw new Error(game.error);
   const inbox = new Map<PlayerId, ServerMessage[]>();
   const conns = new Map<PlayerId, ReturnType<Games['connect']> & object>();
@@ -71,11 +73,12 @@ function step(t: Table, n: number): boolean {
   return true;
 }
 
-/** Every place in a message where hidden information could sit, except this Player's own. */
-function leaks(message: ServerMessage): string[] {
+/** Every place in a message where hidden information could sit, except this Player's own. The Seed is hidden until the end. */
+function leaks(message: ServerMessage, seed = SEED): string[] {
   if (message.type !== 'state' || message.final) return [];
-  const own = new Set([...message.view.me.tickets, ...message.view.me.pendingTickets]);
   const found: string[] = [];
+  if (JSON.stringify(message).includes(String(seed))) found.push(`the Seed ${seed}`);
+  const own = new Set([...message.view.me.tickets, ...message.view.me.pendingTickets]);
   const walk = (value: unknown, path: string[]): void => {
     if (typeof value === 'string') {
       if (TICKET_IDS.has(value) && !own.has(value)) found.push(`${path.join('.')} = ${value}`);
@@ -112,8 +115,32 @@ describe('online Games', () => {
       for (const o of others) for (const id of o.tickets) expect(text).not.toContain(`"${id}"`);
       expect(text).not.toContain('"rng"');
     }
-    // At the end every Player sees the Final score.
-    for (const p of t.game.record.seats) expect(latest(t, p.player).final?.length).toBe(3);
+    // At the end every Player sees the Final score, and the Seed for a replay check.
+    for (const p of t.game.record.seats) {
+      expect(latest(t, p.player).final?.length).toBe(3);
+      expect(latest(t, p.player).seed).toBe(SEED);
+    }
+    // The Host links never carry the Seed.
+    expect(t.game.links()).not.toHaveProperty('seed');
+    expect(JSON.stringify(t.game.links())).not.toContain(String(SEED));
+  });
+
+  it('chooses the Seed on the server and ignores a Seed from the Host page', () => {
+    const t = table(77);
+    expect(t.game.record.config.seed).toBe(77);
+    const games = new Games(US_MAP, { save: () => {} });
+    const a = games.create({ seats: SEATS, seed: 5 });
+    const b = games.create({ seats: SEATS, seed: 5 });
+    if ('error' in a || 'error' in b) throw new Error('no Game');
+    for (const g of [a, b]) {
+      expect(Number.isSafeInteger(g.record.config.seed)).toBe(true);
+      expect(g.record.config.seed).toBeGreaterThanOrEqual(0);
+      expect(g.record.config.seed).toBeLessThan(2 ** 32);
+    }
+    // Two 32-bit draws from crypto.getRandomValues match with chance 2^-32.
+    expect(a.record.config.seed).not.toBe(b.record.config.seed);
+    // The record keeps the Seed, so a restart replays the same Game.
+    expect((JSON.parse(t.saved.get(t.game.record.id)!) as GameRecord).config.seed).toBe(77);
   });
 
   it('returns a Rule error only to the sender of a wrong-Turn Action, and changes nothing', () => {
@@ -203,17 +230,16 @@ describe('online Games', () => {
 
   it('refuses bad Host input with a plain message', () => {
     const games = new Games(US_MAP, { save: () => {} });
-    expect(games.create({ seats: [SEATS[0]], seed: 1 })).toEqual({ error: 'Choose 2 to 4 Players.' });
-    expect(games.create({ seats: [SEATS[0], SEATS[0]], seed: 1 })).toEqual({ error: 'Each Player needs a different colour.' });
-    expect(games.create({ seats: SEATS, seed: 1.5 })).toEqual({ error: 'The Seed must be a whole number.' });
+    expect(games.create({ seats: [SEATS[0]] })).toEqual({ error: 'Choose 2 to 4 Players.' });
+    expect(games.create({ seats: [SEATS[0], SEATS[0]] })).toEqual({ error: 'Each Player needs a different colour.' });
     expect(games.create(null)).toEqual({ error: 'Send the Seats.' });
   });
 
   it('holds at most the cap of Games, and drops only ended Games with nobody connected', () => {
     const games = new Games(US_MAP, { save: () => {}, maxGames: 2 });
-    expect('error' in games.create({ seats: SEATS, seed: 1 })).toBe(false);
-    expect('error' in games.create({ seats: SEATS, seed: 2 })).toBe(false);
-    expect(games.create({ seats: SEATS, seed: 3 })).toEqual({ error: 'This server holds too many Games. Try again later.' });
+    expect('error' in games.create({ seats: SEATS })).toBe(false);
+    expect('error' in games.create({ seats: SEATS })).toBe(false);
+    expect(games.create({ seats: SEATS })).toEqual({ error: 'This server holds too many Games. Try again later.' });
     expect(games.size).toBe(2);
   });
 });

@@ -16,7 +16,6 @@ const PLAYER_COLORS = [
 
 const ui = {
   seats: PLAYER_COLORS.slice(0, 4).map((c, i) => ({ on: i < 3, name: '', color: c.value })),
-  seed: Math.floor(Math.random() * 1_000_000),
   error: null as string | null,
   busy: false,
   links: null as HostLinks | null,
@@ -44,9 +43,6 @@ function startScreen(): string {
     <p>Two to four Players, each on their own screen. The ${esc(US_MAP.name)} Map, the real rules.
     You get one secret link per Player. Send each Player their own link.</p>
     <div class="seats">${rows}</div>
-    <div class="seed-row">
-      <label>Seed <input type="number" data-seed value="${ui.seed}"></label>
-    </div>
     ${ui.error ? `<p class="error" role="alert">${esc(ui.error)}</p>` : ''}
     <button class="primary big" data-action="create" ${ui.busy ? 'disabled' : ''}>Create the Game</button>
   </div>`;
@@ -67,7 +63,7 @@ function linksScreen(links: HostLinks): string {
   return `<div class="start links">
     <h1>Send each Player their link</h1>
     <p>Each link is a secret Seat. Anyone with a link plays that Seat, so send it only to that Player.
-    Keep this page: its address shows these links again. Seed ${links.seed}.</p>
+    Keep this page: its address shows these links again.</p>
     ${rows}
   </div>`;
 }
@@ -76,14 +72,13 @@ async function create(): Promise<void> {
   const chosen = ui.seats.filter((s) => s.on);
   if (chosen.length < 2 || chosen.length > 4) return fail('Choose 2 to 4 Players.');
   if (new Set(chosen.map((s) => s.color)).size !== chosen.length) return fail('Each Player needs a different colour.');
-  if (!Number.isSafeInteger(ui.seed)) return fail('The Seed must be a whole number.');
   ui.busy = true;
   render();
   try {
     const res = await fetch('api/games', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ seats: chosen.map((s) => ({ name: s.name, color: s.color })), seed: ui.seed }),
+      body: JSON.stringify({ seats: chosen.map((s) => ({ name: s.name, color: s.color })) }),
     });
     const body = await res.json() as HostLinks | { error: string };
     ui.busy = false;
@@ -143,7 +138,6 @@ app.addEventListener('change', (e) => {
 app.addEventListener('input', (e) => {
   const el = e.target as HTMLInputElement;
   if (el.dataset.seatName !== undefined) ui.seats[Number(el.dataset.seatName)]!.name = el.value;
-  if (el.dataset.seed !== undefined) ui.seed = Number(el.value);
 });
 
 const hostToken = new URLSearchParams(location.search).get('host');
