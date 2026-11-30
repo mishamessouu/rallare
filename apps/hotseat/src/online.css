@@ -27,6 +27,8 @@ button.small { font-size: 13px; padding: 2px 6px; }
 .lobby-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .lobby-head h1 { margin: 0; font-size: 26px; }
 .seat-count { font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* The help links (#73) sit at the right; the Seat count stays next to the Room code. */
+.lobby-head .help-links { margin-left: auto; }
 .invite { margin: 16px 0 6px; padding: 12px 14px; background: #f6f1e4; border-radius: 10px; }
 .invite-row { display: flex; gap: 8px; }
 .invite-row input { flex: 1; font: 14px ui-monospace, monospace !important; }

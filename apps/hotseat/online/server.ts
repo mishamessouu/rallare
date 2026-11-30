@@ -90,6 +90,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/') return sendFile(res, 'online.html');
   // The Room page. A wrong Room code still gets the page, which says there is no such Room.
   if (req.method === 'GET' && /^\/r\/[^/]+$/.test(url.pathname)) return sendFile(res, 'play.html');
+  if (req.method === 'GET' && (url.pathname === '/tutorial' || url.pathname === '/tutorial.html')) return sendFile(res, 'tutorial.html');
   if (req.method === 'GET' && url.pathname.startsWith('/assets/')) return sendFile(res, decodeURIComponent(url.pathname.slice(1)));
   if (req.method === 'GET' && url.pathname === '/healthz') return json(res, 200, { ok: true, rooms: rooms.size });
   if (req.method === 'POST' && url.pathname === '/api/rooms') {

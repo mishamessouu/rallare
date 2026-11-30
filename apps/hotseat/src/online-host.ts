@@ -4,7 +4,7 @@
 // the Join link to send. Delete it when the Rooms server (apps/server) lands.
 import { escapeXml as esc } from '@rallare/maps';
 import type { Created } from '../online/protocol.js';
-import { LOBBY, LOBBY_ERRORS } from './messages.js';
+import { HELP, LOBBY, LOBBY_ERRORS } from './messages.js';
 import { NAME_MAX, ROOM_CODE_LENGTH, roomPath, saveToken } from './room-link.js';
 import './style.css';
 import './online.css';
@@ -27,6 +27,7 @@ function render(): void {
     <h1>${esc(LOBBY.frontTitle)}</h1>
     <p>${esc(LOBBY.frontIntro)}</p>
     <p class="hint">${esc(LOBBY.frontSteps)}</p>
+    <a class="learn-link" href="tutorial.html" data-learn>${esc(HELP.learn)}</a>
     <form data-form="create" class="field-row">
       <label class="field"><span>${esc(LOBBY.yourName)}</span>
         <input type="text" data-name value="${esc(ui.name)}" maxlength="${NAME_MAX}" autocomplete="nickname" required></label>

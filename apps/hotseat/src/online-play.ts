@@ -9,7 +9,8 @@ import { CARD_COLORS, DEFAULT_RULES, type Action, type Card, type Hand, type Pla
 import { escapeXml as esc, US_MAP } from '@rallare/maps';
 import type { ClientMessage, Gone, LobbyErrorCode, LobbyState, SeatState, ServerMessage } from '../online/protocol.js';
 import { renderBoard } from './board.js';
-import { CARD_NAMES, COLOR_NAMES, GONE, LOBBY, LOBBY_ERRORS, RULE_ERRORS } from './messages.js';
+import { CARD_NAMES, COLOR_NAMES, GONE, HELP, LOBBY, LOBBY_ERRORS, RULE_ERRORS } from './messages.js';
+import { helpLinks, installRulesCard } from './rules-card.js';
 import { codeFromPath, forgetToken, joinLink, loadToken, NAME_MAX, saveToken, tokenFromHash } from './room-link.js';
 import type { Payment } from './payment.js';
 import './style.css';
@@ -258,6 +259,7 @@ function header(s: SeatState, mode: Mode): string {
     ${status}
     <span class="instruction" data-instruction>${INSTRUCTIONS[mode]}</span>
     ${final}${starting}
+    ${helpLinks()}
     ${ui.error ? `<span class="error" role="alert" data-error>${esc(ui.error)}</span>` : ''}
   </header>`;
 }
@@ -440,6 +442,7 @@ function lobbyScreen(l: LobbyState): string {
     <header class="lobby-head">
       <h1>${esc(LOBBY.roomTitle(l.code))}</h1>
       <span class="seat-count" data-seat-count>${esc(LOBBY.seatCount(l.seats.length, l.maxSeats))}</span>
+      ${helpLinks()}
     </header>
     <section class="invite">
       <label class="field"><span>${esc(LOBBY.joinLink)}</span>
@@ -498,6 +501,7 @@ function joinScreen(l: LobbyState): string {
         <input type="text" data-join-name value="${esc(ui.joinName)}" maxlength="${NAME_MAX}" autocomplete="nickname" required></label>
       <button class="primary big" type="submit">${esc(LOBBY.join)}</button>
     </form>`}
+    <a class="learn-link" href="tutorial.html" target="_blank" rel="noopener" data-learn>${esc(HELP.learn)}</a>
     ${ui.lobbyError ? `<p class="error" role="alert" data-lobby-error>${esc(LOBBY_ERRORS[ui.lobbyError])}</p>` : ''}
   </div>`;
 }
@@ -665,5 +669,6 @@ app.addEventListener('mouseout', (e) => {
   for (const node of app.querySelectorAll('.hl')) node.classList.remove('hl');
 });
 
+installRulesCard();
 render();
 if (ui.code) connect();

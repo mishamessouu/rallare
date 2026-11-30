@@ -156,6 +156,22 @@ try {
   await anna.page.goto(base);
   await anna.page.fill('[data-name]', 'Anna');
   await shot(anna.page, '01-front');
+  // The tutorial (#73): the front page links to it, and the server serves it at both addresses.
+  check(await anna.page.locator('[data-learn]').count() === 1, 'the front page shows the tutorial link');
+  check(await anna.page.locator('[data-learn]').evaluate((a) => a.href) === `${base}tutorial.html`, 'the front page tutorial link points at /tutorial.html');
+  for (const path of ['tutorial', 'tutorial.html']) {
+    const res = await anna.page.request.get(`${base}${path}`);
+    const body = await res.text();
+    check(res.ok() && body.includes('<title>How to play | Rallare</title>'), `the server serves the tutorial page at /${path} (${res.status()})`);
+  }
+  {
+    const tab = await anna.context.newPage();
+    watch({ name: 'Anna tutorial', page: tab, frames: [] });
+    await tab.goto(`${base}tutorial`);
+    await tab.waitForSelector('[data-coach]');
+    check(true, 'the tutorial page runs from this server');
+    await tab.close();
+  }
   await anna.page.click('[data-form="create"] button[type=submit]');
   await anna.page.waitForURL(/\/r\/[A-Z2-9]{6}$/);
   await anna.page.waitForFunction(() => document.body.dataset.screen === 'lobby');
@@ -175,11 +191,18 @@ try {
     await p.page.goto(link);
     await p.page.waitForFunction(() => document.body.dataset.screen === 'join');
     if (name === 'Bea') await shot(p.page, '02-join');
+    if (name === 'Bea') {
+      const learn = p.page.locator('[data-learn]');
+      check(await learn.count() === 1 && await learn.getAttribute('target') === '_blank', 'the Join screen links to the tutorial in a new tab');
+      check(await learn.evaluate((a) => a.href) === `${base}tutorial.html`, 'the Join screen tutorial link points at /tutorial.html, not under /r/');
+    }
     await p.page.fill('[data-join-name]', typed);
     await p.page.click('[data-form="join"] button[type=submit]');
     await p.page.waitForFunction(() => document.body.dataset.screen === 'lobby');
   }
   const [bea, cem, dan] = ['Bea', 'Cem', 'Dan'].map((n) => people.get(n));
+  check(await bea.page.locator('.lobby-head [data-how-to-play]').count() === 1 && await bea.page.locator('.lobby-head [data-rules-card]').count() === 1,
+    'the Lobby shows How to play and the Rules card');
   await anna.page.waitForFunction(() => document.querySelectorAll('.seat:not(.empty) .online.on').length === 4);
   check(await lobbyText(anna.page, '[data-seat-count]') === '4/4 Seats', 'the Lobby shows 4/4 Seats, all connected');
   await shot(dan.page, '03-lobby-phone', true);
@@ -216,6 +239,18 @@ try {
   seats = [anna, bea, cem];
   for (const s of seats) await s.page.waitForSelector('.table[data-mode]');
   check(true, 'the Host started the Game: every page shows the table');
+  {
+    // The game header keeps the help links (#73): How to play in a new tab, and the Rules card over the table.
+    const page = bea.page;
+    const how = page.locator('.bar [data-how-to-play]');
+    check(await how.count() === 1 && await how.getAttribute('target') === '_blank', 'the game header shows How to play, in a new tab');
+    check(await how.evaluate((a) => a.href) === `${base}tutorial.html`, 'How to play points at /tutorial.html');
+    await page.click('.bar [data-rules-card]');
+    check(await page.locator('.rules-card').isVisible(), 'the Rules card opens over the table');
+    await shot(page, '05b-rules-card');
+    await page.keyboard.press('Escape');
+    check(await page.locator('.rules-card').count() === 0, 'Escape closes the Rules card');
+  }
 
   // A stranger who opens the Join link now cannot join.
   {
