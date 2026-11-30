@@ -112,8 +112,9 @@ Use `seats[].playerId` to find the Seat of a Player view, a Game event, or a sco
   Seat gets neither.
 - A Train card drawn from the Deck is `"hidden"` in the Game events for
   everybody, the Player who drew it too. That Player sees the card in their
-  own `view`, in their hand. Rooms sends only the Game event types it knows
-  to be public; any other type is dropped (ADR-0001).
+  own `view`, in their hand. Rooms sends only the declared public fields
+  of known Game events; extra fields and unknown event types are omitted
+  (ADR-0001).
 - A Guest token goes only to its own Guest, in `welcome`.
 - The Game record stays on the server (see below).
 
