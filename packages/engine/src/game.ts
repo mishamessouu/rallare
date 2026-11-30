@@ -4,11 +4,16 @@ import { drawDeck, drawMarket } from './actions/draw.js';
 import { claimRoute } from './actions/claim.js';
 import { drawTickets, keepTickets } from './actions/tickets.js';
 import { fail } from './actions/handler.js';
+import { setupGame } from './setup.js';
+import { playerView } from './view.js';
 import type { Action, ApplyResult, FinalScore, GameConfig, GameState, PlayerId, PlayerView } from './types.js';
 
-/** Start a Game from a Seed, a Map, and the Seats. Issue #2. */
-export function setup(_config: GameConfig): GameState {
-  throw new Error('not built yet: setup (issue #2)');
+/**
+ * Start a Game from a Seed, a Map, and the Seats. Never mutates `config`.
+ * Throws an Error when the config cannot start a Game.
+ */
+export function setup(config: GameConfig): GameState {
+  return setupGame(config);
 }
 
 /**
@@ -19,9 +24,19 @@ export function apply(state: GameState, player: PlayerId, action: Action): Apply
   const index = state.players.findIndex(p => p.id === player);
   if (index < 0) return fail('unknownPlayer', `no such Player: ${player}`);
   if (state.phase === 'ended') return fail('gameEnded', 'the Game has ended');
-  // While Players choose their starting Destination tickets, everyone acts at once.
-  if (state.phase !== 'choosingTickets' && index !== state.current) {
+  // While Players choose their starting Destination tickets, everyone acts
+  // at once, and keeping tickets is the only legal Action.
+  if (state.phase === 'choosingTickets') {
+    if (action.type !== 'keepTickets') {
+      return fail('wrongPhase', 'only keepTickets while Players choose their starting Destination tickets');
+    }
+  } else if (index !== state.current) {
     return fail('notYourTurn', `not your Turn: it is ${state.players[state.current]?.id}'s Turn`);
+  } else if (state.players[index]!.pendingTickets.length > 0 && action.type !== 'keepTickets') {
+    // A Player who drew Destination tickets must keep some before anything else.
+    return fail('ticketsPending', 'keep Destination tickets first');  } else if (state.drawsThisTurn > 0 && action.type !== 'drawMarket' && action.type !== 'drawDeck') {
+    // A Player who took one Train card must take the second before anything else.
+    return fail('drawInProgress', 'draw a second Train card first');
   }
   switch (action.type) {
     case 'drawMarket': return drawMarket(state, index, action);
@@ -32,9 +47,13 @@ export function apply(state: GameState, player: PlayerId, action: Action): Apply
   }
 }
 
-/** What one Player may see. Never another Player's hand or tickets. Issue #2. */
-export function view(_state: GameState, _player: PlayerId): PlayerView {
-  throw new Error('not built yet: view (issue #2)');
+/**
+ * What one Player may see. Never another Player's hand or Destination
+ * tickets, the Deck order, or the random generator state. Throws an Error
+ * for a Player who is not in the Game.
+ */
+export function view(state: GameState, player: PlayerId): PlayerView {
+  return playerView(state, player);
 }
 
 /** Every legal Action for this Player right now. Issue #10. */

@@ -1,4 +1,4 @@
-// Types shared by the engine, the server, the client, and the bots.
+// Types shared by the engine, the server, and the client.
 // The words follow the Rules glossary (../GLOSSARY.md). The engine-core issue may refine these types;
 // change them in a pull request and say why.
 
@@ -72,7 +72,6 @@ export interface SeatConfig {
   id: PlayerId;
   name: string;
   color: string;
-  bot?: boolean;
 }
 
 export interface GameConfig {
@@ -90,7 +89,6 @@ export interface PlayerState {
   id: PlayerId;
   name: string;
   color: string;
-  bot: boolean;
   trainPieces: number;
   hand: Hand;
   tickets: TicketId[];
@@ -102,6 +100,8 @@ export interface PlayerState {
 export type Phase = 'choosingTickets' | 'playing' | 'finalRound' | 'ended';
 
 export interface GameState {
+  /** RULES_VERSION of the engine that set up this Game. Part of the Game record. */
+  rulesVersion: number;
   map: GameMap;
   rules: RulesConfig;
   /** State of the seeded random generator. The only source of randomness. */
@@ -110,9 +110,11 @@ export interface GameState {
   players: PlayerState[];
   /** Index into players of whose turn it is. */
   current: number;
+  /** The face-down Train cards. deck[0] is the top. */
   deck: Card[];
   discard: Card[];
   market: Card[];
+  /** ticketPile[0] is the top. Returned Destination tickets go on the end. */
   ticketPile: TicketId[];
   claims: Record<RouteId, PlayerId>;
   /** Cards drawn so far this turn (0 or 1) when a draw is in progress. */
@@ -148,7 +150,30 @@ export type RuleErrorCode =
   | 'unknownPlayer'
   | 'gameEnded'
   | 'notYourTurn'
-  | 'notBuiltYet';
+  | 'wrongPhase'
+  | 'notBuiltYet'
+  // Destination tickets (issue #5)
+  | 'ticketsPending'
+  | 'noPendingTickets'
+  | 'ticketNotPending'
+  | 'duplicateTicket'
+  | 'tooFewTicketsKept'
+  | 'noTicketsLeft'
+  // Train card draws (issue #3)
+  | 'drawInProgress'
+  | 'deckEmpty'
+  | 'noSuchMarketCard'
+  | 'wildAsSecondCard'
+  // Claiming a Route (issue #4)
+  | 'noSuchRoute'
+  | 'routeAlreadyClaimed'
+  | 'doubleRouteOwned'
+  | 'doubleRouteClosed'
+  | 'notEnoughTrainPieces'
+  | 'invalidCards'
+  | 'wrongCardCount'
+  | 'wrongCardColor'
+  | 'cardsNotInHand';
 
 export interface RuleError {
   code: RuleErrorCode;
@@ -163,10 +188,12 @@ export interface OpponentView {
   id: PlayerId;
   name: string;
   color: string;
-  bot: boolean;
   trainPieces: number;
   handSize: number;
+  /** Destination tickets kept. */
   ticketCount: number;
+  /** Destination tickets drawn and not yet kept or returned. */
+  pendingTicketCount: number;
   routeScore: number;
 }
 

@@ -32,7 +32,9 @@ top of the deck.
 - A wild card from the top of the deck counts as a normal draw.
 - After you take a market card, refill the market from the deck at once.
 - If the market ever shows **3 or more wild cards**, discard all five and
-  deal five new ones. Repeat if it happens again.
+  deal five new ones. Repeat if it happens again. Stop when the cards left
+  in the deck, the discard pile, and the market cannot make a market with
+  fewer wild cards.
 - When the deck runs out, shuffle the discard pile into a new deck.
   If both are empty, you can only take from the market.
 
@@ -78,6 +80,31 @@ to the bottom of the pile. If fewer than 3 are left, draw what is there.
    tied player gets the bonus.
 4. Highest score wins. Tie: most completed tickets wins. Still tied: the
    longest line holder wins. Still tied: shared win.
+
+## Cases these rules leave open
+
+The engine needs an answer for each of these. We picked the smallest safe one.
+
+- **Starting tickets:** Players choose in any order. Returned tickets go to
+  the bottom of the pile in the order the Players chose. Then the random
+  first player from setup takes the first turn.
+- **Returned tickets** keep the order in which they were drawn.
+- **Too few tickets to keep the minimum:** if you drew fewer tickets than you
+  must keep, you keep all of them.
+- **Empty ticket pile:** you cannot draw destination tickets.
+- **Drawn tickets come first:** after you draw destination tickets, you must
+  choose which to keep before you do anything else.
+- **When the deck runs out:** the discard pile is shuffled into a new deck
+  when the next card is needed, not before.
+- **No second card:** if after your first card the deck, the discard pile,
+  and every non-wild market card are gone, your turn ends with one card.
+- **The market after a claim.** If the market has fewer than 5 cards
+  because the deck and the discard pile were empty, it fills up from the
+  cards paid for the next claimed route. If it shows 3 or more wild cards
+  that could not be avoided before, it resets as soon as the paid cards
+  make a market with fewer wild cards possible.
+- **The final round starts once.** A second player who runs low in the final
+  round does not start it again.
 
 ## Not in v1
 

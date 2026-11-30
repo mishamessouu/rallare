@@ -10,13 +10,8 @@ One match from setup to final scoring.
 _Avoid_: match, session, round
 
 **Player**:
-One of two to four participants in a Game, with a player colour. The Rules
-context does not know whether a person or a Bot plays.
+One of two to four people in a Game, with a player colour.
 _Avoid_: user, seat, participant
-
-**Bot**:
-A program that plays a Player by choosing from the legal Actions.
-_Avoid_: AI, computer player, NPC
 
 **Turn**:
 One Player's single choice: draw Train cards, claim a Route, or draw
