@@ -66,6 +66,11 @@ equal length, and Props come from a data-driven Kit. It runs on React Three
 Fiber (ADR-0006). The starting point is `prototypes/claytable/`. Every word
 on screen comes from one message table, and every Card colour has a symbol.
 
+Until the Rooms server lands, the client speaks the online stop-gap protocol
+(`apps/hotseat/online/protocol.ts`, issue #42), the same as the 2D Seat
+page. The stop-gap server serves it at `/board`, next to the 2D board at
+`/play`. Both take the same Seat link token.
+
 ## Tests
 
 - A test for every rule, written first (`tdd` skill), through the Rules

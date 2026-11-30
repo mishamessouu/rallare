@@ -54,6 +54,22 @@ The shape that goes with each Card colour, on the Card and on the Track,
 so colour is never the only sign.
 _Avoid_: icon, glyph, marker
 
+**Claim panel**:
+The panel that opens when a Player clicks a Lit route. It proposes the
+cards to pay, best first, and the Player can choose another payment.
+_Avoid_: claim dialog, payment popup
+
+**Ticket flag**:
+The small flag in a Player's colour on each Station that one of their
+Destination tickets names. Only that Player sees it.
+_Avoid_: ticket marker, pin
+
+**Ticket path**:
+The way along the Tracks between the two Cities of a Player's Destination
+ticket, lit when the Player points at the ticket. It counts the Player's
+own Routes as free and goes round Routes other Players hold.
+_Avoid_: route line, ticket line
+
 **Message table**:
 The one place that holds every word the Board shows, in each language.
 _Avoid_: strings file, copy, translations
