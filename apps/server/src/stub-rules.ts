@@ -1,9 +1,9 @@
-// A stand-in Game until the engine's legalActions (#10) and score (#6)
+// A stub Game until the engine's legalActions (#10) and score (#6)
 // exist: each Player draws one Deck card per Turn until the Deck is empty.
 // It is not the rules; it lets the server, its tests, and a client run now.
-// The Player view is the engine's real `view`. The stand-in keeps its own
+// The Player view is the engine's real `view`. The stub keeps its own
 // setup, because the real setup starts with the Destination ticket choice,
-// which this stand-in would have to copy rules to follow. Delete this file
+// which this stub would have to copy rules to follow. Delete this file
 // when the server passes the engine instead.
 
 import type { GameState, Hand, PlayerId, RuleErrorCode, Card, GameMap } from '@rallare/engine';
@@ -11,11 +11,11 @@ import { CARD_COLORS, DEFAULT_RULES, view } from '@rallare/engine';
 import type { Rules } from './rules.js';
 
 /**
- * The rules version stamped on every stand-in Game, so its Game record never
+ * The rules version stamped on every stub Game, so its Game record never
  * claims Rules that could not replay it. Real records start at the engine's
  * RULES_VERSION once the server passes the engine (#10).
  */
-export const STAND_IN_RULES_VERSION = 0;
+export const STUB_RULES_VERSION = 0;
 
 export const stubMap: GameMap = {
   id: 'stub',
@@ -42,7 +42,7 @@ export const stubRules: Rules = {
     const start = Number.isFinite(config.seed) ? Math.abs(Math.trunc(config.seed)) : 0;
     const deck = Array.from({ length: STUB_DECK_SIZE }, (_, i) => cards[(start + i) % cards.length] as Card);
     return {
-      rulesVersion: STAND_IN_RULES_VERSION,
+      rulesVersion: STUB_RULES_VERSION,
       map: config.map,
       rules: { ...DEFAULT_RULES, ...config.rules },
       rng: config.seed,
@@ -94,7 +94,7 @@ export const stubRules: Rules = {
 
   view,
 
-  /** A stand-in score: the number of Train cards in hand. Not the scoring rules. */
+  /** A stub score: the number of Train cards in hand. Not the scoring rules. */
   score(state) {
     return state.players.map((p) => ({
       player: p.id,

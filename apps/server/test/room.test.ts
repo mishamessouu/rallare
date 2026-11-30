@@ -13,7 +13,7 @@ import {
 } from '../src/protocol.js';
 import { Room, newRoomState, type Outgoing, type RoomDeps } from '../src/room.js';
 import type { Rules } from '../src/rules.js';
-import { STAND_IN_RULES_VERSION, stubMap, stubRules } from '../src/stub-rules.js';
+import { STUB_RULES_VERSION, stubMap, stubRules } from '../src/stub-rules.js';
 
 // ---- Fixtures ----
 
@@ -149,7 +149,7 @@ function adaAndBoPlaying(overrides: Partial<RoomDeps> = {}) {
   return setup;
 }
 
-/** The stand-in Rules with a Deck of two Train cards: the Game ends after one Turn each. */
+/** The stub Rules with a Deck of two Train cards: the Game ends after one Turn each. */
 const twoTurnRules: Rules = {
   ...stubRules,
   setup: (config) => {
@@ -158,7 +158,7 @@ const twoTurnRules: Rules = {
   },
 };
 
-/** The stand-in Rules, but `score` throws. */
+/** The stub Rules, but `score` throws. */
 const brokenScore: Rules = {
   ...stubRules,
   score: () => {
@@ -723,7 +723,7 @@ describe('Game record', () => {
     expect(table.room.roomState.game).toBeNull();
     table.send(ada, { type: 'start' });
     table.act(bo); // not Bo's Turn: rejected
-    table.act(ada, { type: 'drawTickets' }); // the stand-in does not know it: rejected
+    table.act(ada, { type: 'drawTickets' }); // the stub does not know it: rejected
     table.act(ada);
     table.act(ada); // not Ada's Turn: rejected
     table.act(bo);
@@ -741,7 +741,7 @@ describe('Game record', () => {
           { id: 's1', name: 'Bo', color: 'blue' },
         ],
       },
-      rulesVersion: STAND_IN_RULES_VERSION,
+      rulesVersion: STUB_RULES_VERSION,
       actions: [
         { player: 's0', action: drawDeck },
         { player: 's1', action: drawDeck },
@@ -820,7 +820,7 @@ describe('failures change nothing', () => {
 
 describe('hidden information', () => {
   /**
-   * Ada (s0) and Bo (s1) play a whole stand-in Game while Cy, without a Seat,
+   * Ada (s0) and Bo (s1) play a whole stub Game while Cy, without a Seat,
    * looks on. Before each Turn, the other Guests try to act out of turn; Bo
    * drops out and comes back once. Returns every Guest with the Player they
    * play, or null for Cy.
@@ -911,7 +911,7 @@ describe('hidden information', () => {
     const { table, ada, bo } = adaAndBoPlaying();
     const out = table.act(ada);
     const viewFor = (guestId: GuestId) => out.flatMap((o) => (o.to === 'guest' && o.guestId === guestId ? [updateOf(o)?.view] : []))[0];
-    // The stand-in's Deck starts at the Train card its Seed picks; the fixture's Seed 1 picks 'orange'.
+    // The stub's Deck starts at the Train card its Seed picks; the fixture's Seed 1 picks 'orange'.
     expect(viewFor(ada)?.me.hand.orange).toBe(1);
     expect(viewFor(bo)?.opponents.find((o) => o.id === 's0')?.handSize).toBe(1);
     expect(JSON.stringify(viewFor(bo))).not.toContain('"orange":1');

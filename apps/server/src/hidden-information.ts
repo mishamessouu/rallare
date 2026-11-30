@@ -16,16 +16,21 @@ const PUBLIC_EVENTS: ReadonlySet<string> = new Set<GameEvent['type']>([
   'gameEnded',
 ]);
 
+declare const checked: unique symbol;
+
+/** Game events that passed publicEvents. Only publicEvents makes this type, so raw events cannot reach a Guest by mistake. */
+export type PublicEvents = GameEvent[] & { readonly [checked]: true };
+
 /**
  * The Game events that may leave the server, the same for every Guest. A
  * Train card drawn from the Deck is `'hidden'`, for the drawer too, as the
  * engine emits it: the drawer sees the card in their own Player view. An
  * unknown event type is dropped.
  */
-export function publicEvents(events: GameEvent[]): GameEvent[] {
+export function publicEvents(events: GameEvent[]): PublicEvents {
   return events.flatMap((event): GameEvent[] => {
     if (!PUBLIC_EVENTS.has(event.type)) return [];
     if (event.type === 'cardDrawn' && event.from === 'deck') return [{ ...event, card: 'hidden' }];
     return [event];
-  });
+  }) as PublicEvents;
 }

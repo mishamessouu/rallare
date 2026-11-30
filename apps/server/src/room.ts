@@ -4,7 +4,7 @@
 // Connections. The words follow apps/server/GLOSSARY.md.
 
 import type { Action, GameConfig, GameEvent, GameMap, GameState, PlayerId } from '@rallare/engine';
-import { publicEvents } from './hidden-information.js';
+import { publicEvents, type PublicEvents } from './hidden-information.js';
 import {
   GUESTS_MAX,
   MIN_SEATED,
@@ -192,7 +192,7 @@ export class Room {
       };
       const out: Outgoing[] = [{ to: 'sender', message: welcome }, ...this.broadcastRoom(room)];
       const game = this.#roomState.game;
-      if (game && guest.seat !== null) out.push({ to: 'sender', message: this.updateForSeat(game.state, [], guest.seat) });
+      if (game && guest.seat !== null) out.push({ to: 'sender', message: this.updateForSeat(game.state, publicEvents([]), guest.seat) });
       return { guestId: guest.id, out };
     });
   }
@@ -317,17 +317,18 @@ export class Room {
    * Actions. A Guest without a Seat gets the public Game events, if any.
    */
   private updatesForGuests(state: GameState, events: GameEvent[]): Outgoing[] {
+    // The same public events for every Guest; only the view and legal Actions differ.
+    const visible = publicEvents(events);
     return this.#roomState.guests.flatMap((guest): Outgoing[] => {
-      if (guest.seat !== null) return [{ to: 'guest', guestId: guest.id, message: this.updateForSeat(state, events, guest.seat) }];
-      const visible = publicEvents(events);
+      if (guest.seat !== null) return [{ to: 'guest', guestId: guest.id, message: this.updateForSeat(state, visible, guest.seat) }];
       return visible.length === 0 ? [] : [{ to: 'guest', guestId: guest.id, message: { type: 'update', events: visible } }];
     });
   }
 
-  private updateForSeat(state: GameState, events: GameEvent[], seat: SeatIndex): ServerMessage {
+  private updateForSeat(state: GameState, visible: PublicEvents, seat: SeatIndex): ServerMessage {
     const { rules } = this.deps;
     const player = seatPlayer(seat).id;
-    return { type: 'update', events: publicEvents(events), view: rules.view(state, player), legal: rules.legalActions(state, player) };
+    return { type: 'update', events: visible, view: rules.view(state, player), legal: rules.legalActions(state, player) };
   }
 
   private broadcastRoom(room: RoomInfo = this.info()): Outgoing[] {
