@@ -8,13 +8,13 @@
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
   "preview_urls": false,
-  // The pages that `npm run build:cf` builds. `/` goes to the Worker first so it can serve the Host page.
+  // The pages that `npm run build:cf` builds. `/` and `/r/<Room code>` go to the Worker first so it can serve the right page.
   "assets": {
     "directory": "../dist/cf",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/api/*", "/ws", "/healthz"]
+    "run_worker_first": ["/", "/r/*", "/api/*", "/ws", "/healthz"]
   },
-  // One Durable Object per Game. The Free plan needs SQLite-backed Durable Objects.
+  // One Durable Object per Room. The Free plan needs SQLite-backed Durable Objects.
   "durable_objects": {
     "bindings": [{ "name": "GAMES", "class_name": "GameRoom" }]
   },

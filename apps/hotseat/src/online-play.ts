@@ -1,12 +1,16 @@
-// STOP-GAP (issue #42): the Seat page of the online mode. One Player on their
-// own screen, so there is no cover. The page holds no hidden state and never
-// calls `apply`: it draws the Player view the server sends and sends Actions
-// back. Delete it when the Rooms server and the Claytable client land.
+// STOP-GAP (issues #42, #58): the Room page of the online mode, at
+// /r/<Room code>. First the Lobby: a Guest types their name, chooses a
+// colour, and gets Ready; the Host starts the Game. Then the table: one
+// Player on their own screen, so there is no cover. The page holds no hidden
+// state and never calls `apply`: it draws the Player view the server sends
+// and sends Actions back. Delete it when the Rooms server and the Claytable
+// client land.
 import { CARD_COLORS, DEFAULT_RULES, type Action, type Card, type Hand, type PlayerId, type RouteId, type TicketId } from '@rallare/engine';
 import { escapeXml as esc, US_MAP } from '@rallare/maps';
-import type { SeatState, ServerMessage } from '../online/protocol.js';
+import type { ClientMessage, Gone, LobbyErrorCode, LobbyState, SeatState, ServerMessage } from '../online/protocol.js';
 import { renderBoard } from './board.js';
-import { CARD_NAMES, RULE_ERRORS } from './messages.js';
+import { CARD_NAMES, COLOR_NAMES, GONE, LOBBY, LOBBY_ERRORS, RULE_ERRORS } from './messages.js';
+import { codeFromPath, forgetToken, joinLink, loadToken, NAME_MAX, saveToken, tokenFromHash } from './room-link.js';
 import type { Payment } from './payment.js';
 import './style.css';
 import './online.css';
@@ -20,8 +24,22 @@ const MAP = US_MAP;
 
 type Mode = 'tickets' | 'turn' | 'second' | 'claim' | 'wait' | 'ended';
 
+const code = codeFromPath(location.pathname);
+const hashToken = code ? tokenFromHash(location.hash) : null;
+if (code && hashToken) saveToken(code, hashToken);
+if (location.hash) history.replaceState(null, '', location.pathname);
+
 const ui = {
-  token: new URLSearchParams(location.search).get('seat') ?? '',
+  code,
+  /** This browser's Guest token for this Room: from storage, or from the front page that just created the Room. */
+  token: (code ? loadToken(code) : null) ?? hashToken,
+  lobby: null as LobbyState | null,
+  lobbyError: null as LobbyErrorCode | null,
+  gone: code ? null as Gone['reason'] | null : 'noRoom' as Gone['reason'] | null,
+  /** True while the end screen shows. It stays until this Guest chooses Play again, even when the Room is back in the Lobby. */
+  atEnd: false,
+  joinName: '',
+  copied: false,
   state: null as SeatState | null,
   error: null as string | null,
   selected: null as RouteId | null,
@@ -41,25 +59,46 @@ const app = document.getElementById('app') as HTMLElement;
 let socket: WebSocket | null = null;
 
 function connect(): void {
-  const url = new URL(`ws?seat=${encodeURIComponent(ui.token)}`, location.href);
+  const url = new URL(`/ws?room=${encodeURIComponent(ui.code!)}`, location.href);
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const ws = new WebSocket(url);
   socket = ws;
-  ws.onopen = () => { ui.online = true; ui.attempts = 0; render(); };
+  ws.onopen = () => {
+    ui.online = true;
+    ui.attempts = 0;
+    // The Guest token goes in the first message, never in the address, so no log holds it.
+    ws.send(JSON.stringify({ type: 'hello', ...(ui.token ? { token: ui.token } : {}) } satisfies ClientMessage));
+    render();
+  };
   ws.onmessage = (e) => {
     if (e.data === 'pong') return;
     let message: ServerMessage;
     try { message = JSON.parse(String(e.data)) as ServerMessage; } catch { return; }
     // Counts server messages, so a test can wait for the answer to a click.
     document.body.dataset.version = String(Number(document.body.dataset.version ?? 0) + 1);
-    if (message.type === 'state') receive(message);
-    else if (message.type === 'error') {
-      ui.error = message.code in RULE_ERRORS ? RULE_ERRORS[message.code as keyof typeof RULE_ERRORS] : 'The server did not understand that.';
-      render();
+    switch (message.type) {
+      case 'state': receive(message); break;
+      case 'lobby': receiveLobby(message); break;
+      case 'welcome':
+        ui.token = message.token;
+        saveToken(ui.code!, message.token);
+        break;
+      case 'lobbyError': ui.lobbyError = message.code; render(); break;
+      case 'gone':
+        ui.gone = message.reason;
+        if (message.reason !== 'playing') { forgetToken(ui.code!); ui.token = null; }
+        render();
+        break;
+      case 'error':
+        ui.error = message.code in RULE_ERRORS ? RULE_ERRORS[message.code as keyof typeof RULE_ERRORS] : 'The server did not understand that.';
+        render();
+        break;
     }
   };
   ws.onclose = () => {
     if (socket !== ws) return;
+    // The Room closed this Connection on purpose: do not knock again.
+    if (ui.gone) { socket = null; return; }
     socket = null;
     ui.online = false;
     render();
@@ -83,9 +122,26 @@ function send(action: Action): void {
   socket.send(JSON.stringify({ type: 'act', action }));
 }
 
+/** One Lobby request. A refused request comes back as a Lobby error. */
+function sendLobby(message: ClientMessage): void {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return;
+  ui.lobbyError = null;
+  socket.send(JSON.stringify(message));
+}
+
+function receiveLobby(next: LobbyState): void {
+  ui.lobby = next;
+  // The server does not know this browser's token any more: the Seat is gone.
+  if (next.you === null && ui.token) { forgetToken(ui.code!); ui.token = null; }
+  if (!ui.atEnd) { ui.state = null; ui.selected = null; ui.error = null; }
+  render();
+}
+
 function receive(next: SeatState): void {
   const before = ui.state;
   ui.state = next;
+  ui.lobby = null;
+  ui.atEnd = next.view.phase === 'ended';
   const me = next.view.me;
   const key = me.pendingTickets.join(',');
   if (key !== ui.keepKey) { ui.keepKey = key; ui.keep = new Set(me.pendingTickets); }
@@ -108,16 +164,29 @@ function modeOf(s: SeatState): Mode {
 }
 
 function render(): void {
+  const focus = rememberFocus();
+  draw();
+  restoreFocus(focus);
+}
+
+function draw(): void {
   const s = ui.state;
-  if (!ui.token) {
-    document.body.dataset.screen = 'none';
-    app.innerHTML = '<div class="notice"><h1>No Seat</h1><p>Open the link the Host sent you.</p></div>';
+  if (ui.gone) {
+    const g = GONE[ui.gone];
+    document.body.dataset.screen = 'gone';
+    document.title = `${g.title} | ${LOBBY.appName}`;
+    app.innerHTML = `<div class="notice" data-gone="${ui.gone}"><h1>${esc(g.title)}</h1><p>${esc(g.text)}</p>
+      <p><a class="button primary" href="/">${esc(LOBBY.newRoom)}</a></p></div>`;
     return;
   }
-  const banner = ui.online ? '' : `<div class="offline" data-offline>${s ? 'Connection lost. Reconnecting...' : 'Connecting...'}</div>`;
+  const banner = ui.online ? '' : `<div class="offline" data-offline>${s || ui.lobby ? 'Connection lost. Reconnecting...' : 'Connecting...'}</div>`;
+  if (!s && ui.lobby) {
+    app.innerHTML = banner + lobbyScreen(ui.lobby);
+    return;
+  }
   if (!s) {
     document.body.dataset.screen = 'connecting';
-    app.innerHTML = `${banner}<div class="notice"><h1>Rallare</h1><p>${ui.attempts > 3 ? 'Still trying. If this lasts, ask the Host for your link again.' : 'Connecting to your Seat...'}</p></div>`;
+    app.innerHTML = `${banner}<div class="notice"><h1>${esc(LOBBY.appName)}</h1><p>${esc(ui.attempts > 3 ? LOBBY.stillTrying : LOBBY.connecting)}</p></div>`;
     return;
   }
   const mode = modeOf(s);
@@ -320,13 +389,151 @@ function endScreen(s: SeatState): string {
   const owners = Object.fromEntries(s.seats.map((p) => [p.id, { color: p.color, initial: p.name.slice(0, 1).toUpperCase(), name: p.name }]));
   const board = renderBoard({ map: MAP, claims: s.view.claims, owners, lit: new Set(), dimUnlit: false, selected: null, tickets: [], ticketColor: '#000' });
   const winners = scores.filter((x) => x.rank === 1).map((x) => nameOf(s, x.player));
+  const back = ui.lobby ? `<p class="hint" data-back>${esc(LOBBY.backInLobby)}</p>` : '';
   return `<div class="end">
-    <h1>${winners.length > 1 ? `Shared win: ${esc(winners.join(' and '))}` : `${esc(winners[0] ?? '')} wins`}</h1>
-    <p>${s.turns} Turns. Seed ${s.seed}.</p>
+    <div class="end-head">
+      <div>
+        <h1>${winners.length > 1 ? `Shared win: ${esc(winners.join(' and '))}` : `${esc(winners[0] ?? '')} wins`}</h1>
+        <p>${s.turns} Turns. Seed ${s.seed}.</p>
+      </div>
+      <div class="again">${back}<button class="primary big" data-action="again">${esc(LOBBY.playAgain)}</button></div>
+    </div>
     <table class="scores"><thead><tr><th>Rank</th><th>Player</th><th>Routes</th><th>Destination tickets</th><th>Longest line</th><th>Total</th></tr></thead>
       <tbody>${rows}</tbody></table>
     <div class="end-map">${board}</div>
   </div>`;
+}
+
+// ---- Lobby ----
+
+function lobbyScreen(l: LobbyState): string {
+  document.title = `${LOBBY.roomTitle(l.code)} | ${LOBBY.appName}`;
+  const me = l.seats.find((x) => x.id === l.you);
+  if (!me) {
+    document.body.dataset.screen = 'join';
+    return joinScreen(l);
+  }
+  document.body.dataset.screen = 'lobby';
+  const isHost = l.you === l.host;
+  const rows = l.seats.map((x) => seatRow(l, x.id === l.you, isHost, x)).join('');
+  const free = Array.from({ length: l.maxSeats - l.seats.length }, () =>
+    `<li class="seat empty"><span class="seat-dot"></span><span class="seat-name">${esc(LOBBY.emptySeat)}</span></li>`).join('');
+  const others = l.seats.filter((x) => x.id !== l.host);
+  const notReady = others.filter((x) => !x.ready).map((x) => x.name);
+  const host = l.seats.find((x) => x.id === l.host);
+  let status: string;
+  let canStart = false;
+  if (l.seats.length < l.minPlayers) status = LOBBY.needPlayers(l.minPlayers);
+  else if (notReady.length > 0) status = LOBBY.needReady(listNames(notReady));
+  else { status = isHost ? LOBBY.canStart : LOBBY.waitHost(host?.name ?? ''); canStart = isHost; }
+  const colours = l.colors.map((c) => {
+    const owner = l.seats.find((x) => x.color === c && x.id !== l.you);
+    const name = COLOR_NAMES[c] ?? c;
+    const label = owner ? LOBBY.colourTaken(name, owner.name) : name;
+    return `<button type="button" class="swatch-button${c === me.color ? ' chosen' : ''}" data-color="${c}" style="--swatch:${c}"
+      ${owner ? 'disabled' : ''} aria-pressed="${c === me.color}" title="${esc(label)}"><span class="swatch"></span>${esc(name)}</button>`;
+  }).join('');
+  const action = isHost
+    ? `<button class="primary big" data-action="start" ${canStart ? '' : 'disabled'}>${esc(LOBBY.start)}</button>`
+    : `<button class="big ${me.ready ? '' : 'primary'}" data-action="ready" data-ready="${!me.ready}" aria-pressed="${me.ready}">${esc(me.ready ? LOBBY.setNotReady : LOBBY.setReady)}</button>`;
+  return `<div class="lobby" style="--player:${me.color}" data-me="${me.id}">
+    <header class="lobby-head">
+      <h1>${esc(LOBBY.roomTitle(l.code))}</h1>
+      <span class="seat-count" data-seat-count>${esc(LOBBY.seatCount(l.seats.length, l.maxSeats))}</span>
+    </header>
+    <section class="invite">
+      <label class="field"><span>${esc(LOBBY.joinLink)}</span>
+        <span class="invite-row">
+          <input type="text" readonly value="${esc(joinLink(l.code))}" data-join-link>
+          <button type="button" data-action="copy" title="${esc(LOBBY.copyTitle)}" aria-label="${esc(LOBBY.copyTitle)}">${esc(ui.copied ? LOBBY.copied : LOBBY.copy)}</button>
+        </span></label>
+      <p class="hint">${esc(LOBBY.joinLinkHint)}</p>
+    </section>
+    <ol class="seats-list">${rows}${free}</ol>
+    <section class="me-panel">
+      <form data-form="name" class="field-row">
+        <label class="field"><span>${esc(LOBBY.name)}</span>
+          <input type="text" data-my-name value="${esc(me.name)}" maxlength="${NAME_MAX}" autocomplete="nickname"></label>
+      </form>
+      <div class="field"><span>${esc(LOBBY.colour)}</span><div class="swatches">${colours}</div></div>
+    </section>
+    ${ui.lobbyError ? `<p class="error" role="alert" data-lobby-error>${esc(LOBBY_ERRORS[ui.lobbyError])}</p>` : ''}
+    <footer class="lobby-foot">
+      <p class="lobby-status" data-lobby-status>${esc(status)}</p>
+      <div class="buttons">
+        ${isHost ? '' : `<button type="button" class="quiet" data-action="leave">${esc(LOBBY.leave)}</button>`}
+        ${action}
+      </div>
+    </footer>
+  </div>`;
+}
+
+function seatRow(l: LobbyState, mine: boolean, isHost: boolean, x: LobbyState['seats'][number]): string {
+  const host = x.id === l.host;
+  const ready = host || x.ready;
+  return `<li class="seat${mine ? ' mine' : ''}${ready ? ' ready' : ''}" data-seat="${x.id}" style="--seat:${x.color}">
+    <span class="seat-dot"></span>
+    <span class="seat-name">${esc(x.name)}${mine ? ` <small>(${esc(LOBBY.you)})</small>` : ''}</span>
+    ${host ? `<span class="badge">${esc(LOBBY.host)}</span>` : ''}
+    <span class="online ${x.connected ? 'on' : ''}" title="${esc(x.connected ? LOBBY.connected : LOBBY.notConnected)}"></span>
+    <span class="seat-ready" data-ready-state="${ready}">${ready ? '&#10003; ' : ''}${esc(ready ? LOBBY.ready : LOBBY.notReady)}</span>
+    ${isHost && !host ? `<button type="button" class="quiet small" data-remove="${x.id}" title="${esc(LOBBY.removeTitle(x.name))}">${esc(LOBBY.remove)}</button>` : ''}
+  </li>`;
+}
+
+function joinScreen(l: LobbyState): string {
+  const full = l.seats.length >= l.maxSeats;
+  const rows = l.seats.map((x) => `<li class="seat" style="--seat:${x.color}"><span class="seat-dot"></span><span class="seat-name">${esc(x.name)}</span>
+    ${x.id === l.host ? `<span class="badge">${esc(LOBBY.host)}</span>` : ''}</li>`).join('');
+  return `<div class="lobby join">
+    <header class="lobby-head">
+      <h1>${esc(LOBBY.joinTitle(l.code))}</h1>
+      <span class="seat-count" data-seat-count>${esc(LOBBY.seatCount(l.seats.length, l.maxSeats))}</span>
+    </header>
+    <ol class="seats-list">${rows}</ol>
+    ${full ? `<p class="error" role="alert">${esc(LOBBY_ERRORS.roomFull)}</p>` : `
+    <p>${esc(LOBBY.joinIntro)}</p>
+    <form data-form="join" class="field-row">
+      <label class="field"><span>${esc(LOBBY.yourName)}</span>
+        <input type="text" data-join-name value="${esc(ui.joinName)}" maxlength="${NAME_MAX}" autocomplete="nickname" required></label>
+      <button class="primary big" type="submit">${esc(LOBBY.join)}</button>
+    </form>`}
+    ${ui.lobbyError ? `<p class="error" role="alert" data-lobby-error>${esc(LOBBY_ERRORS[ui.lobbyError])}</p>` : ''}
+  </div>`;
+}
+
+function listNames(names: string[]): string {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+async function copyLink(): Promise<void> {
+  const input = app.querySelector<HTMLInputElement>('[data-join-link]');
+  if (!input) return;
+  input.select();
+  try {
+    await navigator.clipboard.writeText(input.value);
+    ui.copied = true;
+    render();
+    setTimeout(() => { ui.copied = false; render(); }, 2500);
+  } catch { /* no clipboard: the link stays selected to copy by hand */ }
+}
+
+/** A Lobby update redraws the page. Keep the text field the Guest is typing in, with its text and cursor. */
+function rememberFocus(): { key: string; value: string; start: number | null; end: number | null } | null {
+  const el = document.activeElement;
+  if (!(el instanceof HTMLInputElement) || el.type !== 'text') return null;
+  const key = Object.keys(el.dataset)[0];
+  return key ? { key, value: el.value, start: el.selectionStart, end: el.selectionEnd } : null;
+}
+
+function restoreFocus(focus: ReturnType<typeof rememberFocus>): void {
+  if (!focus) return;
+  const attr = focus.key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+  const el = app.querySelector<HTMLInputElement>(`input[data-${attr}]`);
+  if (!el) return;
+  if (!el.readOnly) el.value = focus.value;
+  el.focus();
+  try { el.setSelectionRange(focus.start, focus.end); } catch { /* not a text field */ }
 }
 
 // ---- Helpers ----
@@ -385,9 +592,11 @@ function clickRoute(routeId: RouteId): void {
 }
 
 app.addEventListener('click', (e) => {
-  const el = (e.target as Element).closest<HTMLElement | SVGElement>('[data-action],[data-market],[data-route]');
+  const el = (e.target as Element).closest<HTMLElement | SVGElement>('[data-action],[data-market],[data-route],[data-color],[data-remove]');
   if (!el) return;
   const d = el.dataset;
+  if (d.color) return sendLobby({ type: 'color', color: d.color });
+  if (d.remove) return sendLobby({ type: 'remove', seat: d.remove });
   if (d.route) return clickRoute(d.route);
   if (d.market !== undefined) return send({ type: 'drawMarket', index: Number(d.market) });
   switch (d.action) {
@@ -395,6 +604,16 @@ app.addEventListener('click', (e) => {
     case 'draw-tickets': send({ type: 'drawTickets' }); break;
     case 'keep': send({ type: 'keepTickets', ticketIds: [...ui.keep] }); break;
     case 'cancel': ui.selected = null; ui.error = null; render(); break;
+    case 'again':
+      // Back to the Lobby of this Room, with the same Guests. The first Guest to choose it moves the Room.
+      ui.atEnd = false;
+      if (ui.lobby) { ui.state = null; render(); }
+      sendLobby({ type: 'again' });
+      break;
+    case 'ready': sendLobby({ type: 'ready', ready: d.ready === 'true' }); break;
+    case 'start': sendLobby({ type: 'start' }); break;
+    case 'leave': sendLobby({ type: 'leave' }); break;
+    case 'copy': void copyLink(); break;
     case 'claim': {
       const option = ui.selected ? ui.state?.legal?.payments[ui.selected]?.[ui.choice] : undefined;
       if (ui.selected && option) send({ type: 'claimRoute', routeId: ui.selected, cards: option.cards });
@@ -403,9 +622,27 @@ app.addEventListener('click', (e) => {
   }
 });
 
+app.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const form = (e.target as HTMLElement).dataset.form;
+  const input = (e.target as HTMLElement).querySelector<HTMLInputElement>('input[type=text]');
+  if (form === 'join' && input) sendLobby({ type: 'join', name: input.value });
+  if (form === 'name' && input) sendLobby({ type: 'name', name: input.value });
+});
+
+app.addEventListener('input', (e) => {
+  const el = e.target as HTMLInputElement;
+  if (el.dataset.joinName !== undefined) ui.joinName = el.value;
+});
+
 app.addEventListener('change', (e) => {
   const el = e.target as HTMLInputElement;
   const d = el.dataset;
+  // A new name counts when the field loses focus, as well as on Enter.
+  if (d.myName !== undefined) {
+    if (el.value.trim() !== ui.lobby?.seats.find((x) => x.id === ui.lobby?.you)?.name) sendLobby({ type: 'name', name: el.value });
+    return;
+  }
   if (d.keep !== undefined) {
     if (el.checked) ui.keep.add(d.keep); else ui.keep.delete(d.keep);
     render();
@@ -429,4 +666,4 @@ app.addEventListener('mouseout', (e) => {
 });
 
 render();
-if (ui.token) connect();
+if (ui.code) connect();
