@@ -1,33 +1,81 @@
-// The Seat page of the 3D Board. One Player on their own screen. It draws
-// the state the server sends and sends Actions back; it decides no rule.
+// The 3D Claytable Room page. One browser follows one Room from Join -> Lobby
+// -> 3D Game table -> End screen -> Play again. It draws what the server sends
+// and sends Lobby requests or Game Actions back; it decides no rule.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import type { CityId, Hand, PlayerId, RouteId, TicketId } from '@rallare/engine';
 import { US_MAP } from '@rallare/maps';
 import type { SeatState } from '../../hotseat/online/protocol.js';
 import { Board, type Rect, type TicketMark } from './board/Board.js';
+import { viewByKey, type ViewId } from './board/views.js';
 import { buildWorld } from './board/world.js';
-import { ClaimPanel, EndScreen, Header, HandTray, LogPanel, Scoreboard, TicketChoice, TicketPanel, Tooltip } from './hud.js';
+import { ClaimPanel, EndScreen, Header, HandTray, LogPanel, Scoreboard, TicketChoice, TicketPanel, Tooltip, ViewBar } from './hud.js';
+import { GoneScreen, JoinScreen, LobbyScreen } from './lobby.js';
 import { t } from './messages.js';
 import { modeOf, waitingFor } from './mode.js';
-import { useSeat, type Seat, type SeatProblem } from './seat.js';
+import { useRoom, type RoomClient, type SeatProblem } from './room.js';
+import { RulesModal } from './rules-modal.js';
+import { loadMuted, playFinalChime, playTicketChime, playTurnChime, saveMuted } from './sound.js';
 import { ticketPath } from './ticket-path.js';
 
 const MAP = US_MAP;
 const showStats = new URLSearchParams(location.search).has('stats');
 
-export function App({ seat }: { seat: Seat }) {
-  const snap = useSeat(seat);
-  const s = snap.state;
+export function App({ room }: { room: RoomClient }) {
+  const snap = useRoom(room);
+  const [rulesOpen, setRulesOpen] = useState(false);
+
   useEffect(() => {
     document.body.dataset.version = String(snap.version);
   }, [snap.version]);
 
-  if (!snap.token) return <Notice title={t.noSeatTitle} text={t.noSeat} screen="none" />;
-  if (!s) {
-    return <Notice title={t.game} text={snap.attempts > 3 ? t.stillConnecting : t.connecting} screen="connecting" offline={!snap.online} />;
+  const modal = rulesOpen ? <RulesModal onClose={() => setRulesOpen(false)} /> : null;
+
+  if (snap.gone) return <><GoneScreen reason={snap.gone} />{modal}</>;
+  if (!snap.code) return <Notice title={t.noSeatTitle} text={t.noSeat} screen="none" />;
+
+  if (snap.state) {
+    return (
+      <>
+        <Table
+          room={room}
+          roomCode={snap.code}
+          s={snap.state}
+          online={snap.online}
+          problem={snap.problem}
+          lobbyReady={snap.lobby !== null}
+          onOpenRules={() => setRulesOpen(true)}
+        />
+        {modal}
+      </>
+    );
   }
-  return <Table seat={seat} s={s} online={snap.online} problem={snap.problem} token={snap.token} />;
+
+  if (snap.lobby) {
+    if (snap.lobby.you === null) {
+      return (
+        <>
+          <JoinScreen room={room} lobby={snap.lobby} error={snap.lobbyError} onOpenRules={() => setRulesOpen(true)} />
+          {modal}
+        </>
+      );
+    }
+    return (
+      <>
+        <LobbyScreen room={room} lobby={snap.lobby} error={snap.lobbyError} onOpenRules={() => setRulesOpen(true)} />
+        {modal}
+      </>
+    );
+  }
+
+  return (
+    <Notice
+      title={t.game}
+      text={snap.attempts > 3 ? t.stillConnecting : t.connecting}
+      screen="connecting"
+      offline={!snap.online}
+    />
+  );
 }
 
 function Notice({ title, text, screen, offline }: { title: string; text: string; screen: string; offline?: boolean }) {
@@ -41,27 +89,116 @@ function Notice({ title, text, screen, offline }: { title: string; text: string;
   );
 }
 
-function Table({ seat, s, online, problem, token }: { seat: Seat; s: SeatState; online: boolean; problem: SeatProblem | null; token: string }) {
+function Table({
+  room,
+  roomCode,
+  s,
+  online,
+  problem,
+  lobbyReady,
+  onOpenRules,
+}: {
+  room: RoomClient;
+  roomCode: string;
+  s: SeatState;
+  online: boolean;
+  problem: SeatProblem | null;
+  lobbyReady: boolean;
+  onOpenRules: () => void;
+}) {
   const world = useMemo(() => buildWorld(MAP), []);
   const [selected, setSelected] = useState<RouteId | null>(null);
   const [choice, setChoice] = useState(0);
   const [keep, setKeep] = useState<Set<TicketId>>(() => new Set(s.view.me.pendingTickets));
   const [focus, setFocus] = useState<TicketId | null>(null);
   const [pinned, setPinned] = useState<TicketId | null>(null);
+  const [hovered, setHovered] = useState<RouteId | null>(null);
+  const [hudHover, setHudHover] = useState<RouteId | null>(null);
+  const [viewId, setViewId] = useState<ViewId>('full');
+  const [resetKey, setResetKey] = useState(0);
+  const [compactLabels, setCompactLabels] = useState(false);
+  const [showScores, setShowScores] = useState(true);
+  const [muted, setMuted] = useState(() => loadMuted());
+  const [toast, setToast] = useState<string | null>(null);
+
   /** Routes the server once said are closed (a Double route shut by its twin). Closed stays closed. */
   const closed = useRef(new Set<RouteId>());
-  const [hovered, setHovered] = useState<RouteId | null>(null);
-  const [resetKey, setResetKey] = useState(0);
-  const [showScores, setShowScores] = useState(true);
   const labels = useRef(new Map<CityId, HTMLElement>());
   const tooltip = useRef<HTMLDivElement | null>(null);
   const stats = useRef<HTMLElement | null>(null);
   const handAtStart = useRef<Hand | null>(null);
   const before = useRef<SeatState | null>(null);
+  const prevClaims = useRef<Record<RouteId, PlayerId>>(s.view.claims);
+  const [lastClaim, setLastClaim] = useState<RouteId | null>(null);
+  const prevCompleted = useRef<Set<TicketId>>(new Set(s.completed));
+  const prevPhase = useRef(s.view.phase);
+  const prevMyTurn = useRef(s.legal !== null);
 
   const me = s.view.me;
   const pendingKey = me.pendingTickets.join(',');
-  useEffect(() => { setKeep(new Set(me.pendingTickets)); }, [pendingKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setKeep(new Set(me.pendingTickets));
+    // Auto-focus the first pending ticket so beginners immediately see its glowing path on the 3D map.
+    if (me.pendingTickets.length > 0) setFocus(me.pendingTickets[0]!);
+    else setFocus(null);
+  }, [pendingKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Track the most recently claimed Route for subtle board feedback.
+  useEffect(() => {
+    const beforeClaims = prevClaims.current;
+    for (const id of Object.keys(s.view.claims)) {
+      if (!beforeClaims[id]) setLastClaim(id);
+    }
+    prevClaims.current = s.view.claims;
+  }, [s.view.claims]);
+
+  // Chime & toast cues: Your Turn, newly connected Destination ticket, and Final round!
+  useEffect(() => {
+    const nowMyTurn = s.legal !== null && s.view.phase !== 'ended';
+    if (nowMyTurn && !prevMyTurn.current) playTurnChime(muted);
+    prevMyTurn.current = nowMyTurn;
+
+    const newlyDone = s.completed.filter((id) => !prevCompleted.current.has(id));
+    if (newlyDone.length > 0) {
+      playTicketChime(muted);
+      const tk = MAP.tickets.find((x) => x.id === newlyDone[0]);
+      if (tk) {
+        const a = MAP.cities.find((c) => c.id === tk.a)?.name ?? tk.a;
+        const b = MAP.cities.find((c) => c.id === tk.b)?.name ?? tk.b;
+        setToast(t.toastTicketDone(a, b, tk.points));
+      }
+    }
+    prevCompleted.current = new Set(s.completed);
+
+    if (s.view.phase === 'finalRound' && prevPhase.current !== 'finalRound') {
+      playFinalChime(muted);
+      setToast(t.toastFinalRound);
+    }
+    prevPhase.current = s.view.phase;
+  }, [s, muted]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 4200);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  // Keyboard shortcuts: 1-5 for fixed views, L for label density.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const preset = viewByKey(e.key);
+      if (preset) {
+        setViewId(preset);
+        setResetKey((k) => k + 1);
+      } else if (e.key === 'l' || e.key === 'L') {
+        setCompactLabels((c) => !c);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // Mark the Train cards that came in this Turn.
   const myTurn = s.legal !== null;
@@ -80,7 +217,11 @@ function Table({ seat, s, online, problem, token }: { seat: Seat; s: SeatState; 
   useEffect(() => {
     document.body.dataset.screen = mode === 'ended' ? 'end' : 'table';
     const yours = mode === 'turn' || mode === 'second' || mode === 'claim' || mode === 'tickets';
-    document.title = mode === 'ended' ? t.tab(t.tabEnded, t.game) : yours ? `● ${t.tab(t.tabYourTurn, t.game)}` : t.tab(t.tabWaiting(waitingFor(s)), t.game);
+    document.title = mode === 'ended'
+      ? t.tab(t.tabEnded, t.game)
+      : yours
+        ? `● ${t.tab(t.tabYourTurn, t.game)}`
+        : t.tab(t.tabWaiting(waitingFor(s)), t.game);
   }, [mode, s]);
 
   const lit = useMemo(() => new Set<RouteId>(mode === 'turn' || mode === 'claim' ? Object.keys(s.legal?.payments ?? {}) : []), [mode, s]);
@@ -96,6 +237,7 @@ function Table({ seat, s, online, problem, token }: { seat: Seat; s: SeatState; 
   }, [ticketsShown, me.color]);
 
   for (const [route, why] of Object.entries(s.legal?.why ?? {})) if (why === 'doubleRouteClosed') closed.current.add(route);
+
   // The ticket the Player points at, or else the one they clicked: its way along the Tracks lights up.
   const shownTicket = focus ?? (pinned && me.tickets.includes(pinned) ? pinned : null);
   const path = useMemo(() => {
@@ -122,28 +264,28 @@ function Table({ seat, s, online, problem, token }: { seat: Seat; s: SeatState; 
     const side = document.querySelector('[data-panel="side"]')?.getBoundingClientRect();
     const tray = document.querySelector('[data-panel="tray"]')?.getBoundingClientRect();
     return {
-      left: 12,
+      left: 10,
       top: (top?.bottom ?? 0) + 4,
-      right: (side?.left ?? window.innerWidth) - 12,
-      bottom: (tray?.top ?? window.innerHeight) - 6,
+      right: (side?.left ?? window.innerWidth) - 10,
+      bottom: (tray?.top ?? window.innerHeight) - 34,
     };
   }, []);
 
   const onRoute = useCallback((route: RouteId) => {
     if (mode !== 'turn' && mode !== 'claim') {
-      seat.refuse(mode === 'wait' ? 'notYourTurn' : mode === 'second' ? 'drawInProgress' : mode === 'tickets' ? 'ticketsPending' : null);
+      room.refuse(mode === 'wait' ? 'notYourTurn' : mode === 'second' ? 'drawInProgress' : mode === 'tickets' ? 'ticketsPending' : null);
       return;
     }
     if (s.legal?.payments[route]) {
       setSelected(route);
       setChoice(0);
-      seat.refuse(null);
+      room.refuse(null);
     } else if (s.view.claims[route]) {
-      seat.refuse('routeAlreadyClaimed');
+      room.refuse('routeAlreadyClaimed');
     } else {
-      seat.refuse(s.legal?.why[route] ?? null);
+      room.refuse(s.legal?.why[route] ?? null);
     }
-  }, [mode, s, seat]);
+  }, [mode, s, room]);
 
   const onHover = useCallback((route: RouteId | null, x: number, y: number) => {
     setHovered((old) => (old === route ? old : route));
@@ -153,26 +295,39 @@ function Table({ seat, s, online, problem, token }: { seat: Seat; s: SeatState; 
 
   const claim = () => {
     const option = selected ? s.legal?.payments[selected]?.[choice] : undefined;
-    if (selected && option) seat.send({ type: 'claimRoute', routeId: selected, cards: option.cards });
+    if (selected && option) room.send({ type: 'claimRoute', routeId: selected, cards: option.cards });
   };
 
-  const error = problem ? (problem in t.ruleErrors ? t.ruleErrors[problem as keyof typeof t.ruleErrors] : problem === 'notConnected' ? t.notConnected : problem === 'noSeat' ? t.noSeatError : t.badMessage) : null;
+  const toggleMute = () => {
+    setMuted((m) => {
+      const next = !m;
+      saveMuted(next);
+      return next;
+    });
+  };
+
+  const error = problem
+    ? (problem in t.ruleErrors ? t.ruleErrors[problem as keyof typeof t.ruleErrors] : problem === 'notConnected' ? t.notConnected : problem === 'noSeat' ? t.noSeatError : t.badMessage)
+    : null;
 
   return (
-    <div className="table" data-mode={mode} data-me={s.you} style={{ ['--player' as string]: me.color }}>
+    <div className={`table${compactLabels ? ' compact-labels' : ''}`} data-mode={mode} data-me={s.you} data-view={viewId} style={{ ['--player' as string]: me.color }}>
       <div className="scene">
-        <Canvas frameloop={showStats ? 'always' : 'demand'} shadows="percentage" orthographic dpr={[1, 1.6]} camera={{ position: [0, 51, 39], near: 0.1, far: 300 }} gl={{ antialias: true }}>
+        <Canvas frameloop={showStats ? 'always' : 'demand'} shadows="percentage" orthographic dpr={[1, 1.6]} camera={{ position: [0, 54, 32], near: 0.1, far: 300 }} gl={{ antialias: true }}>
           <Board
             world={world}
             claims={s.view.claims}
             colors={colors}
             lit={lit}
             selected={stillLegal ? selected : null}
+            externalHover={hudHover}
             path={pathRoutes}
-            pathColor={me.color}
+            focusCities={focusCities}
+            lastClaim={lastClaim}
             marks={marks}
             labels={labels}
             freeRect={freeRect}
+            viewId={viewId}
             resetKey={resetKey}
             stats={stats}
             statsText={t.stats}
@@ -194,12 +349,24 @@ function Table({ seat, s, online, problem, token }: { seat: Seat; s: SeatState; 
         ))}
       </div>
       <Tooltip ref={tooltip} route={hovered} s={s} lit={lit} />
+      {toast ? <div className="toast" role="status" data-toast>{toast}</div> : null}
       {!online ? <div className="offline" data-offline>{t.reconnecting}</div> : null}
-      <Header s={s} mode={mode} error={error} token={token} />
+      <Header
+        s={s}
+        mode={mode}
+        error={error}
+        roomCode={roomCode}
+        lit={lit}
+        muted={muted}
+        onToggleMute={toggleMute}
+        onOpenRules={onOpenRules}
+        onPickRoute={onRoute}
+        onHoverRoute={setHudHover}
+      />
       <aside className="side" data-panel="side">
         <Scoreboard s={s} />
         {mode === 'claim' && selected ? (
-          <ClaimPanel s={s} route={selected} choice={choice} setChoice={setChoice} onClaim={claim} onCancel={() => { setSelected(null); seat.refuse(null); }} />
+          <ClaimPanel s={s} route={selected} choice={choice} setChoice={setChoice} onClaim={claim} onCancel={() => { setSelected(null); room.refuse(null); }} />
         ) : null}
         {mode === 'tickets' ? (
           <TicketChoice
@@ -209,18 +376,30 @@ function Table({ seat, s, online, problem, token }: { seat: Seat; s: SeatState; 
             onFocus={setFocus}
             focus={focus}
             path={path}
-            onKeep={() => seat.send({ type: 'keepTickets', ticketIds: [...keep] })}
+            onKeep={() => room.send({ type: 'keepTickets', ticketIds: [...keep] })}
           />
         ) : null}
         <TicketPanel s={s} onFocus={setFocus} focus={focus} pinned={pinned} onPin={(id) => setPinned((old) => (old === id ? null : id))} path={path} />
         <LogPanel s={s} />
       </aside>
-      <HandTray s={s} mode={mode} handAtStart={handAtStart.current} send={(a) => seat.send(a)} />
-      <div className="view-tools">
-        <button className="ghost" onClick={() => setResetKey((k) => k + 1)}>{t.resetView}</button>
-        {showStats ? <span className="stats" ref={stats} data-stats>…</span> : null}
-      </div>
-      {mode === 'ended' && showScores ? <EndScreen s={s} onHide={() => setShowScores(false)} /> : null}
+      <HandTray s={s} mode={mode} handAtStart={handAtStart.current} send={(a) => room.send(a)} />
+      <ViewBar
+        viewId={viewId}
+        onSelectView={(id) => { setViewId(id); setResetKey((k) => k + 1); }}
+        compactLabels={compactLabels}
+        onToggleLabels={() => setCompactLabels((c) => !c)}
+        showStats={showStats}
+        statsRef={stats}
+      />
+      {mode === 'ended' && showScores ? (
+        <EndScreen
+          s={s}
+          lobbyReady={lobbyReady}
+          onHide={() => setShowScores(false)}
+          onPlayAgain={() => room.playAgain()}
+          onBackToLobby={() => room.backToLobby()}
+        />
+      ) : null}
       {mode === 'ended' && !showScores ? <button className="primary show-scores" onClick={() => setShowScores(true)}>{t.showScores}</button> : null}
     </div>
   );

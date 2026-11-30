@@ -1,18 +1,21 @@
-// The screens around the 3D table: header, hand, Market, tickets, scores,
-// log, claim panel, ticket choice, and end screen. Every word comes from the
-// Message table.
-import { forwardRef } from 'react';
+// The screens around the 3D table: header with claimable-route quick-picker,
+// hand with Colour symbols, Market with Wild-card cues, tickets, scores,
+// compact log, claim panel, ticket choice, view bar, and end screen with Play
+// again. Every word comes from the Message table.
+import { forwardRef, useState } from 'react';
 import { CARD_COLORS, DEFAULT_RULES, type Action, type Card, type Hand, type RouteId, type TicketId } from '@rallare/engine';
 import { US_MAP } from '@rallare/maps';
 import type { SeatState } from '../../hotseat/online/protocol.js';
 import type { Payment } from '../../hotseat/src/payment.js';
+import { room2dPath } from '../../hotseat/src/room-link.js';
+import { VIEW_ORDER, VIEWS, type ViewId } from './board/views.js';
 import { waitingFor, type Mode } from './mode.js';
 import { t } from './messages.js';
 import type { TicketPath } from './ticket-path.js';
 
 const MAP = US_MAP;
 const CARDS: Card[] = [...CARD_COLORS, 'wild'];
-const LOG_LINES = 12;
+const LOG_LINES = 10;
 
 const cityName = (id: string) => MAP.cities.find((c) => c.id === id)?.name ?? id;
 const ticketOf = (id: TicketId) => MAP.tickets.find((x) => x.id === id);
@@ -23,9 +26,9 @@ const routeName = (id: RouteId) => {
 };
 const nameOf = (s: SeatState, id: string) => s.seats.find((p) => p.id === id)?.name ?? id;
 
-function Logo() {
+export function Logo() {
   return (
-    <svg width="38" height="35" viewBox="0 0 48 44" aria-hidden="true">
+    <svg width="36" height="33" viewBox="0 0 48 44" aria-hidden="true">
       <path fill="#ffd891" d="M4 9q0-3 3-3h14q3 0 3 3v4h-2v9h6v-7h7v7q7 1 7 9v3H6V13H4z" />
       <rect x="10" y="12" width="7" height="8" rx="2" fill="#a54a32" />
       <path d="M3 34h41" stroke="#fff1d0" strokeWidth="4" strokeLinecap="round" />
@@ -36,10 +39,59 @@ function Logo() {
   );
 }
 
-export function Header({ s, mode, error, token }: { s: SeatState; mode: Mode; error: string | null; token: string }) {
+/** Distinct Colour symbol per Card colour so colour alone never carries meaning (pillar 3, #16). */
+export function CardSymbol({ card }: { card: Card }) {
+  const fill = card === 'white' ? '#5d5240' : '#ffffff';
+  return (
+    <svg className="card-sym" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+      {card === 'red' ? <circle cx="10" cy="10" r="6" fill={fill} /> : null}
+      {card === 'orange' ? <polygon points="10,3 17,10 10,17 3,10" fill={fill} /> : null}
+      {card === 'yellow' ? <polygon points="10,3 17,16 3,16" fill={fill} /> : null}
+      {card === 'green' ? <rect x="4" y="4" width="12" height="12" rx="2" fill={fill} /> : null}
+      {card === 'blue' ? <path d="M10 3 C14 9 16 11 16 13.5 A6 6 0 0 1 4 13.5 C4 11 6 9 10 3 Z" fill={fill} /> : null}
+      {card === 'purple' ? <polygon points="10,2.5 16.5,6.2 16.5,13.8 10,17.5 3.5,13.8 3.5,6.2" fill={fill} /> : null}
+      {card === 'black' ? <path d="M7 3h6v4h4v6h-4v4H7v-4H3V7h4z" fill={fill} /> : null}
+      {card === 'white' ? <circle cx="10" cy="10" r="5.5" fill="none" stroke={fill} strokeWidth="2.8" /> : null}
+      {card === 'wild' ? <polygon points="10,2 12.4,7.2 18,7.8 13.8,11.6 15,17.2 10,14.3 5,17.2 6.2,11.6 2,7.8 7.6,7.2" fill={fill} /> : null}
+    </svg>
+  );
+}
+
+export function Header({
+  s,
+  mode,
+  error,
+  roomCode,
+  lit,
+  muted,
+  onToggleMute,
+  onOpenRules,
+  onPickRoute,
+  onHoverRoute,
+}: {
+  s: SeatState;
+  mode: Mode;
+  error: string | null;
+  roomCode: string;
+  lit: ReadonlySet<RouteId>;
+  muted: boolean;
+  onToggleMute: () => void;
+  onOpenRules: () => void;
+  onPickRoute: (route: RouteId) => void;
+  onHoverRoute: (route: RouteId | null) => void;
+}) {
+  const [openList, setOpenList] = useState(false);
   const v = s.view;
   const me = v.me;
   const waiting = mode === 'wait';
+  const lastLog = s.log.length > 0 ? s.log[s.log.length - 1] : null;
+  const claimable = (mode === 'turn' || mode === 'claim')
+    ? [...lit]
+        .map((id) => ({ id, route: routeOf(id) }))
+        .filter((x): x is { id: RouteId; route: NonNullable<ReturnType<typeof routeOf>> } => Boolean(x.route))
+        .sort((a, b) => (DEFAULT_RULES.routePoints[b.route.length] ?? 0) - (DEFAULT_RULES.routePoints[a.route.length] ?? 0) || a.id.localeCompare(b.id))
+    : [];
+
   return (
     <header className="top" data-panel="top">
       <div className="brand">
@@ -49,6 +101,7 @@ export function Header({ s, mode, error, token }: { s: SeatState; mode: Mode; er
           <h1>{t.game}</h1>
         </div>
       </div>
+
       <div className={`status ${waiting ? 'waiting' : 'yours'}`}>
         <div className="status-line">
           <span className="who"><span className="dot" style={{ background: me.color }} />{me.name}</span>
@@ -57,20 +110,76 @@ export function Header({ s, mode, error, token }: { s: SeatState; mode: Mode; er
               {waiting ? t.waitingFor(waitingFor(s)) : v.phase === 'choosingTickets' ? t.yourChoice : t.yourTurn}
             </span>
           )}
-          {v.phase === 'finalRound' && v.finalTurnsLeft !== null ? <span className="pill final">{t.finalRound(v.finalTurnsLeft)}</span> : null}
+          {v.phase === 'finalRound' && v.finalTurnsLeft !== null ? (
+            <span className="pill final">{t.finalRound(v.finalTurnsLeft)}</span>
+          ) : null}
+          {mode === 'turn' ? (
+            <div className="claimable-wrap">
+              <button
+                type="button"
+                className={`claimable-pill${claimable.length > 0 ? ' ready' : ''}`}
+                data-action="claimable-list"
+                disabled={claimable.length === 0}
+                onClick={() => setOpenList((o) => !o)}
+              >
+                {t.turnClaimCount(claimable.length)}
+                {claimable.length > 0 ? <span aria-hidden="true"> ▾</span> : null}
+              </button>
+              {openList && claimable.length > 0 ? (
+                <div className="panel claimable-pop" role="menu" aria-label={t.claimableListTitle}>
+                  <p className="hint">{t.claimableListHint}</p>
+                  <ul>
+                    {claimable.map(({ id, route }) => {
+                      const pts = DEFAULT_RULES.routePoints[route.length] ?? 0;
+                      return (
+                        <li key={id}>
+                          <button
+                            type="button"
+                            onMouseEnter={() => onHoverRoute(id)}
+                            onMouseLeave={() => onHoverRoute(null)}
+                            onClick={() => {
+                              setOpenList(false);
+                              onHoverRoute(null);
+                              onPickRoute(id);
+                            }}
+                          >
+                            <span className={`swatch-mini ${route.color}`} />
+                            <span className="rname">{routeName(id)}</span>
+                            <span className="rlen">{route.length}</span>
+                            <span className="rpts">{t.routePtsShort(pts)}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
-        <p className="instruction" data-instruction>{t.instruction[mode]}</p>
+        <p className="instruction" data-instruction>
+          {waiting && lastLog ? t.lastMove(lastLog.text) : t.instruction[mode]}
+        </p>
         {error ? <p className="alert" role="alert" data-error>{error}</p> : null}
       </div>
-      <a className="fallback" href={`play?seat=${encodeURIComponent(token)}`}>{t.board2d}</a>
+
+      <div className="top-tools">
+        <button type="button" className="tool-btn" data-action="rules" onClick={onOpenRules}>? {t.rulesButton}</button>
+        <button type="button" className="tool-btn" data-action="mute" title={t.soundToggleTitle} onClick={onToggleMute}>
+          {muted ? t.soundOff : t.soundOn}
+        </button>
+        <a className="tool-btn" href={`/${room2dPath(roomCode)}`}>{t.board2d}</a>
+      </div>
     </header>
   );
 }
 
-export function CardTile({ card, count, fresh, small }: { card: Card; count?: number; fresh?: number; small?: boolean }) {
+export function CardTile({ card, count, fresh, small, tag }: { card: Card; count?: number; fresh?: number; small?: boolean; tag?: string | undefined }) {
   return (
     <span className={`clay-card ${card}${small ? ' small' : ''}`}>
+      <span className="sym-wrap"><CardSymbol card={card} /></span>
       <span className="name">{t.cards[card]}</span>
+      {tag ? <span className="card-tag">{tag}</span> : null}
       {count !== undefined ? <b className="count">{count}</b> : null}
       {fresh ? <i className="fresh" title={t.newCardsTitle}>{t.newCards(fresh)}</i> : null}
     </span>
@@ -101,9 +210,21 @@ export function HandTray({ s, mode, handAtStart, send }: { s: SeatState; mode: M
         <div className="cards">
           {v.market.map((c, i) => {
             const ok = live && (s.legal?.market[i] ?? false);
+            const isWild = c === 'wild';
+            const wildTag = isWild && mode === 'turn' ? t.wildFullTurnTag : isWild && mode === 'second' ? t.wildNotSecondTag : undefined;
+            const tip = isWild
+              ? (mode === 'second' ? t.wildBlockedSecond : t.takeWildTurn)
+              : t.takeCard(t.cards[c]);
             return (
-              <button key={`${i}-${c}`} className={`card-button ${c}${ok ? '' : ' not-allowed'}`} data-market={i} disabled={!live} title={t.takeCard(t.cards[c])} onClick={() => send({ type: 'drawMarket', index: i })}>
-                <CardTile card={c} />
+              <button
+                key={`${i}-${c}`}
+                className={`card-button ${c}${ok ? '' : ' not-allowed'}`}
+                data-market={i}
+                disabled={!live}
+                title={tip}
+                onClick={() => send({ type: 'drawMarket', index: i })}
+              >
+                <CardTile card={c} tag={wildTag} />
               </button>
             );
           })}
@@ -196,6 +317,7 @@ export function TicketPanel({ s, onFocus, pinned, onPin, path, focus }: {
   return (
     <section className="panel tickets">
       <h2>{t.tickets}</h2>
+      {tickets.length > 0 && !active ? <p className="hint ticket-tip">{t.ticketsHint}</p> : null}
       <ul>
         {tickets.length === 0 ? <li className="hint">{t.ticketsNone}</li> : null}
         {tickets.map((id) => (
@@ -231,7 +353,7 @@ export function LogPanel({ s }: { s: SeatState }) {
         {lines.map((l, i) => (
           <li key={`${s.log.length - i}`}>
             <span className="dot" style={{ background: l.player ? colors.get(l.player) : 'transparent' }} />
-            {l.text}
+            <span>{l.text}</span>
           </li>
         ))}
       </ul>
@@ -282,9 +404,11 @@ export function TicketChoice({ s, keep, toggle, onFocus, onKeep, focus, path }: 
 }) {
   const me = s.view.me;
   const starting = s.view.phase === 'choosingTickets';
+  const enough = keep.size >= s.keepAtLeast;
   return (
     <div className="panel choose" role="dialog" aria-label={starting ? t.startingTickets : t.newTickets}>
       <h2>{starting ? t.startingTickets : t.newTickets}</h2>
+      <p className="hint">{t.keepAtLeast(s.keepAtLeast)}</p>
       <div className="ticket-cards">
         {me.pendingTickets.map((id) => (
           <label key={id} className={`ticket-card${keep.has(id) ? ' kept' : ''}`} data-ticket={id} onMouseEnter={() => onFocus(id)} onMouseLeave={() => onFocus(null)}>
@@ -296,13 +420,72 @@ export function TicketChoice({ s, keep, toggle, onFocus, onKeep, focus, path }: 
           </label>
         ))}
       </div>
-      <p className="hint">{t.keepAtLeast(s.keepAtLeast)}</p>
-      <button className="primary" data-action="keep" onClick={onKeep}>{t.keep(keep.size)}</button>
+      <button className="primary" data-action="keep" disabled={!enough} onClick={onKeep}>
+        {enough ? t.keep(keep.size) : t.keepNeedMore(s.keepAtLeast)}
+      </button>
     </div>
   );
 }
 
-export function EndScreen({ s, onHide }: { s: SeatState; onHide: () => void }) {
+export function ViewBar({
+  viewId,
+  onSelectView,
+  compactLabels,
+  onToggleLabels,
+  showStats,
+  statsRef,
+}: {
+  viewId: ViewId;
+  onSelectView: (id: ViewId) => void;
+  compactLabels: boolean;
+  onToggleLabels: () => void;
+  showStats: boolean;
+  statsRef: React.RefObject<HTMLElement | null>;
+}) {
+  return (
+    <div className="view-tools" data-panel="views">
+      <div className="view-group" role="group" aria-label="Camera views">
+        {VIEW_ORDER.map((id) => (
+          <button
+            key={id}
+            type="button"
+            data-view={id}
+            className={`view-btn${viewId === id ? ' active' : ''}`}
+            title={t.viewTitle(t.views[id], VIEWS[id].key)}
+            onClick={() => onSelectView(id)}
+          >
+            <span className="vkey">{VIEWS[id].key}</span>
+            {t.views[id]}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        className={`view-btn solo${compactLabels ? ' active' : ''}`}
+        data-action="labels"
+        title={t.labelsToggleTitle}
+        onClick={onToggleLabels}
+      >
+        {compactLabels ? t.labelsCompact : t.labelsAll}
+      </button>
+      {showStats ? <span className="stats" ref={statsRef} data-stats>…</span> : null}
+    </div>
+  );
+}
+
+export function EndScreen({
+  s,
+  lobbyReady,
+  onHide,
+  onPlayAgain,
+  onBackToLobby,
+}: {
+  s: SeatState;
+  lobbyReady: boolean;
+  onHide: () => void;
+  onPlayAgain: () => void;
+  onBackToLobby: () => void;
+}) {
   const scores = (s.final ?? []).slice().sort((a, b) => a.rank - b.rank);
   const winners = scores.filter((x) => x.rank === 1).map((x) => nameOf(s, x.player));
   return (
@@ -336,7 +519,17 @@ export function EndScreen({ s, onHide }: { s: SeatState; onHide: () => void }) {
             })}
           </tbody>
         </table>
-        <button className="ghost" onClick={onHide}>{t.showBoard}</button>
+        <div className="end-actions">
+          <button type="button" className="ghost" onClick={onHide}>{t.showBoard}</button>
+          <button
+            type="button"
+            className="primary"
+            data-action="again"
+            onClick={lobbyReady ? onBackToLobby : onPlayAgain}
+          >
+            {lobbyReady ? t.backToLobby : t.playAgain}
+          </button>
+        </div>
       </div>
     </div>
   );

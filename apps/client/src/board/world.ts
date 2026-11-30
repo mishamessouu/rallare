@@ -45,6 +45,10 @@ export interface World {
   tracks: Map<RouteId, Track>;
   /** The coloured top of every Slot, one instance per Slot, in the order of `slotRoutes`. */
   slotTops: Batch;
+  /** Unlit glowing rim under every Slot, shown for Lit routes, Ticket paths, and hovered/selected routes. */
+  slotHalos: Batch;
+  /** Unlit elevated beacon bar above every Slot, shown for Ticket paths and hovered/selected routes. */
+  pathBeacons: Batch;
   slotRoutes: RouteId[];
   wagons: Batch<WagonPiece>[];
   stations: Map<CityId, Point>;
@@ -130,6 +134,8 @@ export function buildWorld(map: GameMap): World {
   const wagonBins = new Map<Shape, WagonPiece[]>();
   const tops: Piece[] = [];
   const beds: Piece[] = [];
+  const halos: Piece[] = [];
+  const beacons: Piece[] = [];
   const slotRoutes: RouteId[] = [];
   const footprints: T.Matrix4[] = [];
 
@@ -213,6 +219,8 @@ export function buildWorld(map: GameMap): World {
     track.slots.forEach((s, i) => {
       beds.push({ x: s.x, y: LAND_TOP + 0.07, z: s.z, sx: TRACK.slotLength + 0.1, sy: 0.2, sz: TRACK.slotWidth + 0.1, color: grey ? GREY_BED : BED, heading: s.heading });
       tops.push({ x: s.x, y: LAND_TOP + 0.22, z: s.z, sx: TRACK.slotLength, sy: 0.3, sz: TRACK.slotWidth, color: ROUTE_CLAY[track.route.color], heading: s.heading });
+      halos.push({ x: s.x, y: LAND_TOP + 0.14, z: s.z, sx: TRACK.slotLength + 0.42, sy: 0.16, sz: TRACK.slotWidth + 0.42, color: '#ffe454', heading: s.heading });
+      beacons.push({ x: s.x, y: LAND_TOP + 0.52, z: s.z, sx: TRACK.slotLength * 0.94, sy: 0.15, sz: TRACK.slotWidth * 0.64, color: '#ffdf42', heading: s.heading });
       slotRoutes.push(track.route.id);
       const cs = Math.cos(s.heading);
       const sn = Math.sin(s.heading);
@@ -240,12 +248,27 @@ export function buildWorld(map: GameMap): World {
     group.add(mesh);
     return { mesh, pieces };
   }
+  function unlitInstanced(pieces: Piece[]): Batch {
+    const mesh = new T.InstancedMesh(GEOMETRY.block, new T.MeshBasicMaterial({ color: '#ffffff' }), pieces.length);
+    const color = new T.Color();
+    pieces.forEach((p, i) => {
+      mesh.setMatrixAt(i, matrixOf(p, 0, 0));
+      mesh.setColorAt(i, color.set(p.color));
+    });
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    return { mesh, pieces };
+  }
   for (const [shape, pieces] of statics) instanced(shape, pieces);
   instanced('block', beds);
   const slotTops = instanced('block', tops);
+  const slotHalos = unlitInstanced(halos);
+  const pathBeacons = unlitInstanced(beacons);
   const wagons = [...wagonBins].map(([shape, pieces]) => instanced(shape, pieces, true));
 
   // The land with a little sea around it. The Table's frame may fall under the panels.
   const bounds = new T.Box3(new T.Vector3(-30.2, -1.2, -15.2), new T.Vector3(30.4, 1.4, 17.3));
-  return { group, tracks, slotTops, slotRoutes, wagons, stations, bounds };
+  return { group, tracks, slotTops, slotHalos, pathBeacons, slotRoutes, wagons, stations, bounds };
 }

@@ -1,7 +1,9 @@
 // The 3D Board: draws the World, lights the Routes the server says are
-// legal, drops clay Wagons on claimed Routes, and turns a click on a Track
-// into a Route choice. React state never changes per frame: animation runs in
-// useFrame and writes to instance buffers and DOM nodes through refs.
+// legal, highlights the active Ticket path with unlit glowing beacons and
+// endpoint Station rings, drops clay Wagons on claimed Routes, provides five
+// fixed camera views, and turns a click on a Track into a Route choice.
+// React state never changes per frame: animation runs in useFrame and writes
+// to instance buffers and DOM nodes through refs.
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as T from 'three';
@@ -9,6 +11,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { CityId, PlayerId, RouteId } from '@rallare/engine';
 import { LAND_TOP } from './content.js';
 import { placeLabels, type LabelBox } from './labels.js';
+import { VIEWS, type ViewId } from './views.js';
 import { matrixOf, SLOT_TOP, slotAt, type World } from './world.js';
 
 export interface Rect { left: number; top: number; right: number; bottom: number }
@@ -22,15 +25,22 @@ export interface BoardProps {
   /** Lit routes: the Routes the server says this Player can claim now. */
   lit: ReadonlySet<RouteId>;
   selected: RouteId | null;
+  /** Optional Route hovered in the HUD (e.g. the Claimable routes list). */
+  externalHover: RouteId | null;
   /** The Routes a Player still needs for the Destination ticket they point at: the Ticket path. */
   path: ReadonlySet<RouteId>;
-  pathColor: string;
+  /** The two endpoint Cities of the focused or pinned Destination ticket. */
+  focusCities: ReadonlySet<CityId>;
+  /** The most recently claimed Route, subtly haloed so nobody misses the last move. */
+  lastClaim: RouteId | null;
   marks: TicketMark[];
   /** City label nodes, positioned here every time the camera moves. */
   labels: React.RefObject<Map<CityId, HTMLElement>>;
   /** The free part of the screen, not covered by panels: the camera fits the board into it. */
   freeRect: () => Rect;
-  /** Change it to put the camera back to the default view. */
+  /** Active fixed camera view preset. */
+  viewId: ViewId;
+  /** Increment to force the camera back to `viewId` after manual orbiting. */
   resetKey: number;
   /** A node to show frames per second and draw calls in, or null. */
   stats: React.RefObject<HTMLElement | null>;
@@ -43,11 +53,28 @@ export interface BoardProps {
 const DROP = { perSlot: 130, fall: 420, height: 2.6 };
 /** The longest Claim animation: six Slots. */
 const DROP_TOTAL = 6 * DROP.perSlot + DROP.fall;
-const LIT = new T.Color('#fff4c8');
-const HOVER = new T.Color('#ffffff');
+/** Smooth camera glide duration when switching fixed views. */
+const GLIDE_MS = 260;
+
+const LIT_TOP = new T.Color('#fff4c8');
+const HOVER_TOP = new T.Color('#ffffff');
+const DIM_TOP = new T.Color('#9ea796');
 const SHADE = new T.Color('#1d1410');
-const VIEW = new T.Vector3(0, 51, 39).normalize();
-const TARGET = new T.Vector3(0, -0.6, 1);
+
+const HALO_LIT = new T.Color('#ffe156');
+const HALO_SELECTED = new T.Color('#ffffff');
+const HALO_PATH = new T.Color('#ffb81c');
+const HALO_LAST = new T.Color('#fff2c2');
+const BEACON_PATH = new T.Color('#ffdf3d');
+const BEACON_ACTIVE = new T.Color('#ffffff');
+
+interface CameraPose {
+  pos: T.Vector3;
+  target: T.Vector3;
+  zoom: number;
+  shiftX: number;
+  shiftY: number;
+}
 
 interface BoardDebug {
   /** Where the middle Slot of a Track is on screen, in CSS pixels. */
@@ -78,7 +105,10 @@ export function Board(props: BoardProps) {
   const lastView = useRef(new T.Matrix4());
   const perf = useRef({ last: 0, count: 0 });
   const wasAnimating = useRef(false);
-  const view = useMemo(() => new T.Matrix4(), []);
+  const viewMat = useMemo(() => new T.Matrix4(), []);
+  const pose = useRef<CameraPose | null>(null);
+  const glide = useRef<{ from: CameraPose; to: CameraPose; started: number } | null>(null);
+  const mounted = useRef(false);
 
   // Start the Claim animation for Routes claimed since the last state. Routes already claimed on load just stand there.
   useEffect(() => {
@@ -92,34 +122,54 @@ export function Board(props: BoardProps) {
     invalidate();
   }, [props.claims, invalidate]);
 
-  useEffect(() => { dirty.current = true; invalidate(); }, [props.lit, props.selected, props.colors, props.marks, props.path, props.pathColor, invalidate]);
+  useEffect(() => {
+    dirty.current = true;
+    invalidate();
+  }, [props.lit, props.selected, props.externalHover, props.colors, props.marks, props.path, props.focusCities, props.lastClaim, invalidate]);
 
   useEffect(() => {
     const c = new OrbitControls(camera, gl.domElement);
     c.enableDamping = true;
-    c.minPolarAngle = 0.08;
-    c.maxPolarAngle = 1.05;
+    c.minPolarAngle = 0.06;
+    c.maxPolarAngle = 1.08;
     c.screenSpacePanning = true;
+    // User dragging cancels any view glide immediately so manual control always wins.
+    c.addEventListener('start', () => { glide.current = null; });
     // The Board draws only when something changes (frameloop "demand"). Moving the camera is a change.
     c.addEventListener('change', () => invalidate());
     controls.current = c;
     return () => c.dispose();
   }, [camera, gl, invalidate]);
 
-  // Fit the whole board into the free part of the screen: the default camera.
+  // Fit the active fixed view preset into the free rectangle of the screen.
   useEffect(() => {
     const cam = camera as T.OrthographicCamera;
     const free = latest.current.freeRect();
-    fitCamera(cam, world.bounds, size.width, size.height, free);
+    const targetPose = computeViewPose(cam, props.viewId, size.width, size.height, free);
+    const fullPose = props.viewId === 'full' ? targetPose : computeViewPose(cam, 'full', size.width, size.height, free);
     const c = controls.current;
     if (c) {
-      c.target.copy(TARGET);
-      c.minZoom = cam.zoom * 0.75;
-      c.maxZoom = cam.zoom * 5;
-      c.update();
+      c.minZoom = fullPose.zoom * 0.72;
+      c.maxZoom = fullPose.zoom * 5.5;
+    }
+    // Instant snap on first mount or resize; smooth glide when switching views.
+    if (!mounted.current || !pose.current) {
+      applyPose(cam, c, targetPose, size.width, size.height);
+      pose.current = clonePose(targetPose);
+      glide.current = null;
+      mounted.current = true;
+    } else {
+      const current: CameraPose = {
+        pos: cam.position.clone(),
+        target: c ? c.target.clone() : pose.current.target.clone(),
+        zoom: cam.zoom,
+        shiftX: pose.current.shiftX,
+        shiftY: pose.current.shiftY,
+      };
+      glide.current = { from: current, to: targetPose, started: performance.now() };
     }
     invalidate();
-  }, [camera, size.width, size.height, props.resetKey, world, invalidate]);
+  }, [camera, size.width, size.height, props.viewId, props.resetKey, world, invalidate]);
 
   // Pointer: hover lights a Route, a click picks it, and any click skips the Claim animation.
   useEffect(() => {
@@ -159,7 +209,12 @@ export function Board(props: BoardProps) {
       invalidate();
       latest.current.onHover(null, 0, 0);
     };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' || e.key === ' ') skip(); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === ' ') {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA') skip();
+      }
+    };
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerdown', start);
     canvas.addEventListener('pointerup', end);
@@ -176,6 +231,12 @@ export function Board(props: BoardProps) {
 
   function skip(): void {
     for (const [route, at] of claimedAt.current) if (at > -Infinity) claimedAt.current.set(route, -Infinity);
+    if (glide.current) {
+      const target = glide.current.to;
+      applyPose(camera as T.OrthographicCamera, controls.current, target, size.width, size.height);
+      pose.current = clonePose(target);
+      glide.current = null;
+    }
     dirty.current = true;
     invalidate();
   }
@@ -211,36 +272,125 @@ export function Board(props: BoardProps) {
   const base = useMemo(() => new T.Color(), []);
   const owner = useMemo(() => new T.Color(), []);
   const roof = useMemo(() => new T.Color(), []);
-  const pathColor = useMemo(() => new T.Color(), []);
+  const lerpPos = useMemo(() => new T.Vector3(), []);
+  const lerpTarget = useMemo(() => new T.Vector3(), []);
 
   useFrame(() => {
-    controls.current?.update();
     const p = latest.current;
     const now = performance.now();
+
+    // Smooth camera view transition.
+    if (glide.current) {
+      const g = glide.current;
+      const raw = Math.min(1, (now - g.started) / GLIDE_MS);
+      const t = 1 - (1 - raw) ** 3;
+      lerpPos.lerpVectors(g.from.pos, g.to.pos, t);
+      lerpTarget.lerpVectors(g.from.target, g.to.target, t);
+      const next: CameraPose = {
+        pos: lerpPos,
+        target: lerpTarget,
+        zoom: g.from.zoom + (g.to.zoom - g.from.zoom) * t,
+        shiftX: g.from.shiftX + (g.to.shiftX - g.from.shiftX) * t,
+        shiftY: g.from.shiftY + (g.to.shiftY - g.from.shiftY) * t,
+      };
+      applyPose(camera as T.OrthographicCamera, controls.current, next, size.width, size.height);
+      pose.current = clonePose(next);
+      if (raw >= 1) glide.current = null;
+      else invalidate();
+    } else {
+      controls.current?.update();
+    }
+
     const changed = dirty.current;
     const animating = running(now) > 0;
     // Ask for the next frame while Wagons fall. Otherwise the Board sleeps until the next change.
     if (animating) invalidate();
 
     if (dirty.current) {
-      // Lit routes stand a little higher and brighter; the one under the pointer or chosen, more so.
+      const activeHover = hover.current ?? p.externalHover;
+      const focusingPath = p.path.size > 0;
       const tops = world.slotTops;
+      const halos = world.slotHalos;
+      const beacons = world.pathBeacons;
+
       tops.pieces.forEach((piece, i) => {
         const route = world.slotRoutes[i]!;
+        const claimed = Boolean(p.claims[route]);
+        const isSelected = route === p.selected;
+        const isHovered = route === activeHover;
+        const isPath = p.path.has(route);
+        const isLit = p.lit.has(route);
+        const isLast = route === p.lastClaim && claimed;
+
         base.set(piece.color);
         let lift = 0;
-        if (route === p.selected) { base.lerp(LIT, 0.65); lift = 0.18; }
-        else if (p.path.has(route)) { base.lerp(pathColor.set(p.pathColor), 0.85); lift = 0.24; }
-        else if (p.lit.has(route)) {
-          const strong = route === hover.current;
-          base.lerp(LIT, strong ? 0.7 : 0.3);
-          lift = strong ? 0.18 : 0.08;
-        } else if (route === hover.current && !p.claims[route]) base.lerp(HOVER, 0.25);
+        let haloScale = 0;
+        let haloLift = 0;
+        let haloCol: T.Color = HALO_LIT;
+        let beaconScale = 0;
+        let beaconCol: T.Color = BEACON_PATH;
+
+        if (isSelected) {
+          base.lerp(LIT_TOP, 0.55);
+          lift = 0.2;
+          haloScale = 1.12;
+          haloLift = 0.16;
+          haloCol = HALO_SELECTED;
+          beaconScale = 1.05;
+          beaconCol = BEACON_ACTIVE;
+        } else if (isPath) {
+          // Ticket path leaps off the board with a high-contrast golden halo + elevated unlit beacon.
+          base.lerp(BEACON_PATH, 0.45);
+          lift = 0.22;
+          haloScale = 1.14;
+          haloLift = 0.16;
+          haloCol = HALO_PATH;
+          beaconScale = 1.0;
+          beaconCol = BEACON_PATH;
+        } else if (isLit) {
+          // Every claimable Route gets an unmistakable bright golden glow rim; hovering pops it bright white.
+          base.lerp(LIT_TOP, isHovered ? 0.65 : 0.25);
+          lift = isHovered ? 0.2 : 0.1;
+          haloScale = isHovered ? 1.14 : 1.0;
+          haloLift = isHovered ? 0.16 : 0.08;
+          haloCol = isHovered ? HALO_SELECTED : HALO_LIT;
+          if (isHovered) {
+            beaconScale = 1.0;
+            beaconCol = BEACON_ACTIVE;
+          }
+        } else if (isHovered && !claimed) {
+          base.lerp(HOVER_TOP, 0.35);
+          lift = 0.06;
+          haloScale = 0.96;
+          haloLift = 0.04;
+          haloCol = HALO_LAST;
+        } else if (isLast && !focusingPath) {
+          haloScale = 1.04;
+          haloLift = 0.04;
+          haloCol = HALO_LAST;
+        } else if (focusingPath && !claimed) {
+          // Gently mute unrelated unclaimed tracks so the focused Ticket path stands out clearly.
+          base.lerp(DIM_TOP, 0.48);
+        }
+
         tops.mesh.setColorAt(i, base);
         tops.mesh.setMatrixAt(i, matrixOf(piece, lift));
+
+        const haloPiece = halos.pieces[i]!;
+        halos.mesh.setMatrixAt(i, matrixOf(haloPiece, haloLift, haloScale));
+        if (haloScale > 0) halos.mesh.setColorAt(i, haloCol);
+
+        const beaconPiece = beacons.pieces[i]!;
+        beacons.mesh.setMatrixAt(i, matrixOf(beaconPiece, lift * 0.5, beaconScale));
+        if (beaconScale > 0) beacons.mesh.setColorAt(i, beaconCol);
       });
+
       tops.mesh.instanceMatrix.needsUpdate = true;
       if (tops.mesh.instanceColor) tops.mesh.instanceColor.needsUpdate = true;
+      halos.mesh.instanceMatrix.needsUpdate = true;
+      if (halos.mesh.instanceColor) halos.mesh.instanceColor.needsUpdate = true;
+      beacons.mesh.instanceMatrix.needsUpdate = true;
+      if (beacons.mesh.instanceColor) beacons.mesh.instanceColor.needsUpdate = true;
     }
 
     // One more pass after the last animation ends puts every Wagon exactly in its Slot.
@@ -279,9 +429,9 @@ export function Board(props: BoardProps) {
 
     // Move the City labels only when the camera moved.
     camera.updateMatrixWorld();
-    view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    if (changed || !view.equals(lastView.current) || labelsStale(p.labels.current)) {
-      lastView.current.copy(view);
+    viewMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    if (changed || !viewMat.equals(lastView.current) || labelsStale(p.labels.current)) {
+      lastView.current.copy(viewMat);
       const boxes: LabelBox[] = [];
       const anchor = new T.Vector3();
       for (const [city, at] of world.stations) {
@@ -329,6 +479,7 @@ export function Board(props: BoardProps) {
       <directionalLight position={[13, 8, -15]} color="#fff8c9" intensity={0.7} />
       <primitive object={world.group} />
       {props.marks.map((m) => <Flag key={m.city} at={world.stations.get(m.city)} color={m.color} />)}
+      {[...props.focusCities].map((city) => <BeaconRing key={`ring-${city}`} at={world.stations.get(city)} />)}
     </>
   );
 }
@@ -345,48 +496,90 @@ function Flag({ at, color }: { at: { x: number; z: number } | undefined; color: 
   if (!at) return null;
   return (
     <group position={[at.x + 0.42, LAND_TOP, at.z - 0.42]}>
-      <mesh castShadow position={[0, 0.8, 0]}>
-        <cylinderGeometry args={[0.035, 0.035, 1.6, 6]} />
+      <mesh castShadow position={[0, 0.85, 0]}>
+        <cylinderGeometry args={[0.04, 0.04, 1.7, 6]} />
         <meshStandardMaterial color="#6d4c33" roughness={0.7} />
       </mesh>
-      <mesh castShadow position={[0.27, 1.38, 0]}>
-        <boxGeometry args={[0.5, 0.36, 0.06]} />
-        <meshStandardMaterial color={color} roughness={0.6} />
+      <mesh castShadow position={[0.3, 1.45, 0]}>
+        <boxGeometry args={[0.56, 0.38, 0.06]} />
+        <meshStandardMaterial color={color} roughness={0.55} />
       </mesh>
     </group>
   );
 }
 
-/**
- * Point the camera at the board from the default angle and zoom so the whole
- * board fills the free rectangle. The view offset moves the picture into
- * that rectangle without moving the camera, so orbiting still turns around
- * the board's centre.
- */
-function fitCamera(cam: T.OrthographicCamera, bounds: T.Box3, width: number, height: number, free: Rect): void {
-  cam.position.copy(TARGET).addScaledVector(VIEW, 60);
+/** High-contrast unlit golden beacon ring around a focused Destination ticket's endpoint Station. */
+function BeaconRing({ at }: { at: { x: number; z: number } | undefined }) {
+  if (!at) return null;
+  return (
+    <group position={[at.x, LAND_TOP + 0.28, at.z]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh>
+        <ringGeometry args={[0.78, 1.24, 24]} />
+        <meshBasicMaterial color="#ffd838" side={T.DoubleSide} />
+      </mesh>
+      <mesh position={[0, 0, 0.02]}>
+        <ringGeometry args={[0.62, 0.84, 24]} />
+        <meshBasicMaterial color="#ffffff" side={T.DoubleSide} />
+      </mesh>
+    </group>
+  );
+}
+
+function clonePose(p: CameraPose): CameraPose {
+  return { pos: p.pos.clone(), target: p.target.clone(), zoom: p.zoom, shiftX: p.shiftX, shiftY: p.shiftY };
+}
+
+function applyPose(cam: T.OrthographicCamera, c: OrbitControls | null, p: CameraPose, width: number, height: number): void {
+  cam.position.copy(p.pos);
   cam.up.set(0, 1, 0);
-  cam.lookAt(TARGET);
-  cam.zoom = 1;
-  cam.clearViewOffset();
+  cam.lookAt(p.target);
+  cam.zoom = p.zoom;
+  cam.setViewOffset(width, height, -p.shiftX, -p.shiftY, width, height);
   cam.updateProjectionMatrix();
-  cam.updateMatrixWorld();
+  if (c) {
+    c.target.copy(p.target);
+    c.update();
+  }
+}
+
+/**
+ * Compute the camera pose that frames a ViewPreset tightly inside the free screen
+ * rectangle. Uses setViewOffset so orbiting still turns around the view centre.
+ */
+function computeViewPose(cam: T.OrthographicCamera, viewId: ViewId, width: number, height: number, free: Rect): CameraPose {
+  const preset = VIEWS[viewId];
+  const target = new T.Vector3((preset.minX + preset.maxX) / 2, -0.4, (preset.minZ + preset.maxZ) / 2);
+  const dir = new T.Vector3(preset.dir[0], preset.dir[1], preset.dir[2]).normalize();
+  const pos = target.clone().addScaledVector(dir, 60);
+
+  const probe = cam.clone();
+  probe.position.copy(pos);
+  probe.up.set(0, 1, 0);
+  probe.lookAt(target);
+  probe.zoom = 1;
+  probe.clearViewOffset();
+  probe.updateProjectionMatrix();
+  probe.updateMatrixWorld();
+
   let minX = Infinity; let maxX = -Infinity; let minY = Infinity; let maxY = -Infinity;
   const v = new T.Vector3();
-  for (const x of [bounds.min.x, bounds.max.x]) for (const y of [bounds.min.y, bounds.max.y]) for (const z of [bounds.min.z, bounds.max.z]) {
-    v.set(x, y, z).project(cam);
-    const px = ((v.x + 1) / 2) * width;
-    const py = ((1 - v.y) / 2) * height;
-    minX = Math.min(minX, px); maxX = Math.max(maxX, px); minY = Math.min(minY, py); maxY = Math.max(maxY, py);
+  for (const x of [preset.minX, preset.maxX]) {
+    for (const y of [-0.6, 1.4]) {
+      for (const z of [preset.minZ, preset.maxZ]) {
+        v.set(x, y, z).project(probe);
+        const px = ((v.x + 1) / 2) * width;
+        const py = ((1 - v.y) / 2) * height;
+        minX = Math.min(minX, px); maxX = Math.max(maxX, px);
+        minY = Math.min(minY, py); maxY = Math.max(maxY, py);
+      }
+    }
   }
   const freeW = Math.max(100, free.right - free.left);
   const freeH = Math.max(100, free.bottom - free.top);
-  const zoom = Math.min(freeW / (maxX - minX), freeH / (maxY - minY)) * 0.98;
+  const zoom = Math.min(freeW / Math.max(1, maxX - minX), freeH / Math.max(1, maxY - minY)) * preset.fill;
   const cx = width / 2 + ((minX + maxX) / 2 - width / 2) * zoom;
   const cy = height / 2 + ((minY + maxY) / 2 - height / 2) * zoom;
   const shiftX = (free.left + free.right) / 2 - cx;
   const shiftY = (free.top + free.bottom) / 2 - cy;
-  cam.zoom = zoom;
-  cam.setViewOffset(width, height, -shiftX, -shiftY, width, height);
-  cam.updateProjectionMatrix();
+  return { pos, target, zoom, shiftX, shiftY };
 }

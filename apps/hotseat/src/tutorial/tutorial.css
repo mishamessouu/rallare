@@ -1,0 +1,23 @@
+/* The tutorial page: the coach panel and the light on the part of the table a step names. */
+.tutorial .side { width: 430px; }
+.bar .bar-end { margin-left: auto; display: flex; gap: 10px; align-items: center; white-space: nowrap; }
+.bar .leave { color: var(--muted); }
+.panel.coach { border: 3px solid #e0a800; background: #fffbea; font-size: 15px; }
+.panel.coach h2 { font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--ink); margin-bottom: 4px; }
+.panel.coach p { margin: 6px 0; }
+.panel.coach ul { margin: 6px 0; padding-left: 20px; }
+.panel.coach li { margin: 3px 0; }
+.panel.coach .buttons { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+.coach-hint { background: #fff0c2; border-left: 4px solid #e0a800; padding: 4px 8px; margin: 8px 0 0; font-weight: 600; }
+a.button { display: inline-block; text-decoration: none; border-radius: 6px; padding: 6px 12px; }
+a.button.primary { background: #1f5f3a; color: #fff; font-weight: 600; }
+.coach-lit { outline: 4px solid #ffd400; outline-offset: 2px; box-shadow: 0 0 0 7px rgba(255, 212, 0, .35); animation: coach-pulse 1.4s ease-in-out infinite; }
+.panel.coach-lit { border-radius: 10px; }
+@keyframes coach-pulse { 50% { outline-color: #ffb300; box-shadow: 0 0 0 3px rgba(255, 212, 0, .2); } }
+.coach-scores { font-size: 14px; margin: 8px 0; }
+.coach-scores .total { font-size: 16px; }
+@media (prefers-reduced-motion: reduce) { .coach-lit { animation: none; } }
+.ticket-choice .pts { margin-left: auto; }
+.suggest { font-size: 12px; font-weight: 700; padding: 0 6px; border-radius: 4px; min-width: 52px; text-align: center; }
+.suggest.keep { background: #1f5f3a; color: #fff; }
+.suggest.return { background: #ddd; color: #444; }

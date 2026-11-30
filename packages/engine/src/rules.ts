@@ -39,3 +39,23 @@ export const DEFAULT_RULES: RulesConfig = {
   longestLineBonus: 10,
   routePoints: { 1: 1, 2: 2, 3: 4, 4: 7, 5: 10, 6: 15 },
 };
+
+/**
+ * Rule numbers that are not tunable: they are part of what the game is.
+ * Exported so that the Board can state them without typing them into text.
+ */
+export interface FixedRules {
+  readonly drawsPerTurn: number;
+  readonly minPlayers: number;
+  readonly maxPlayers: number;
+  readonly playersForBothDoubleRoutes: number;
+}
+
+export const FIXED_RULES: FixedRules = {
+  /** Train cards one Turn may draw. */
+  drawsPerTurn: 2,
+  minPlayers: 2,
+  maxPlayers: 4,
+  /** With fewer Players than this, claiming one Route of a Double route closes the other. */
+  playersForBothDoubleRoutes: 4,
+};

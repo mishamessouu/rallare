@@ -83,7 +83,7 @@ export class Host {
       case 'cardDrawn':
         line(e.player, e.card === 'hidden' || e.from === 'deck' ? LOG.deckCard(this.name(e.player)) : LOG.marketCard(this.name(e.player), e.card));
         break;
-      case 'marketReset': line(null, LOG.marketReset()); break;
+      case 'marketReset': line(null, LOG.marketReset(this.state.rules.marketWildLimit)); break;
       case 'routeClaimed': line(e.player, LOG.claimed(this.name(e.player), this.routeName(e.routeId), e.points)); break;
       case 'ticketsDrawn': line(e.player, LOG.ticketsDrawn(this.name(e.player), e.count)); break;
       case 'ticketsKept': line(e.player, LOG.ticketsKept(this.name(e.player), e.count)); break;

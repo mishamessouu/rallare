@@ -5,8 +5,9 @@ import { CARD_COLORS, score, type Action, type Card, type Hand, type PlayerId, t
 import { escapeXml as esc, US_MAP } from '@rallare/maps';
 import { renderBoard } from './board.js';
 import { Host } from './host.js';
-import { CARD_NAMES, RULE_ERRORS } from './messages.js';
+import { CARD_NAMES, HELP, RULE_ERRORS } from './messages.js';
 import { bestTry, paymentOptions, type Payment } from './payment.js';
+import { helpLinks, installRulesCard } from './rules-card.js';
 import './style.css';
 
 const PLAYER_COLORS = [
@@ -86,6 +87,7 @@ function startScreen(): string {
   return `<div class="start">
     <h1>Rallare: hot seat</h1>
     <p>Two to four Players share this screen. The ${esc(US_MAP.name)} Map, the real rules.</p>
+    <a class="learn-link" href="tutorial.html" data-learn>${esc(HELP.learn)}</a>
     <div class="seats">${rows}</div>
     <div class="seed-row">
       <label>Seed <input type="number" data-seed value="${ui.seed}"></label>
@@ -223,6 +225,7 @@ function header(v: PlayerView, mode: Mode): string {
     <span class="who"><span class="dot"></span>${esc(v.me.name)}</span>
     <span class="instruction" data-instruction>${INSTRUCTIONS[mode]}</span>
     ${final}${starting}
+    ${helpLinks()}
     ${ui.error ? `<span class="error" role="alert" data-error>${esc(ui.error)}</span>` : ''}
   </header>`;
 }
@@ -519,4 +522,5 @@ app.addEventListener('mouseout', (e) => {
   for (const node of app.querySelectorAll('.hl')) node.classList.remove('hl');
 });
 
+installRulesCard();
 render();

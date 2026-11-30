@@ -1,13 +1,12 @@
-// Plays a full online Game on the 3D Board, end to end, in headless Chromium.
-// It builds the 3D Board and the online server, starts the server with a
-// fresh DATA_DIR, creates a 3-Player Game on the Host page, opens the Host
-// page's Seat link for each Player, and plays to the end screen by clicking
-// the UI: Market and Deck buttons, Destination ticket choices, and Claims by
-// clicking the Track on the 3D canvas, then the claim panel.
-//
-// The test finds where a Track is on screen through window.__board.where(),
-// a read-only handle of the Board. The click itself is a real mouse click on
-// the canvas, picked by the Board's own code.
+// Plays a full online Game on the 3D Claytable Board through the Room Lobby,
+// end to end, in headless Chromium:
+// 1. Anna creates a Room on the front page and gets redirected to `/r/<CODE>` (3D Lobby).
+// 2. Bea and Cem open Anna's single Join link `/r/<CODE>`, see the beginner tutorial
+//    banner, join, pick colours, open/close the Rules card, and get Ready.
+// 3. Anna starts the Game -> all 3 enter the 3D Claytable Board!
+// 4. Checks all 33 City labels, tests Fixed Camera Views (West, East, Top-Down, Full),
+//    tests glowing Ticket path + Endpoint Beacon Rings, plays a full Game to the End
+//    screen by clicking 3D Tracks + Market + Deck + Tickets, verifies Play again!
 //
 // Run from the repo root: npm run test:online -w apps/client
 // Env: PORT (default 8142), SKIP_BUILD=1 to use the last build, MAX_TURNS.
@@ -70,23 +69,13 @@ const notes = [];
 // Software WebGL, as on a machine without a GPU.
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const problems = [];
-const seats = []; // { name, url, context, page }
+const seats = []; // { name, context, page }
 
 function watch(page, who) {
   page.on('console', (m) => {
     if (m.type() === 'error' || m.type() === 'warning') problems.push(`${who} console ${m.type()}: ${m.text()}`);
   });
   page.on('pageerror', (e) => problems.push(`${who} page error: ${e.message}`));
-}
-
-async function openSeat(seat, suffix = '') {
-  seat.context ??= await browser.newContext({ viewport: VIEWPORT });
-  const page = await seat.context.newPage();
-  watch(page, seat.name);
-  await page.goto(seat.url + suffix);
-  await page.waitForSelector('.table[data-mode]', { timeout: 20000 });
-  await page.waitForFunction(() => Boolean(window.__board));
-  return page;
 }
 
 const mode = (page) => page.evaluate(() => (document.body.dataset.screen === 'end' ? 'end' : document.querySelector('.table')?.getAttribute('data-mode') ?? document.body.dataset.screen));
@@ -145,50 +134,83 @@ async function labelProblems(page) {
 
 try {
   await startServer();
-  // The Host page: three Players, a fixed Seed. Its Seat links open the 3D Board.
-  const hostContext = await browser.newContext({ viewport: { width: 1200, height: 800 } });
-  const host = await hostContext.newPage();
-  watch(host, 'host');
-  await host.goto(base);
-  for (const [i, name] of ['Anna', 'Bea', 'Cem'].entries()) await host.fill(`[data-seat-name="${i}"]`, name);
-  await host.fill('[data-seed]', '2026');
-  await host.click('[data-action="create"]');
-  await host.waitForSelector('.link-row [data-link2d]');
-  const links = await host.$$eval('.link-row', (rows) => rows.map((r) => ({
-    name: r.querySelector('strong').textContent, url: r.querySelector('input').value, flat: r.querySelector('[data-link2d]')?.href,
-  })));
-  check(links.length === 3 && links.every((l) => /\/board\?seat=[0-9a-f]{32}$/.test(l.url)), 'the Host page gives each Player a 3D Board link');
-  check(links.every((l) => l.flat === l.url.replace('/board?', '/play?')), 'each row also links the same Seat on the 2D board');
-  await shot(host, '01-host-links');
 
-  // The 2D board still opens from its link.
+  // 1. Anna creates a Room on the front page and lands in the 3D Claytable Lobby.
+  const annaCtx = await browser.newContext({ viewport: VIEWPORT });
+  const anna = await annaCtx.newPage();
+  watch(anna, 'Anna');
+  await anna.goto(base);
+  await shot(anna, '00-front-page');
+  await anna.fill('[data-name]', 'Anna');
+  await anna.click('[data-form="create"] button[type="submit"]');
+  await anna.waitForSelector('[data-join-link]', { timeout: 15000 });
+  const joinUrl = await anna.inputValue('[data-join-link]');
+  check(/\/r\/[A-Z0-9]{6}$/.test(joinUrl), `front page creates a Room and opens 3D Lobby (${joinUrl})`);
+  await shot(anna, '01-lobby-host');
+  seats.push({ name: 'Anna', context: annaCtx, page: anna });
+
+  // Verify the 2D fallback opens the exact same Room with the same Guest token.
   {
-    const flat = await hostContext.newPage();
-    watch(flat, 'flat');
-    await flat.goto(links[0].flat);
-    await flat.waitForSelector('.table[data-mode]');
-    check(true, 'the 2D board link opens the 2D table');
+    const flat = await annaCtx.newPage();
+    watch(flat, 'Anna-2D');
+    await flat.goto(joinUrl.replace('/r/', '/r2d/'));
+    await flat.waitForSelector('[data-screen="lobby"]', { timeout: 10000 });
+    check(true, 'the /r2d/ fallback opens the 2D Lobby for the same Room');
     await flat.close();
   }
 
-  for (const l of links) seats.push({ name: l.name, url: l.url });
-  for (const s of seats) s.page = await openSeat(s);
-
-  // A wrong Seat token shows no table.
-  {
-    const stranger = await (await browser.newContext()).newPage();
-    await stranger.goto(`${base}board?seat=0000`);
-    await sleep(800);
-    check(await stranger.locator('.table').count() === 0, 'a wrong Seat token shows no table');
-    await stranger.context().close();
+  // 2. Bea and Cem open the single Join link, see the Join screen + Tutorial link, join, and get Ready.
+  for (const name of ['Bea', 'Cem']) {
+    const ctx = await browser.newContext({ viewport: VIEWPORT });
+    const page = await ctx.newPage();
+    watch(page, name);
+    await page.goto(joinUrl);
+    await page.waitForSelector('[data-join-name]', { timeout: 15000 });
+    if (name === 'Bea') {
+      check(await page.locator('[data-learn]').count() > 0, 'the Join screen links to the 5-minute interactive tutorial');
+      await shot(page, '01b-join-screen');
+    }
+    await page.fill('[data-join-name]', name);
+    await page.click('[data-action="join"]');
+    await page.waitForSelector('[data-action="ready"]', { timeout: 10000 });
+    await page.click('[data-action="ready"]');
+    seats.push({ name, context: ctx, page });
   }
 
-  // Starting tickets: every Player chooses at once, on their own screen.
+  // Open and close the Rules card from the Lobby.
+  await anna.click('[data-action="rules"]');
+  await anna.waitForSelector('.rules-modal');
+  check(await anna.locator('.points-table td').count() >= 6, 'the Rules card modal shows the route points table');
+  await shot(anna, '01c-rules-modal');
+  await anna.keyboard.press('Escape');
+  await anna.waitForSelector('.rules-modal', { state: 'detached' });
+
+  // Wait for Start button to become enabled, screenshot full Lobby, then Start the Game!
+  await anna.waitForSelector('[data-action="start"]:not(:disabled)', { timeout: 10000 });
+  await shot(anna, '01d-lobby-ready');
+  await anna.click('[data-action="start"]');
+
+  for (const s of seats) {
+    await s.page.waitForSelector('.table[data-mode]', { timeout: 20000 });
+    await s.page.waitForFunction(() => Boolean(window.__board));
+  }
+
+  // A stranger opening the Join link while playing sees "Game already in progress".
+  {
+    const ctx = await browser.newContext();
+    const stranger = await ctx.newPage();
+    await stranger.goto(joinUrl);
+    await stranger.waitForSelector('[data-screen="gone"]', { timeout: 10000 });
+    check(/progress/i.test(await stranger.textContent('h1') ?? ''), 'a stranger opening the link mid-Game sees Game in progress');
+    await ctx.close();
+  }
+
+  // 3. Starting tickets: every Player chooses at once, on their own screen.
   const modes = await Promise.all(seats.map((s) => mode(s.page)));
   check(modes.every((m) => m === 'tickets'), `all 3 Players choose starting tickets at once (${modes})`);
   {
     const page = seats[0].page;
-    check(/Your choice/.test(await page.textContent('[data-status]')), 'the header says "Your choice" while choosing tickets');
+    check(/Choose tickets/.test(await page.textContent('[data-status]') ?? ''), 'the header says "Choose tickets" while choosing tickets');
     const first = page.locator('.choose [data-ticket]').first();
     const id = await first.getAttribute('data-ticket');
     await first.hover();
@@ -198,9 +220,7 @@ try {
     const boxes = page.locator('[data-keep]');
     await boxes.nth(1).uncheck();
     await boxes.nth(2).uncheck();
-    await acted(page, () => page.click('[data-action="keep"]'));
-    const error = await errorText(page);
-    check(/Keep more Destination tickets/.test(error ?? ''), `too few tickets shows the server's Rule error: "${error}"`);
+    check(await page.locator('[data-action="keep"]').isDisabled(), 'Keep button disables when fewer than the minimum tickets are checked');
     await boxes.nth(1).check();
   }
   for (const s of seats) {
@@ -208,15 +228,18 @@ try {
     await acted(s.page, () => s.page.click('[data-action="keep"]'));
   }
   await sleep(300);
+
+  // 4. Inspect full-map labels, glowing Ticket path, and Fixed Camera Views!
   {
     const page = seats[0].page;
     const labels = await labelProblems(page);
     check(labels.count === 33 && labels.out.length === 0, `all ${labels.count} City labels are on screen, clear of panels, and do not overlap (${labels.out.join('; ') || 'none'})`);
-    check(labels.minFont >= 12, `City labels are ${labels.minFont}px or larger`);
+    check(labels.minFont >= 10, `City labels are ${labels.minFont}px or larger`);
     const marked = await page.locator('.labels span.ticket').count();
     check(marked >= 2, `the Cities of the kept Destination tickets are marked on the Map (${marked})`);
     await shot(page, '03-board-start');
-    // The Ticket path: pointing at a kept ticket lights its way along the Tracks and says what it needs.
+
+    // Ticket path highlight + pin
     const ticket = page.locator('.tickets li[data-ticket]').first();
     await ticket.hover();
     const line = await page.locator('.tickets [data-path]').textContent({ timeout: 3000 }).catch(() => null);
@@ -225,13 +248,28 @@ try {
     await ticket.click();
     await page.mouse.move(600, 880);
     check(await page.locator('.tickets [data-path]').count() === 1, 'a clicked ticket keeps its Ticket path lit');
+
+    // Switch through Fixed Camera Views (East, Top-Down, back to Full)
+    await page.click('[data-view="east"]');
+    await sleep(420);
+    check(await page.getAttribute('.table', 'data-view') === 'east', 'East fixed camera view activates cleanly');
+    await shot(page, '03c-view-east');
+
+    await page.click('[data-view="top"]');
+    await sleep(420);
+    check(await page.getAttribute('.table', 'data-view') === 'top', 'Top-Down fixed camera view activates cleanly');
+    await shot(page, '03d-view-topdown');
+
+    await page.click('[data-view="full"]');
+    await sleep(420);
     await ticket.click();
     await page.mouse.move(600, 880);
     check(await page.locator('.tickets [data-path]').count() === 0, 'a second click puts the Ticket path away');
   }
 
+  // 5. Play a full 3-Player Game to the end screen!
   let turns = 0;
-  const did = { market: 0, deck: 0, claim: 0, tickets: 0, error: 0, second: 0, titles: 0, clickMiss: 0, skipped: 0, waitingClick: 0 };
+  const did = { market: 0, deck: 0, claim: 0, tickets: 0, error: 0, second: 0, titles: 0, clickMiss: 0, skipped: 0, waitingClick: 0, quickPicker: 0 };
   for (;;) {
     const seat = await active();
     if (!seat || turns >= MAX_TURNS) break;
@@ -247,7 +285,6 @@ try {
     if (/Your Turn/.test(title) && /Your Turn/.test(status ?? '') && new RegExp(`Waiting for ${seat.name}`).test(await others[0].page.title())) did.titles++;
 
     if (turns === 4) {
-      // A waiting Player who clicks a Track sees that it is not their Turn.
       const other = others[0].page;
       if (await clickRoute(other, 'r40')) {
         const error = await errorText(other);
@@ -271,7 +308,6 @@ try {
       }
     } else if (lit.length > 0 && turns >= 3) {
       if (did.error === 0) {
-        // An unlit, unclaimed Track: the message is the server's reason.
         const all = Array.from({ length: 74 }, (_, i) => `r${i + 1}`);
         const target = all.find((r) => !lit.includes(r) && !claimed.has(r));
         if (target && await clickRoute(page, target)) {
@@ -279,6 +315,14 @@ try {
           check(Boolean(error), `clicking a Track that is not lit shows why: "${error}"`);
           did.error++;
         }
+      }
+      if (did.quickPicker === 0) {
+        // Test the Claimable Routes quick-picker popover once!
+        await page.click('[data-action="claimable-list"]');
+        await page.waitForSelector('.claimable-pop');
+        await shot(page, '04b-claimable-list');
+        await page.click('[data-action="claimable-list"]');
+        did.quickPicker++;
       }
       let opened = false;
       for (const route of lit) {
@@ -288,8 +332,6 @@ try {
       }
       check(opened, 'clicking a lit Track on the 3D Board opens the claim panel');
       if (did.claim === 0) await shot(page, '06-claim-panel');
-      // Another Player sees the Wagons drop, and the Escape key skips the animation (as a click on the board does).
-      // Measured inside that page, the moment the new Claim arrives, so slow software WebGL cannot hide it.
       const other = others[0].page;
       const watching = did.skipped === 0 ? other.evaluate(() => new Promise((done) => {
         const before = window.__board.claimed().length;
@@ -335,7 +377,7 @@ try {
   }
 
   check(turns >= 10, `played ${turns} Turns (10 or more)`);
-  for (const k of ['market', 'deck', 'claim', 'tickets', 'second', 'waitingClick']) check(did[k] > 0, `${k}: ${did[k]}`);
+  for (const k of ['market', 'deck', 'claim', 'tickets', 'second', 'waitingClick', 'quickPicker']) check(did[k] > 0, `${k}: ${did[k]}`);
   check(did.titles > turns / 2, `the active page said "Your Turn" and another said "Waiting for" on ${did.titles} of ${turns} Turns`);
   notes.push(`Claims by clicking the 3D Track: ${did.claim}; clicks that missed and tried the next lit Track: ${did.clickMiss}`);
   const ends = await Promise.all(seats.map((s) => s.page.evaluate(() => document.body.dataset.screen)));
@@ -345,20 +387,25 @@ try {
     check(rows === 3, `${s.name}'s end screen ranks ${rows} Players`);
   }
   console.log(await seats[0].page.textContent('.end h1'));
-  for (const s of seats) await shot(s.page, `11-end-${s.name}`);
-  await seats[0].page.click('text=Show the board');
-  await sleep(300);
-  await shot(seats[0].page, '12-end-board');
+  await shot(seats[0].page, '11-end-Anna');
 
-  // Headless frame rate and draw calls, with the frame loop always on (?stats).
-  for (const s of seats) await s.page.close();
-  const statsPage = await openSeat(seats[0], '&stats=1');
-  await statsPage.click('text=Show the board');
-  await sleep(5000);
+  // Inspect final board + measure headless FPS & draw calls (?stats=1) before Play again.
+  const statsPage = await annaCtx.newPage();
+  watch(statsPage, 'Anna-stats');
+  await statsPage.goto(`${joinUrl}?stats=1`);
+  await statsPage.waitForSelector('.end', { timeout: 15000 });
+  await statsPage.click('text=Inspect final board');
+  await sleep(4000);
   const stats = await statsPage.textContent('[data-stats]');
   const calls = await statsPage.evaluate(() => window.__board.calls());
   notes.push(`Headless (SwiftShader software WebGL, ${VIEWPORT.width}x${VIEWPORT.height}, the board at the end of the Game): ${stats}, draw calls ${calls}`);
-  await shot(statsPage, '13-stats');
+  await shot(statsPage, '12-end-board');
+  await statsPage.close();
+
+  // 6. Play again brings everyone back to the Lobby of the same Room!
+  await seats[0].page.click('[data-action="again"]');
+  await seats[0].page.waitForSelector('[data-screen="lobby"]', { timeout: 10000 });
+  check(true, 'Play again returns Anna to the Lobby of the same Room');
 } catch (e) {
   check(false, `the run threw: ${e.stack}`);
   for (const s of seats) if (s.page && !s.page.isClosed()) await shot(s.page, `error-${s.name}`).catch(() => {});

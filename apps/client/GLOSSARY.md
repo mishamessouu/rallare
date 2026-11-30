@@ -86,3 +86,18 @@ _Avoid_: curtain, lock screen
 **Lit route**:
 A Route that the current Player can claim now with the Train cards in hand.
 _Avoid_: legal route, highlighted route
+
+**Tutorial**:
+A short Game on the real Rules, from a fixed Seed, that teaches a first-time
+Player every rule by playing it. Each step says what to do and lights up where.
+_Avoid_: onboarding, walkthrough, demo
+
+**Tutorial script**:
+The Tutorial as data: its Seed and its steps, each with its words, what it
+lights up, the Action the learner takes, and checks on the Game state.
+_Avoid_: lesson plan, scenario
+
+**Rules card**:
+Every rule on one screen, open at any time in a Game. Its numbers come from
+the rules config.
+_Avoid_: cheat sheet, help page, rulebook
