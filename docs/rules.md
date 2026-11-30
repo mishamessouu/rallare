@@ -94,6 +94,10 @@ The engine needs an answer for each of these. We picked the smallest safe one.
 - **Empty ticket pile:** you cannot draw destination tickets.
 - **Drawn tickets come first:** after you draw destination tickets, you must
   choose which to keep before you do anything else.
+- **When the deck runs out:** the discard pile is shuffled into a new deck
+  when the next card is needed, not before.
+- **No second card:** if after your first card the deck, the discard pile,
+  and every non-wild market card are gone, your turn ends with one card.
 - **The final round starts once.** A second player who runs low in the final
   round does not start it again.
 

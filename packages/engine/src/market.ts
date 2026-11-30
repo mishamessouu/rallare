@@ -1,6 +1,5 @@
 // Fill the Market from the Deck, with the Wild card reset from docs/rules.md.
-// Implementation, not interface: setup uses it now, and drawing from the
-// Market (issue #3) can use it to refill.
+// Implementation, not interface: setup and the card draws use it.
 import { shuffle } from './random.js';
 import type { Card, RulesConfig } from './types.js';
 
@@ -17,13 +16,15 @@ export interface CardPiles {
  * When the Deck runs out, shuffle the discard pile into a new Deck.
  * When the Market shows `marketWildLimit` or more Wild cards, discard all of
  * it and fill it again, unless no such Market can be avoided with the cards
- * left. Returns new piles and never changes the ones it is given.
+ * left. Returns new piles, and how many times the Market was reset.
+ * Never changes the piles it is given.
  */
-export function fillMarket(piles: CardPiles, rules: RulesConfig): CardPiles {
+export function fillMarket(piles: CardPiles, rules: RulesConfig): CardPiles & { resets: number } {
   let deck = piles.deck.slice();
   let discard = piles.discard.slice();
   let market = piles.market.slice();
   let rng = piles.rng;
+  let resets = 0;
 
   for (;;) {
     while (market.length < rules.marketSize) {
@@ -38,8 +39,9 @@ export function fillMarket(piles: CardPiles, rules: RulesConfig): CardPiles {
     if (!canAvoidWildLimit([...deck, ...discard, ...market], rules)) break;
     discard = [...discard, ...market];
     market = [];
+    resets++;
   }
-  return { deck, discard, market, rng };
+  return { deck, discard, market, rng, resets };
 }
 
 const wilds = (cards: readonly Card[]) => cards.filter(c => c === 'wild').length;
