@@ -12,6 +12,8 @@ export type MapProblemCode =
   | 'parallelMissing'
   | 'parallelNotMutual'
   | 'parallelMismatch'
+  | 'duplicatePair'
+  | 'badPoints'
   | 'disconnected'
   | 'ticketUnreachable'
   | 'ticketPoints';
@@ -54,7 +56,8 @@ export function validateMap(map: GameMap, options: ValidateOptions = {}): MapPro
 
   const cities = new Set(map.cities.map((c) => c.id));
   for (const c of map.cities) {
-    if (!(Math.abs(c.lon) <= 180 && Math.abs(c.lat) <= 90)) add('badCoordinates', `City ${c.id} has no real lon/lat`, c.id);
+    // The Map comes from JSON with a cast, so check the real types before any arithmetic.
+    if (!(isFiniteNumber(c.lon) && isFiniteNumber(c.lat) && Math.abs(c.lon) <= 180 && Math.abs(c.lat) <= 90)) add('badCoordinates', `City ${c.id} has no real lon/lat`, c.id);
   }
 
   const routes = new Map(map.routes.map((r) => [r.id, r]));
@@ -78,6 +81,20 @@ export function validateMap(map: GameMap, options: ValidateOptions = {}): MapPro
     }
   }
 
+  // Two Routes between the same Cities must be one Double route that points both ways.
+  // Without the links, the Rules would treat them as two Routes and never close one.
+  const byPair = new Map<string, string[]>();
+  for (const r of map.routes) {
+    const key = sortedPair(r.a, r.b);
+    byPair.set(key, [...(byPair.get(key) ?? []), r.id]);
+  }
+  for (const ids of byPair.values()) {
+    if (ids.length < 2) continue;
+    // Two Routes where one names a parallel Route are left to the parallel checks above.
+    const named = ids.some((id) => routes.get(id)?.parallel !== undefined);
+    if (ids.length > 2 || !named) add('duplicatePair', `Routes ${ids.join(', ')} join the same Cities but are not one Double route`, ...ids);
+  }
+
   const reached = reachable(map, map.cities[0]?.id);
   const cut = map.cities.filter((c) => !reached.has(c.id)).map((c) => c.id);
   if (cut.length > 0) add('disconnected', `No Route path reaches ${cut.join(', ')}`, ...cut);
@@ -88,6 +105,10 @@ export function validateMap(map: GameMap, options: ValidateOptions = {}): MapPro
     if (unknown.length > 0) continue;
     if (t.a === t.b) {
       add('sameCity', `Destination ticket ${t.id} starts and ends in ${t.a}`, t.id);
+      continue;
+    }
+    if (!(Number.isSafeInteger(t.points) && t.points > 0)) {
+      add('badPoints', `Destination ticket ${t.id} has points ${String(t.points)}, not a whole number above 0`, t.id);
       continue;
     }
     const shortest = shortestLength(map, t.a, t.b);
@@ -133,6 +154,10 @@ function reachable(map: GameMap, start: CityId | undefined): Set<CityId> {
     }
   }
   return seen;
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
 }
 
 function sortedPair(a: string, b: string): string {

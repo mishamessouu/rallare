@@ -43,7 +43,7 @@ describe('validateMap', () => {
 
   const cases: [string, MapProblemCode, (map: GameMap) => void][] = [
     ['a City id used twice', 'duplicateId', (m) => m.cities.push({ id: 'a', name: 'A2', lon: 3, lat: 3 })],
-    ['a Route id used twice', 'duplicateId', (m) => m.routes.push({ id: 'r3', a: 'a', b: 'b', length: 2, color: 'green' })],
+    ['a Route id used twice', 'duplicateId', (m) => m.routes.push({ id: 'r3', a: 'b', b: 'd', length: 2, color: 'green' })],
     ['a Destination ticket id used twice', 'duplicateId', (m) => m.tickets.push({ id: 't1', a: 'b', b: 'd', points: 4 })],
     ['a City off the globe', 'badCoordinates', (m) => { m.cities[0]!.lat = 95; }],
     ['a Route to an unknown City', 'unknownCity', (m) => { m.routes[2]!.b = 'nowhere'; }],
@@ -59,6 +59,12 @@ describe('validateMap', () => {
     ['a Route that is its own parallel Route', 'parallelNotMutual', (m) => { m.routes[2]!.parallel = 'r3'; }],
     ['a Double route between different Cities', 'parallelMismatch', (m) => { m.routes[1]!.b = 'c'; }],
     ['a Double route of two lengths', 'parallelMismatch', (m) => { m.routes[1]!.length = 3; }],
+    ['a Double route with both parallel links removed', 'duplicatePair', (m) => { delete m.routes[0]!.parallel; delete m.routes[1]!.parallel; }],
+    ['three Routes between the same Cities', 'duplicatePair', (m) => m.routes.push({ id: 'r6', a: 'a', b: 'b', length: 2, color: 'green' })],
+    ['a Destination ticket with no points', 'badPoints', (m) => { delete (m.tickets[0] as { points?: number }).points; }],
+    ['a Destination ticket with points that are not a whole number', 'badPoints', (m) => { m.tickets[0]!.points = 4.5; }],
+    ['a City with a null longitude', 'badCoordinates', (m) => { (m.cities[0] as unknown as { lon: null }).lon = null; }],
+    ['a City with a text latitude', 'badCoordinates', (m) => { (m.cities[0] as unknown as { lat: string }).lat = '0'; }],
     ['a City with no Route', 'disconnected', (m) => m.cities.push({ id: 'e', name: 'E', lon: 5, lat: 5 })],
     ['a Destination ticket to a City no Route reaches', 'ticketUnreachable', (m) => {
       m.cities.push({ id: 'e', name: 'E', lon: 5, lat: 5 });

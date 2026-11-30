@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { City, GameMap, Route } from '@rallare/engine';
+import { escapeXml } from '../src/xml.ts';
 
 const WIDTH = 1200;
 const MARGIN = 80;
@@ -66,7 +67,7 @@ for (const r of map.routes) {
   const line = `x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"`;
   parts.push(`<line ${line} stroke="#3b3b3b" stroke-width="7"/>`);
   parts.push(`<line ${line} stroke="${PAINT[r.color] ?? '#ff00ff'}" stroke-width="5" `
-    + `stroke-dasharray="${(slot - 2).toFixed(1)} 2"><title>${r.id} ${r.a} to ${r.b}, ${r.length}, ${r.color}</title></line>`);
+    + `stroke-dasharray="${(slot - 2).toFixed(1)} 2"><title>${escapeXml(`${r.id} ${r.a} to ${r.b}, ${r.length}, ${r.color}`)}</title></line>`);
 }
 for (const c of map.cities) {
   const p = point(c.id);
@@ -76,7 +77,7 @@ for (const c of map.cities) {
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${height}" width="${WIDTH}" height="${height}">
 <rect width="100%" height="100%" fill="#efe9dc"/>
 <style>text{font:600 14px sans-serif;text-anchor:middle;fill:#222;paint-order:stroke;stroke:#efe9dc;stroke-width:4px}</style>
-<text x="${MARGIN}" y="30" style="text-anchor:start;font-size:18px">${map.name}: ${map.cities.length} Cities, ${map.routes.length} Routes. Generated from the Map file by scripts/svg.ts.</text>
+<text x="${MARGIN}" y="30" style="text-anchor:start;font-size:18px">${escapeXml(map.name)}: ${map.cities.length} Cities, ${map.routes.length} Routes. Generated from the Map file by scripts/svg.ts.</text>
 ${parts.join('\n')}
 </svg>
 `;
@@ -123,7 +124,7 @@ function labelFor(c: City, p: Point): string {
     if (score < best.score) best = { score, x, y, anchor, box };
   }
   placed.push(best.box);
-  return `<text x="${best.x.toFixed(1)}" y="${best.y.toFixed(1)}" style="text-anchor:${best.anchor}">${c.name}</text>`;
+  return `<text x="${best.x.toFixed(1)}" y="${best.y.toFixed(1)}" style="text-anchor:${best.anchor}">${escapeXml(c.name)}</text>`;
 }
 
 function label(r: Route): string {

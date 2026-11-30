@@ -12,5 +12,7 @@
     "lib": ["ES2023"],
     "types": []
   },
-  "include": ["packages/*/src", "packages/*/test", "apps/*/src"]
+  "include": ["packages/*/src", "packages/*/test", "apps/*/src"],
+  // Tests that need Node types are checked by their package's scripts tsconfig.
+  "exclude": ["packages/maps/test/svg.test.ts"]
 }
