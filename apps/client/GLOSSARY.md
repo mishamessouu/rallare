@@ -1,0 +1,50 @@
+# Board
+
+What the table looks like and how a person touches it. Board draws a Player
+view and turns clicks into Actions. It decides no rule.
+
+## Language
+
+**Look**:
+The visual style of the whole Board. The current Look is Claytable.
+_Avoid_: theme, skin, style
+
+**Claytable**:
+The Look: rounded clay Props on a wooden game board that sits on a table.
+
+**Table**:
+The wooden surface under the game board, with spare pieces lying on it.
+
+**Kit**:
+The set of Prop recipes that a Look builds everything from.
+_Avoid_: asset pack, library
+
+**Prop**:
+One decorative 3D object made from the Kit, such as a tree, a mountain, or a
+lighthouse. A Prop has no meaning in the Rules.
+_Avoid_: asset, model, decoration
+
+**Station**:
+The Prop that marks a City on the Board.
+_Avoid_: city marker, pin
+
+**Track**:
+How the Board draws one Route: a curved path with Slots of equal length.
+_Avoid_: route geometry, line
+
+**Slot**:
+One space on a Track. A Route of length 4 has a Track with 4 Slots.
+_Avoid_: space, cell, segment
+
+**Wagon**:
+The 3D piece that fills a Slot when a Route is claimed. Board's picture of a
+Train piece.
+_Avoid_: car, train
+
+**Terrain region**:
+A named area of land with its own ground colour and Props, such as the
+Rockies or the plains.
+_Avoid_: biome, zone
+
+**Claim animation**:
+The Wagons dropping into a Track's Slots one by one after a Claim.
