@@ -6,6 +6,7 @@ import {
   type ClientMessage,
   type GuestId,
   type HelloMessage,
+  type RoomCode,
   type RoomInfo,
   type SeatIndex,
   type ServerMessage,
@@ -13,9 +14,17 @@ import {
 } from '../src/protocol.js';
 import { Room, newRoomState, type Outgoing, type RoomDeps } from '../src/room.js';
 import type { Rules } from '../src/rules.js';
+import { parseRoomCode } from '../src/room-code.js';
 import { STUB_RULES_VERSION, stubMap, stubRules } from '../src/stub-rules.js';
 
 // ---- Fixtures ----
+
+/** A Room code, made the only way the server makes one: through parseRoomCode. */
+function roomCode(text: string): RoomCode {
+  const code = parseRoomCode(text);
+  if (!code) throw new Error(`${text} is not a Room code.`);
+  return code;
+}
 
 /** A deep copy of a Room's stored state, which is plain JSON. */
 function snapshot<T>(value: T): T {
@@ -47,7 +56,7 @@ class Table {
   readonly inbox = new Map<GuestId, ServerMessage[]>();
 
   constructor(overrides: Partial<RoomDeps> = {}, map: GameMap = stubMap) {
-    this.room = new Room(newRoomState('KXMRT', map), testDeps(overrides));
+    this.room = new Room(newRoomState(roomCode('KXMRT'), map), testDeps(overrides));
   }
 
   hello(name: string, token?: string, ref?: string): { guestId: GuestId | null; out: Outgoing[] } {

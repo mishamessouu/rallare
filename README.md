@@ -43,6 +43,12 @@ Check the types:
 
     npm run typecheck
 
+Start the Room server on your machine (no Cloudflare account needed):
+
+    npm run dev -w @rallare/server
+
+How a client talks to it: [`apps/server/PROTOCOL.md`](apps/server/PROTOCOL.md).
+
 ## Take a task
 
 Open the [issues](../../issues), pick one that nobody is assigned to, and
