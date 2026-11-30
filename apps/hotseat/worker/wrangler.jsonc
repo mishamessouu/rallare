@@ -3,7 +3,7 @@
 // Delete this folder when the Rooms server (apps/server) lands.
 {
   "$schema": "../../../node_modules/wrangler/config-schema.json",
-  "name": "rallare",
+  "name": "railyroad",
   "main": "index.ts",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
