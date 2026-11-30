@@ -23,8 +23,12 @@ export const REF_MAX = 64;
 export const PING = '{"type":"ping"}';
 export const PONG = '{"type":"pong"}';
 
-/** Five letters that name a Room; PROTOCOL.md gives the format. */
-export type RoomCode = string;
+/**
+ * Five letters that name a Room; PROTOCOL.md gives the format. Only
+ * newRoomCode and parseRoomCode in room-code.ts make one, so a RoomCode
+ * is always checked and in capitals. On the wire it is a plain string.
+ */
+export type RoomCode = string & { readonly __brand: 'RoomCode' };
 /** A Guest in a Room: somebody who said hello, with or without a Seat. Not a Player. */
 export type GuestId = string;
 /** The secret that brings a Guest back to the same Guest and Seat. */

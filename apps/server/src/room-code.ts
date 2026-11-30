@@ -17,10 +17,10 @@ export function newRoomCode(): RoomCode {
       if (byte < limit && code.length < LENGTH) code += LETTERS[byte % LETTERS.length];
     }
   }
-  return code;
+  return code as RoomCode;
 }
 
 /** The Room code in `text`, in capitals, or null if `text` is not one. */
 export function parseRoomCode(text: string): RoomCode | null {
-  return PATTERN.test(text) ? text.toUpperCase() : null;
+  return PATTERN.test(text) ? (text.toUpperCase() as RoomCode) : null;
 }

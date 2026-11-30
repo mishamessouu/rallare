@@ -119,10 +119,9 @@ class Client {
 }
 
 describe('HTTP routes', () => {
-  it('POST /rooms makes a room with a five-letter code', async () => {
+  it('POST /rooms makes a Room whose code works in GET /rooms/{code}', async () => {
+    // The code's format is checked in room-code.test.ts; here it only has to round-trip.
     const code = await newRoom();
-    // The published format, written out: five capital letters, no I, L, or O.
-    expect(code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ]{5}$/);
     const response = await http(`/rooms/${code}`);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ code, status: 'waiting' });
@@ -307,8 +306,9 @@ describe('a game', () => {
     expect(ada.received.some((m) => m.type === 'error')).toBe(false);
     const forBo = await bo.next('update', (m) => m.events.length > 0);
 
-    expect(forAda.events[0]).toMatchObject({ type: 'cardDrawn', player: 's0' });
-    expect(forAda.events[0]).not.toMatchObject({ card: 'hidden' });
+    // A Deck draw is hidden in the Game events for everybody; Ada sees her Train card in her own hand.
+    expect(forAda.events[0]).toMatchObject({ type: 'cardDrawn', player: 's0', card: 'hidden' });
+    expect(Object.values(forAda.view?.me.hand ?? {}).reduce((sum, n) => sum + n, 0)).toBe(1);
     expect(forBo.events[0]).toMatchObject({ type: 'cardDrawn', player: 's0', card: 'hidden' });
     expect(forAda.view?.me.id).toBe('s0');
     expect(forBo.view?.me.id).toBe('s1');

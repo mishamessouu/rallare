@@ -20,10 +20,10 @@ interface Attachment {
 
 const STORAGE_KEY = 'room';
 
-/** What one change to the Room gives: the messages, and a Guest to tie the sender's Connection to. */
-interface Change {
+/** What the Room answers to one call: the messages, and the Guest who just said hello on the sender's Connection. */
+interface RoomReply {
   out: Outgoing[];
-  attach?: GuestId;
+  joined?: GuestId;
 }
 const WS_OPEN = 1;
 
@@ -76,44 +76,44 @@ export class RoomObject extends DurableObject<Env> {
     const message = parsed.message;
     const guestId = attachment(ws).guestId;
 
-    let change: (room: Room) => Change;
+    let call: (room: Room) => RoomReply;
     if (guestId !== null) {
-      change = (room) => ({ out: room.receive(guestId, message) });
+      call = (room) => ({ out: room.receive(guestId, message) });
     } else if (message.type === 'hello') {
-      change = (room) => {
+      call = (room) => {
         const { guestId: joined, out } = room.hello(message);
-        return joined === null ? { out } : { out, attach: joined };
+        return joined === null ? { out } : { out, joined };
       };
     } else {
       return sendError(ws, { code: 'helloFirst' }, 'Say hello first.', message.ref);
     }
-    if (!(await this.commit(ws, change))) {
+    if (!(await this.commit(ws, call))) {
       sendError(ws, { code: 'serverError' }, 'Something went wrong in the server. Nothing changed.', message.ref);
     }
   }
 
   /**
    * Runs one change to the Room and saves the new state if it changed. Only
-   * after the save does it tie the sender's Connection to `attach` (a Guest
+   * after the save does it tie the sender's Connection to `joined` (a Guest
    * who said hello) and deliver the messages. On a throw (a bug in the server
    * or the Rules, or a failed save) it rebuilds the Room from the last saved
    * state, so memory and storage stay in step, sends nothing, and returns false.
    */
-  private async commit(sender: WebSocket, change: (room: Room) => Change): Promise<boolean> {
+  private async commit(sender: WebSocket, call: (room: Room) => RoomReply): Promise<boolean> {
     const room = this.room;
     if (!room) return false;
     const before = room.roomState;
-    let result: Change;
+    let reply: RoomReply;
     try {
-      result = change(room);
+      reply = call(room);
       if (room.roomState !== before) await this.ctx.storage.put(STORAGE_KEY, room.roomState);
     } catch (e) {
       console.error('Room error', e);
       this.room = this.load(before);
       return false;
     }
-    if (result.attach !== undefined) sender.serializeAttachment({ guestId: result.attach } satisfies Attachment);
-    this.deliver(sender, result.out);
+    if (reply.joined !== undefined) sender.serializeAttachment({ guestId: reply.joined } satisfies Attachment);
+    this.deliver(sender, reply.out);
     return true;
   }
 
