@@ -32,6 +32,9 @@ export function apply(state: GameState, player: PlayerId, action: Action): Apply
     }
   } else if (index !== state.current) {
     return fail('notYourTurn', `not your Turn: it is ${state.players[state.current]?.id}'s Turn`);
+  } else if (state.players[index]!.pendingTickets.length > 0 && action.type !== 'keepTickets') {
+    // A Player who drew Destination tickets must keep some before anything else.
+    return fail('ticketsPending', 'keep Destination tickets first');
   }
   switch (action.type) {
     case 'drawMarket': return drawMarket(state, index, action);
