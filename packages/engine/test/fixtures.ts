@@ -58,7 +58,6 @@ export function player(id: string, overrides: Partial<PlayerState> = {}): Player
     id,
     name: id,
     color: '#888888',
-    bot: false,
     trainPieces: DEFAULT_RULES.trainPieces,
     hand: emptyHand(),
     tickets: [],
