@@ -63,7 +63,7 @@ const LIT_TOP = new T.Color('#fff4c8');
 const HOVER_TOP = new T.Color('#ffffff');
 const DIM_TOP = new T.Color('#9ea796');
 
-const HALO_LIT = new T.Color('#ffe156');
+const HALO_LIT = new T.Color('#ffd024');
 const HALO_SELECTED = new T.Color('#ffffff');
 const HALO_PATH = new T.Color('#ffb81c');
 const HALO_LAST = new T.Color('#fff2c2');
@@ -355,41 +355,41 @@ export function Board(props: BoardProps) {
         let beaconCol: T.Color = BEACON_PATH;
 
         if (isSelected) {
-          base.lerp(LIT_TOP, 0.55);
+          base.lerp(LIT_TOP, 0.22);
           lift = 0.2;
-          haloScale = 1.12;
+          haloScale = 1.08;
           haloLift = 0.16;
           haloCol = HALO_SELECTED;
-          beaconScale = 1.05;
+          beaconScale = 1.02;
           beaconCol = BEACON_ACTIVE;
         } else if (isPath) {
           // Ticket path leaps off the board with a high-contrast golden halo + elevated unlit beacon.
-          base.lerp(BEACON_PATH, 0.45);
+          base.lerp(BEACON_PATH, 0.28);
           lift = 0.22;
-          haloScale = 1.14;
+          haloScale = 1.1;
           haloLift = 0.16;
           haloCol = HALO_PATH;
           beaconScale = 1.0;
           beaconCol = BEACON_PATH;
         } else if (isLit) {
-          // Every claimable Route gets an unmistakable bright golden glow rim; hovering pops it bright white.
-          base.lerp(LIT_TOP, isHovered ? 0.65 : 0.25);
-          lift = isHovered ? 0.2 : 0.1;
-          haloScale = isHovered ? 1.14 : 1.0;
-          haloLift = isHovered ? 0.16 : 0.08;
+          // Keep the Slot's true Route colour 100% pure (never washed out) with a crisp per-slot golden outline.
+          if (isHovered) base.lerp(LIT_TOP, 0.22);
+          lift = isHovered ? 0.18 : 0.08;
+          haloScale = isHovered ? 1.09 : 1.0;
+          haloLift = isHovered ? 0.15 : 0.06;
           haloCol = isHovered ? HALO_SELECTED : HALO_LIT;
           if (isHovered) {
-            beaconScale = 1.0;
+            beaconScale = 0.96;
             beaconCol = BEACON_ACTIVE;
           }
         } else if (isHovered && !claimed) {
-          base.lerp(HOVER_TOP, 0.35);
+          base.lerp(HOVER_TOP, 0.22);
           lift = 0.06;
-          haloScale = 0.96;
+          haloScale = 0.98;
           haloLift = 0.04;
           haloCol = HALO_LAST;
         } else if (isLast && !focusingPath) {
-          haloScale = 1.04;
+          haloScale = 1.02;
           haloLift = 0.04;
           haloCol = HALO_LAST;
         } else if (focusingPath && !claimed) {

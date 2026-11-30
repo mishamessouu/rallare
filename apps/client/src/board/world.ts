@@ -257,9 +257,16 @@ export function buildWorld(map: GameMap): World {
   const allSlots = [...tracks.values()].flatMap((t) => t.slots);
   const terrain = relief(allSlots,[...stations.values()],clayBump);
   group.add(terrain.mesh,terrain.surface);
-  const clear = (x: number, z: number, r: number) =>
-    allSlots.every((s) => Math.hypot(s.x - x, s.z - z) > r + TRACK.slotLength * 0.44)
-    && [...stations.values()].every((c) => Math.hypot(c.x - x, c.z - z) > 1.75);
+  // Camera looks from the south (+z): keep tall props well clear of track sightlines so no mesa/tree/cactus hides a Track.
+  const clear = (x: number, z: number, r: number, tall = true) =>
+    allSlots.every((s) => {
+      const dx = x - s.x;
+      const dz = z - s.z;
+      if (Math.hypot(dx, dz) <= r + TRACK.slotLength * 0.56) return false;
+      if (tall && dz > 0 && dz < r * 1.45 + 0.95 && Math.abs(dx) < r + 0.72) return false;
+      return true;
+    })
+    && [...stations.values()].every((c) => Math.hypot(c.x - x, c.z - z) > Math.max(1.85, r + 1.05));
 
   function place(name: PropName, x: number, z: number, size: number, tint: string, heading: number, y = terrain.height(x,z)): void {
     const radius = Math.max(0.42, size * 0.82);
@@ -276,13 +283,14 @@ export function buildWorld(map: GameMap): World {
   const dry = (x:number,z:number) => inside(x,z,land.outline) && !land.lakes.some(lake => inside(x,z,lake));
   function grove(name:'tree'|'pine'|'palm'|'cactus', x:number,z:number) {
     const palette = name === 'pine' ? woodland.pineTints : woodland.tints;
-    const count = 4+Math.floor(rand()*5);
+    const count = name === 'cactus' ? 2 + Math.floor(rand() * 3) : 4 + Math.floor(rand() * 5);
+    const minClear = name === 'cactus' ? 0.72 : 0.64;
     for(let i=0;i<count;i++) {
       const angle=i*2.4+rand()*0.5;
-      const radius=Math.sqrt(i)*0.38;
+      const radius=Math.sqrt(i)*0.40;
       const px=x+Math.cos(angle)*radius, pz=z+Math.sin(angle)*radius;
-      if(dry(px,pz) && clear(px,pz,0.30)) {
-        place(name,px,pz,0.55+rand()*0.70,palette[Math.floor(rand()*palette.length)]!,angle);
+      if(dry(px,pz) && clear(px,pz,minClear,true)) {
+        place(name,px,pz,0.52+rand()*0.58,palette[Math.floor(rand()*palette.length)]!,angle);
       }
     }
   }
@@ -293,15 +301,15 @@ export function buildWorld(map: GameMap): World {
     for (let i = 0; i < 5000 && n < style.count; i++) {
       const x = rand() * 59 - 29;
       const z = rand() * 30 - 14;
-      if (land.lakes.some(lake => inside(x,z,lake)) || !inside(x, z, region.polygon) || !inside(x, z, land.outline) || !clear(x, z, 0.92)) continue;
+      if (land.lakes.some(lake => inside(x,z,lake)) || !inside(x, z, region.polygon) || !inside(x, z, land.outline) || !clear(x, z, 1.05, true)) continue;
       if(region.name==='Appalachians') grove('tree',x,z);
       else if(style.prop==='cactus') {
         grove('cactus',x,z);
-        if(clear(x+0.65,z+0.54,0.22)) place('scrub',x+0.65,z+0.54,1,'#fff',0);
-        if(n%2===0) place('mesa',x,z,0.7+rand()*0.8,'#be7145',rand()*6);
+        if(clear(x+0.65,z+0.54,0.45,false)) place('scrub',x+0.65,z+0.54,0.9,'#fff',0);
+        if(n%2===0 && clear(x,z,1.45,true)) place('mesa',x,z,0.58+rand()*0.38,'#be7145',rand()*6);
       } else if(style.prop==='wheat' && n%4===0) {
-        place(n%12===0?'windmill':'barn',x,z,0.95,'#fff',rand()*2);
-      } else place(style.prop, x, z, 0.52 + rand() * 0.56, style.prop === 'mountain' ? '#ffffff' : style.tints[n % Math.max(1, style.tints.length)] ?? '#fff', rand() * 6);
+        place(n%12===0?'windmill':'barn',x,z,0.92,'#fff',rand()*2);
+      } else place(style.prop, x, z, 0.50 + rand() * 0.52, style.prop === 'mountain' ? '#ffffff' : style.tints[n % Math.max(1, style.tints.length)] ?? '#fff', rand() * 6);
       if(style.prop==='mountain' && x<0) grove('pine',x+0.65,z);
       n++;
     }
@@ -381,9 +389,9 @@ export function buildWorld(map: GameMap): World {
         const dz = rz * (TRACK.slotWidth * 0.44);
         rails.push({ x: s.x - dz * sn, y: LAND_TOP + 0.32, z: s.z + dz * cs, sx: TRACK.slotLength + 0.08, sy: 0.075, sz: 0.055, color: '#dde5ec', heading: s.heading });
       }
-      // Unlit glowing halos & ticket path beacons
-      halos.push({ x: s.x, y: LAND_TOP + 0.14, z: s.z, sx: TRACK.slotLength + 0.44, sy: 0.16, sz: TRACK.slotWidth + 0.44, color: '#ffe454', heading: s.heading });
-      beacons.push({ x: s.x, y: LAND_TOP + 0.52, z: s.z, sx: TRACK.slotLength * 0.94, sy: 0.15, sz: TRACK.slotWidth * 0.64, color: '#ffdf42', heading: s.heading });
+      // Crisp per-slot glowing rim (never merges across gaps or parallel Double routes) + ticket path beacon
+      halos.push({ x: s.x, y: LAND_TOP + 0.14, z: s.z, sx: TRACK.slotLength + 0.15, sy: 0.16, sz: TRACK.slotWidth + 0.16, color: '#ffcf24', heading: s.heading });
+      beacons.push({ x: s.x, y: LAND_TOP + 0.52, z: s.z, sx: TRACK.slotLength * 0.92, sy: 0.14, sz: TRACK.slotWidth * 0.58, color: '#ffdf42', heading: s.heading });
       slotRoutes.push(track.route.id);
 
       // Lead Steam Locomotive on slot 0, Passenger Coaches on slots 1..N

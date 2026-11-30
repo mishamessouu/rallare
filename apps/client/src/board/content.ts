@@ -44,15 +44,15 @@ export const woodland = {
 
 /** The clay colour of each Route colour. Grey stays a plain grey, so it never reads as white. */
 export const ROUTE_CLAY: Record<RouteColor, string> = {
-  red: '#d14335',
-  orange: '#ee882b',
-  yellow: '#efc62d',
-  green: '#3c9d4b',
-  blue: '#3067c9',
-  purple: '#8750c2',
-  black: '#323034',
-  white: '#f8f4eb',
-  grey: '#8d8b87',
+  red: '#d62822',
+  orange: '#f28918',
+  yellow: '#f2cc1f',
+  green: '#329d44',
+  blue: '#2663cf',
+  purple: '#8748c7',
+  black: '#2c2a2f',
+  white: '#faf7f0',
+  grey: '#828482',
 };
 
 /** The bed under each Slot. Grey Slots get a darker bed, so they read as grey from far away. */

@@ -108,9 +108,11 @@ export function relief(slots: Point[], stations: Point[], bumpMap: T.Texture) {
     let grade = 1;
     for(const {point,radius} of buckets.get(key(x,z)) ?? []) {
       const dx=x-point.x, dz=z-point.z;
-      const squared=dx*dx+dz*dz;
+      // Camera looks from the south (+z): keep slopes immediately south of a track gentle so hills never hide tracks.
+      const effDz = dz > 0 ? dz * 0.62 : dz;
+      const squared=dx*dx+effDz*effDz;
       if (squared <= radius*radius) { grade=0; break; }
-      if (squared < (radius+1.25)**2) grade=Math.min(grade,smooth(radius,radius+1.25,Math.sqrt(squared)));
+      if (squared < (radius+1.35)**2) grade=Math.min(grade,smooth(radius,radius+1.35,Math.sqrt(squared)));
     }
     const pixel = (Math.floor((z-north)*scale)*cv.width+Math.floor((x-left)*scale))*4;
     return LAND_TOP-0.035 - (mask[pixel+2] ?? 0)/255*0.14 + elevation*grade*((mask[pixel+3]??0)-(mask[pixel]??0))/255;
