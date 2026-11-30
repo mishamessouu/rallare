@@ -5,6 +5,7 @@ import type { Action, ApplyResult, GameState, RuleErrorCode } from '../types.js'
  * callers and tests go through `apply` in game.ts.
  * `player` is an index into state.players. `apply` has already checked that
  * the Player exists, the Game has not ended, and it is that Player's Turn.
+ * While Players choose starting tickets, only `keepTickets` gets here.
  */
 export type ActionHandler<T extends Action['type']> = (
   state: GameState,

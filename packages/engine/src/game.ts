@@ -24,8 +24,13 @@ export function apply(state: GameState, player: PlayerId, action: Action): Apply
   const index = state.players.findIndex(p => p.id === player);
   if (index < 0) return fail('unknownPlayer', `no such Player: ${player}`);
   if (state.phase === 'ended') return fail('gameEnded', 'the Game has ended');
-  // While Players choose their starting Destination tickets, everyone acts at once.
-  if (state.phase !== 'choosingTickets' && index !== state.current) {
+  // While Players choose their starting Destination tickets, everyone acts
+  // at once, and keeping tickets is the only legal Action.
+  if (state.phase === 'choosingTickets') {
+    if (action.type !== 'keepTickets') {
+      return fail('wrongPhase', 'only keepTickets while Players choose their starting Destination tickets');
+    }
+  } else if (index !== state.current) {
     return fail('notYourTurn', `not your Turn: it is ${state.players[state.current]?.id}'s Turn`);
   }
   switch (action.type) {
