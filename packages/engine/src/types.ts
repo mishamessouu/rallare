@@ -1,4 +1,4 @@
-// Types shared by the engine, the server, the client, and the bots.
+// Types shared by the engine, the server, and the client.
 // The words follow the Rules glossary (../GLOSSARY.md). The engine-core issue may refine these types;
 // change them in a pull request and say why.
 
@@ -72,7 +72,6 @@ export interface SeatConfig {
   id: PlayerId;
   name: string;
   color: string;
-  bot?: boolean;
 }
 
 export interface GameConfig {
@@ -90,7 +89,6 @@ export interface PlayerState {
   id: PlayerId;
   name: string;
   color: string;
-  bot: boolean;
   trainPieces: number;
   hand: Hand;
   tickets: TicketId[];
@@ -163,7 +161,6 @@ export interface OpponentView {
   id: PlayerId;
   name: string;
   color: string;
-  bot: boolean;
   trainPieces: number;
   handSize: number;
   ticketCount: number;
