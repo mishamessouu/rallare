@@ -261,99 +261,92 @@ describe('guests', () => {
   });
 });
 
-// These tests share one room and run in order; each one continues the game
-// the one before it left. Do not run one of them alone (no .only or -t).
-describe('a game', () => {
-  let code: string;
-  let ada: Client;
-  let bo: Client;
-  let adaWelcome: Message<'welcome'>;
-  let boWelcome: Message<'welcome'>;
-  /** The updates Ada and Bo got for Ada's first Deck draw. */
-  let adaDraw: Message<'update'>;
-  let boDraw: Message<'update'>;
-  /** Every Connection a Player used in this Game, with the Player it belongs to. */
-  const players: { client: Client; player: string }[] = [];
+it('keeps the Game through a restart and sends each Player their own updates through the Final scores', async ({ onTestFinished }) => {
+  const code = await newRoom();
+  const joinGuest = async (name: string, token?: string) => {
+    const joined = await Client.join(code, name, token);
+    onTestFinished(() => joined[0].close());
+    return joined;
+  };
+  const [ada, adaWelcome] = await joinGuest('Ada');
+  const [bo, boWelcome] = await joinGuest('Bo');
+  expect(boWelcome.room.guests.map((guest) => guest.name)).toEqual(['Ada', 'Bo']);
+  expect(boWelcome.room.hostId).toBe(adaWelcome.guestId);
 
-  afterAll(() => {
-    ada?.close();
-    bo?.close();
-  });
+  ada.send({ type: 'sit', seat: 0 });
+  await bo.next('room', (m) => m.room.seats[0]?.guestId === adaWelcome.guestId);
+  bo.send({ type: 'sit', seat: 1 });
+  await ada.next('room', (m) => m.room.seats[1]?.guestId === boWelcome.guestId);
+  ada.send({ type: 'start' });
 
-  it('starts, and each Player gets only their own Player view', async () => {
-    code = await newRoom();
-    [ada, adaWelcome] = await Client.join(code, 'Ada');
-    [bo, boWelcome] = await Client.join(code, 'Bo');
-    players.push({ client: ada, player: 's0' }, { client: bo, player: 's1' });
-    expect(boWelcome.room.guests.map((guest) => guest.name)).toEqual(['Ada', 'Bo']);
-    expect(boWelcome.room.hostId).toBe(adaWelcome.guestId);
+  for (const client of [ada, bo]) await client.next('room', (m) => m.room.status === 'playing');
+  const draw = { type: 'drawDeck' } as const;
+  expect(await ada.next('update')).toMatchObject({ events: [], view: { me: { id: 's0' } }, legal: [draw] });
+  expect(await bo.next('update')).toMatchObject({ events: [], view: { me: { id: 's1' } }, legal: [] });
 
-    ada.send({ type: 'sit', seat: 0 });
-    await bo.next('room', (m) => m.room.seats[0]?.guestId !== null);
-    bo.send({ type: 'sit', seat: 1 });
-    await ada.next('room', (m) => m.room.seats[1]?.guestId !== null);
-    ada.send({ type: 'start' });
+  bo.send({ type: 'action', action: draw, ref: 'bo-1' });
+  expect(await bo.next('error')).toMatchObject({ code: 'illegalAction', ref: 'bo-1', rule: 'notYourTurn' });
 
-    for (const client of [ada, bo]) await client.next('room', (m) => m.room.status === 'playing');
-    expect(await ada.next('update')).toMatchObject({ events: [], view: { me: { id: 's0' } }, legal: [{ type: 'drawDeck' }] });
-    expect(await bo.next('update')).toMatchObject({ events: [], view: { me: { id: 's1' } }, legal: [] });
-  });
+  ada.send({ type: 'action', action: draw });
+  const adaDraw = await ada.next('update');
+  const boDraw = await bo.next('update');
+  expect(ada.received.some((m) => m.type === 'error')).toBe(false);
+  const firstDraw = [{ type: 'cardDrawn', player: 's0', card: 'hidden' }];
+  expect(adaDraw).toMatchObject({ events: firstDraw, view: { me: { id: 's0' }, currentPlayer: 's1' }, legal: [] });
+  expect(boDraw).toMatchObject({ events: firstDraw, view: { me: { id: 's1' }, currentPlayer: 's1' }, legal: [draw] });
+  expect(Object.values(adaDraw.view?.me.hand ?? {}).reduce((sum, n) => sum + n, 0)).toBe(1);
 
-  it('sends an illegal Action error only to its sender, with its ref and Rule error code', async () => {
-    bo.send({ type: 'action', action: { type: 'drawDeck' }, ref: 'bo-1' });
-    expect(await bo.next('error')).toMatchObject({ code: 'illegalAction', ref: 'bo-1', rule: 'notYourTurn' });
+  bo.close();
+  const room = await ada.next('room', (m) => m.room.guests.some((guest) => guest.id === boWelcome.guestId && !guest.connected));
+  expect(room.room.seats[1]?.guestId).toBe(boWelcome.guestId);
+  expect(room.room.guests.find((guest) => guest.id === boWelcome.guestId)).toMatchObject({ name: 'Bo', seat: 1 });
+  ada.send({ type: 'action', action: draw, ref: 'ada-wait' });
+  expect(await ada.next('error', (m) => m.ref === 'ada-wait')).toMatchObject({ code: 'illegalAction', rule: 'notYourTurn' });
 
-    // Ada's next action is answered after anything Bo's message caused, so no error may come before it.
-    ada.send({ type: 'action', action: { type: 'drawDeck' } });
-    adaDraw = await ada.next('update', (m) => m.events.length > 0);
-    expect(ada.received.some((m) => m.type === 'error')).toBe(false);
-    boDraw = await bo.next('update', (m) => m.events.length > 0);
-    expect(adaDraw.view?.currentPlayer).toBe('s1');
-    expect(adaDraw.legal).toEqual([]);
-    expect(boDraw.legal).toEqual([{ type: 'drawDeck' }]);
-  });
+  ada.close();
+  await worker.dispose();
+  await startWorker();
 
-  it('hides a Deck draw from everybody; the drawer sees her Train card only in her own hand', () => {
-    expect(adaDraw.events[0]).toMatchObject({ type: 'cardDrawn', player: 's0', card: 'hidden' });
-    expect(boDraw.events[0]).toMatchObject({ type: 'cardDrawn', player: 's0', card: 'hidden' });
-    expect(adaDraw.view?.me.id).toBe('s0');
-    expect(Object.values(adaDraw.view?.me.hand ?? {}).reduce((sum, n) => sum + n, 0)).toBe(1);
-    expect(boDraw.view?.me.id).toBe('s1');
-  });
+  const [boBack, welcome] = await joinGuest('Bo', boWelcome.token);
+  expect(welcome.guestId).toBe(boWelcome.guestId);
+  expect(welcome.room.status).toBe('playing');
+  expect(welcome.room.guests.find((guest) => guest.id === welcome.guestId)?.seat).toBe(1);
+  const [adaBack, adaBackWelcome] = await joinGuest('Ada', adaWelcome.token);
+  expect(adaBackWelcome.guestId).toBe(adaWelcome.guestId);
+  const reconnected = [[adaBack, 's0'], [boBack, 's1']] as const;
+  const remaining = 11;
+  for (const [client, player] of reconnected) {
+    expect(await client.next('update')).toMatchObject({
+      events: [], view: { me: { id: player }, currentPlayer: 's1', deckSize: remaining }, legal: player === 's1' ? [draw] : [],
+    });
+  }
 
-  it('tells the Room when Bo disconnects, and the Game waits for him', async () => {
-    bo.close();
-    const room = await ada.next('room', (m) => m.room.guests.some((guest) => guest.id === boWelcome.guestId && !guest.connected));
-    expect(room.room.seats[1]?.guestId).toBe(boWelcome.guestId);
-    expect(room.room.guests.find((guest) => guest.id === boWelcome.guestId)).toMatchObject({ name: 'Bo', seat: 1 });
-    // It is Bo's Turn, and nobody plays it for him.
-    ada.send({ type: 'action', action: { type: 'drawDeck' }, ref: 'ada-wait' });
-    expect(await ada.next('error', (m) => m.ref === 'ada-wait')).toMatchObject({ code: 'illegalAction', rule: 'notYourTurn' });
-  });
-
-  it('keeps the Game through a restart, and Bo comes back with his Guest token', async () => {
-    ada.close();
-    await worker.dispose();
-    await startWorker();
-
-    const [bo2, welcome] = await Client.join(code, 'Bo', boWelcome.token);
-    bo = bo2;
-    players.push({ client: bo, player: 's1' });
-    expect(welcome.guestId).toBe(boWelcome.guestId);
-    expect(welcome.room.status).toBe('playing');
-    expect(welcome.room.guests.find((guest) => guest.id === welcome.guestId)?.seat).toBe(1);
-    const update = await bo.next('update');
-    expect(update.events).toEqual([]);
-    expect(update.view?.me.id).toBe('s1');
-    expect(update.view?.currentPlayer).toBe('s1');
-    expect(update.legal).toEqual([{ type: 'drawDeck' }]);
-  }, 30_000);
-
-  it('sent each Player only their own Player view, in every update of the Game', () => {
-    for (const { client, player } of players) {
-      const updates = client.received.flatMap((m) => (m.type === 'update' ? [m] : []));
-      expect(updates.length).toBeGreaterThan(0);
-      for (const update of updates) expect(update.view?.me.id).toBe(player);
+  for (let cards = remaining; cards > 0; cards--) {
+    const boTurn = cards % 2 === 1;
+    const drawer = boTurn ? 's1' : 's0';
+    (boTurn ? boBack : adaBack).send({ type: 'action', action: draw });
+    const ended = cards === 1;
+    const events = [{ type: 'cardDrawn', player: drawer, card: 'hidden' }, ...(ended ? [{ type: 'gameEnded' }] : [])];
+    for (const [client, player] of reconnected) {
+      expect(await client.next('update')).toMatchObject({
+        events, view: { me: { id: player }, deckSize: cards - 1, phase: ended ? 'ended' : 'playing' },
+        legal: !ended && player !== drawer ? [draw] : [],
+      });
     }
-  });
+  }
+
+  for (const client of [adaBack, boBack]) {
+    expect((await client.next('room')).room).toMatchObject({
+      status: 'ended', scores: [{ player: 's0', total: 6 }, { player: 's1', total: 6 }],
+    });
+  }
+
+  const connections = [
+    [ada, 's0', 2], [bo, 's1', 2],
+    [adaBack, 's0', 1 + remaining], [boBack, 's1', 1 + remaining],
+  ] as const;
+  for (const [client, player, count] of connections) {
+    const recipients = client.received.flatMap((m) => m.type === 'update' ? [m.view?.me.id] : []);
+    expect(recipients).toEqual(Array(count).fill(player));
+  }
 });
