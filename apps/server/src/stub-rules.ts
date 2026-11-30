@@ -1,11 +1,21 @@
-// A stand-in Game until the engine is complete (#2, #6, #10): each Player
-// draws one Deck card per Turn until the Deck is empty. It is not the rules;
-// it lets the server, its tests, and a client run now. Delete this file when
-// the server passes the engine instead.
+// A stand-in Game until the engine's legalActions (#10) and score (#6)
+// exist: each Player draws one Deck card per Turn until the Deck is empty.
+// It is not the rules; it lets the server, its tests, and a client run now.
+// The Player view is the engine's real `view`. The stand-in keeps its own
+// setup, because the real setup starts with the Destination ticket choice,
+// which this stand-in would have to copy rules to follow. Delete this file
+// when the server passes the engine instead.
 
 import type { GameState, Hand, PlayerId, RuleErrorCode, Card, GameMap } from '@rallare/engine';
-import { CARD_COLORS, DEFAULT_RULES, RULES_VERSION } from '@rallare/engine';
+import { CARD_COLORS, DEFAULT_RULES, view } from '@rallare/engine';
 import type { Rules } from './rules.js';
+
+/**
+ * The rules version stamped on every stand-in Game, so its Game record never
+ * claims Rules that could not replay it. Real records start at the engine's
+ * RULES_VERSION once the server passes the engine (#10).
+ */
+export const STAND_IN_RULES_VERSION = 0;
 
 export const stubMap: GameMap = {
   id: 'stub',
@@ -32,7 +42,7 @@ export const stubRules: Rules = {
     const start = Number.isFinite(config.seed) ? Math.abs(Math.trunc(config.seed)) : 0;
     const deck = Array.from({ length: STUB_DECK_SIZE }, (_, i) => cards[(start + i) % cards.length] as Card);
     return {
-      rulesVersion: RULES_VERSION,
+      rulesVersion: STAND_IN_RULES_VERSION,
       map: config.map,
       rules: { ...DEFAULT_RULES, ...config.rules },
       rng: config.seed,
@@ -77,38 +87,14 @@ export const stubRules: Rules = {
     return {
       ok: true,
       state: { ...state, deck, players, current: (state.current + 1) % players.length, phase: ended ? 'ended' : 'playing' },
-      events: [{ type: 'cardDrawn', player, card, from: 'deck' }, ...(ended ? [{ type: 'gameEnded' } as const] : [])],
+      // Like the engine: a Deck draw is hidden in the Game events; the drawer sees the card in their Player view.
+      events: [{ type: 'cardDrawn', player, card: 'hidden', from: 'deck' }, ...(ended ? [{ type: 'gameEnded' } as const] : [])],
     };
   },
 
-  view(state, player) {
-    const me = state.players.find((p) => p.id === player);
-    if (!me) throw new Error(`No player ${player}.`);
-    return {
-      me,
-      opponents: state.players
-        .filter((p) => p.id !== player)
-        .map((p) => ({
-          id: p.id,
-          name: p.name,
-          color: p.color,
-          trainPieces: p.trainPieces,
-          handSize: handSize(p.hand),
-          ticketCount: p.tickets.length,
-          pendingTicketCount: p.pendingTickets.length,
-          routeScore: p.routeScore,
-        })),
-      phase: state.phase,
-      currentPlayer: state.players[state.current]?.id ?? player,
-      market: state.market,
-      deckSize: state.deck.length,
-      ticketPileSize: state.ticketPile.length,
-      claims: state.claims,
-      finalTurnsLeft: state.finalTurnsLeft,
-    };
-  },
+  view,
 
-  /** A stub score: the number of cards in hand. Not the scoring rules. */
+  /** A stand-in score: the number of Train cards in hand. Not the scoring rules. */
   score(state) {
     return state.players.map((p) => ({
       player: p.id,
@@ -118,7 +104,7 @@ export const stubRules: Rules = {
       ticketPoints: 0,
       longestLine: 0,
       longestLineBonus: 0,
-      total: handSize(p.hand),
+      total: Object.values(p.hand).reduce((sum, n) => sum + n, 0),
     }));
   },
 };
@@ -129,8 +115,4 @@ function ruleError(code: RuleErrorCode, message: string): ReturnType<Rules['appl
 
 function isTurnOf(state: GameState, player: PlayerId): boolean {
   return state.players[state.current]?.id === player;
-}
-
-function handSize(hand: Hand): number {
-  return Object.values(hand).reduce((sum, n) => sum + n, 0);
 }

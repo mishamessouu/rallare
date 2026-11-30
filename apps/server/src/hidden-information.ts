@@ -3,7 +3,7 @@
 // them here, and fails closed: only event types known to be public pass. If
 // the Rules ever offer such a function, Rooms uses that instead of this.
 
-import type { GameEvent, PlayerId } from '@rallare/engine';
+import type { GameEvent } from '@rallare/engine';
 
 /** Game event types that anybody may see. A `cardDrawn` from the Deck is still hidden below. */
 const PUBLIC_EVENTS: ReadonlySet<string> = new Set<GameEvent['type']>([
@@ -17,14 +17,15 @@ const PUBLIC_EVENTS: ReadonlySet<string> = new Set<GameEvent['type']>([
 ]);
 
 /**
- * The Game events one Player may see; `null` is a Guest without a Seat. A
- * Train card drawn from the Deck shows as `'hidden'` to all but the Player who
- * drew it, and an unknown event type is dropped.
+ * The Game events that may leave the server, the same for every Guest. A
+ * Train card drawn from the Deck is `'hidden'`, for the drawer too, as the
+ * engine emits it: the drawer sees the card in their own Player view. An
+ * unknown event type is dropped.
  */
-export function eventsFor(events: GameEvent[], player: PlayerId | null): GameEvent[] {
+export function publicEvents(events: GameEvent[]): GameEvent[] {
   return events.flatMap((event): GameEvent[] => {
     if (!PUBLIC_EVENTS.has(event.type)) return [];
-    if (event.type === 'cardDrawn' && event.from === 'deck' && event.player !== player) return [{ ...event, card: 'hidden' }];
+    if (event.type === 'cardDrawn' && event.from === 'deck') return [{ ...event, card: 'hidden' }];
     return [event];
   });
 }

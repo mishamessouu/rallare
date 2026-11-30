@@ -4,7 +4,7 @@
 // Connections. The words follow apps/server/GLOSSARY.md.
 
 import type { Action, GameConfig, GameEvent, GameMap, GameState, PlayerId } from '@rallare/engine';
-import { eventsFor } from './hidden-information.js';
+import { publicEvents } from './hidden-information.js';
 import {
   GUESTS_MAX,
   MIN_SEATED,
@@ -319,7 +319,7 @@ export class Room {
   private updatesForGuests(state: GameState, events: GameEvent[]): Outgoing[] {
     return this.#roomState.guests.flatMap((guest): Outgoing[] => {
       if (guest.seat !== null) return [{ to: 'guest', guestId: guest.id, message: this.updateForSeat(state, events, guest.seat) }];
-      const visible = eventsFor(events, null);
+      const visible = publicEvents(events);
       return visible.length === 0 ? [] : [{ to: 'guest', guestId: guest.id, message: { type: 'update', events: visible } }];
     });
   }
@@ -327,7 +327,7 @@ export class Room {
   private updateForSeat(state: GameState, events: GameEvent[], seat: SeatIndex): ServerMessage {
     const { rules } = this.deps;
     const player = seatPlayer(seat).id;
-    return { type: 'update', events: eventsFor(events, player), view: rules.view(state, player), legal: rules.legalActions(state, player) };
+    return { type: 'update', events: publicEvents(events), view: rules.view(state, player), legal: rules.legalActions(state, player) };
   }
 
   private broadcastRoom(room: RoomInfo = this.info()): Outgoing[] {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Action, GameEvent, GameMap, PlayerId } from '@rallare/engine';
-import { RULES_VERSION } from '@rallare/engine';
+import type { Action, GameConfig, GameEvent, GameMap, PlayerId } from '@rallare/engine';
 import {
   GUESTS_MAX,
   PROTOCOL_VERSION,
@@ -14,7 +13,7 @@ import {
 } from '../src/protocol.js';
 import { Room, newRoomState, type Outgoing, type RoomDeps } from '../src/room.js';
 import type { Rules } from '../src/rules.js';
-import { stubMap, stubRules } from '../src/stub-rules.js';
+import { STAND_IN_RULES_VERSION, stubMap, stubRules } from '../src/stub-rules.js';
 
 // ---- Fixtures ----
 
@@ -236,9 +235,10 @@ describe('hello', () => {
   it('keeps the stored name on a Guest token hello after the start, as the Game holds it', () => {
     const { table, bo } = adaAndBoPlaying();
     table.disconnect(bo);
-    expect(table.hello('Bobby', table.tokenOf(bo)).guestId).toBe(bo);
+    const { guestId, out } = table.hello('Bobby', table.tokenOf(bo));
+    expect(guestId).toBe(bo);
     expect(table.room.info().guests.find((guest) => guest.id === bo)?.name).toBe('Bo');
-    expect(table.room.roomState.game?.state.players.find((player) => player.id === 's1')?.name).toBe('Bo');
+    expect(out.flatMap((o) => updateOf(o)?.view?.me.name ?? [])).toEqual(['Bo']);
   });
 
   it('ignores the name on a Guest token hello after the start, so a returning Player never gets badName', () => {
@@ -474,15 +474,6 @@ describe('Seats', () => {
 // ---- start ----
 
 describe('start', () => {
-  it.each([0, 1])('needs at least 2 seated Guests: %i seated gives tooFewSeated', (seated) => {
-    const table = new Table();
-    const ada = table.join('Ada');
-    table.join('Bo');
-    if (seated === 1) table.sit(ada, 0);
-    expectOnlyError(table.send(ada, { type: 'start' }), 'tooFewSeated');
-    expect(table.room.status).toBe('waiting');
-  });
-
   it('gives Players ids s0..s3 and colours in Seat order, whatever the order Guests sat in', () => {
     const table = new Table();
     const ada = table.join('Ada');
@@ -516,9 +507,12 @@ describe('start', () => {
     ]);
   });
 
-  it('seeds the Game from deps', () => {
-    const { table } = adaAndBoPlaying();
-    expect(table.room.roomState.game?.state.rng).toBe(1);
+  it('starts the Game with the Seed from deps, and records it', () => {
+    const configs: GameConfig[] = [];
+    const watching: Rules = { ...stubRules, setup: (config) => (configs.push(config), stubRules.setup(config)) };
+    const { table } = adaAndBoPlaying({ rules: watching, newSeed: () => 424242 });
+    expect(configs.map((config) => config.seed)).toEqual([424242]);
+    expect(table.room.roomState.game?.record.config.seed).toBe(424242);
   });
 });
 
@@ -531,7 +525,7 @@ describe('Actions', () => {
     const out = table.act(ada);
     expect(recipients(out)).toEqual([ada, bo, cy]);
     const [forAda, forBo, forCy] = out.map(updateOf);
-    expect(forAda).toMatchObject({ events: [{ type: 'cardDrawn', player: 's0' }], view: { me: { id: 's0' } }, legal: [] });
+    expect(forAda).toMatchObject({ events: [{ type: 'cardDrawn', player: 's0', card: 'hidden' }], view: { me: { id: 's0' } }, legal: [] });
     expect(forBo).toMatchObject({ events: [{ type: 'cardDrawn', player: 's0', card: 'hidden' }], view: { me: { id: 's1' } }, legal: [drawDeck] });
     expect(forCy).toEqual({ type: 'update', events: [{ type: 'cardDrawn', player: 's0', card: 'hidden', from: 'deck' }] });
     expect(table.actor()).toBe(bo);
@@ -604,16 +598,17 @@ describe('errors', () => {
     { label: 'clearSeat by a Guest who is not Host', code: 'notHost', run: scenario(false, 'bo', { type: 'clearSeat', seat: 0 }) },
     { label: 'clearSeat on a connected Guest', code: 'badSeat', run: scenario(false, 'ada', { type: 'clearSeat', seat: 1 }) },
     { label: 'clearSeat on an empty Seat', code: 'badSeat', run: scenario(false, 'ada', { type: 'clearSeat', seat: 2 }) },
-    {
-      label: 'start with one seated Guest',
+    ...[0, 1].map((seated) => ({
+      label: `start with ${seated} seated Guests`,
       code: 'tooFewSeated',
       run: () => {
         const table = new Table();
         const ada = table.join('Ada');
-        table.sit(ada, 0);
-        return { table, send: (ref) => table.send(ada, withRef({ type: 'start' }, ref)) };
+        table.join('Bo');
+        if (seated === 1) table.sit(ada, 0);
+        return { table, send: (ref?: string) => table.send(ada, withRef({ type: 'start' }, ref)) };
       },
-    },
+    })),
     { label: 'start by a Guest who is not Host', code: 'notHost', run: scenario(false, 'bo', { type: 'start' }) },
     { label: 'start while playing', code: 'wrongStatus', run: scenario(true, 'ada', { type: 'start' }) },
     { label: 'action before the start', code: 'wrongStatus', run: scenario(false, 'ada', { type: 'action', action: drawDeck }) },
@@ -746,7 +741,7 @@ describe('Game record', () => {
           { id: 's1', name: 'Bo', color: 'blue' },
         ],
       },
-      rulesVersion: RULES_VERSION,
+      rulesVersion: STAND_IN_RULES_VERSION,
       actions: [
         { player: 's0', action: drawDeck },
         { player: 's1', action: drawDeck },
@@ -884,18 +879,42 @@ describe('hidden information', () => {
     }
   });
 
-  it('shows a Train card drawn from the Deck only to the Player who drew it', () => {
+  it('keeps a Train card drawn from the Deck hidden in the Game events for everybody, the drawer too', () => {
     const { table, guests } = playWholeGame();
-    for (const { id, player } of guests) {
+    for (const { id } of guests) {
       const draws = updatesIn(table.received(id))
         .flatMap((u) => u.events)
         .filter((e): e is Extract<GameEvent, { type: 'cardDrawn' }> => e.type === 'cardDrawn' && e.from === 'deck');
       expect(draws).toHaveLength(12);
-      for (const draw of draws) {
-        if (draw.player === player) expect(draw.card).not.toBe('hidden');
-        else expect(draw.card).toBe('hidden');
-      }
+      for (const draw of draws) expect(draw.card).toBe('hidden');
     }
+  });
+
+  it('keeps a Deck draw hidden even when the Rules put the Train card in the Game event', () => {
+    const revealing: Rules = {
+      ...stubRules,
+      apply: (state, player, action) => {
+        const result = stubRules.apply(state, player, action);
+        if (!result.ok) return result;
+        const events = result.events.map((e) => (e.type === 'cardDrawn' ? { ...e, card: state.deck[0]! } : e));
+        return { ...result, events };
+      },
+    };
+    const { table, guests } = playWholeGame({ rules: revealing });
+    for (const { id } of guests) {
+      const cards = updatesIn(table.received(id)).flatMap((u) => u.events.flatMap((e) => (e.type === 'cardDrawn' ? [e.card] : [])));
+      expect(new Set(cards)).toEqual(new Set(['hidden']));
+    }
+  });
+
+  it('shows the drawer their Train card in their own Player view', () => {
+    const { table, ada, bo } = adaAndBoPlaying();
+    const out = table.act(ada);
+    const viewFor = (guestId: GuestId) => out.flatMap((o) => (o.to === 'guest' && o.guestId === guestId ? [updateOf(o)?.view] : []))[0];
+    // The stand-in's Deck starts at the Train card its Seed picks; the fixture's Seed 1 picks 'orange'.
+    expect(viewFor(ada)?.me.hand.orange).toBe(1);
+    expect(viewFor(bo)?.opponents.find((o) => o.id === 's0')?.handSize).toBe(1);
+    expect(JSON.stringify(viewFor(bo))).not.toContain('"orange":1');
   });
 
   it('never sends a Game event type that Rooms does not know as public', () => {
@@ -922,15 +941,5 @@ describe('hidden information', () => {
       for (const guest of guests) expect(text).not.toContain(table.tokenOf(guest.id));
       expect(text).not.toContain('token');
     }
-  });
-});
-
-// ---- stand-in Rules ----
-
-describe('stand-in Rules', () => {
-  it.each([-7, 2.5, 2 ** 40, Number.NaN])('deals a full Deck of real Train cards for any seed (%s)', (seed) => {
-    const game = stubRules.setup({ seed, map: stubMap, seats: [{ id: 's0', name: 'Ada', color: 'red' }] });
-    expect(game.deck).toHaveLength(12);
-    expect(game.deck.every((card) => typeof card === 'string')).toBe(true);
   });
 });

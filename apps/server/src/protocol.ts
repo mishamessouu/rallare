@@ -71,6 +71,7 @@ export type ClientMessageBody =
 
 /** `ref` is any short string the client picks. An error about the message echoes it. */
 export type ClientMessage = ClientMessageBody & { ref?: string };
+export type HelloMessage = Extract<ClientMessage, { type: 'hello' }>;
 
 // ---- Server to client ----
 
@@ -92,6 +93,13 @@ export type ErrorCode =
 export type ErrorReason = { code: Exclude<ErrorCode, 'illegalAction'> } | { code: 'illegalAction'; rule: RuleErrorCode };
 
 export type ErrorMessage = { type: 'error'; message: string; ref?: string } & ErrorReason;
+
+/** The error message for a request; `ref` is echoed when the request had one. */
+export function errorMessage(reason: ErrorReason, message: string, ref?: string): ErrorMessage {
+  const body: ErrorMessage = { type: 'error', ...reason, message };
+  if (ref !== undefined) body.ref = ref;
+  return body;
+}
 
 /**
  * What one accepted Action means for one Guest: the Game events they may see.
