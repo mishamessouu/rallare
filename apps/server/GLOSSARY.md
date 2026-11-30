@@ -18,13 +18,19 @@ The web address a person opens to enter a Room.
 _Avoid_: invite, invite link
 
 **Host**:
-The person who created the Room. Only the Host starts the Game and changes
-the seats.
+The earliest-joined Guest who is connected. Normally the Guest who created
+the Room; if they are away, the next one. Only the Host clears a Seat and
+starts the Game. Guests pick their own Seats.
 _Avoid_: admin, owner, creator
 
 **Guest**:
 A person in a Room, with a display name and no account.
 _Avoid_: user, account, member
+
+**Guest token**:
+The secret that brings a Guest back to the same Guest and Seat. Not an
+account.
+_Avoid_: password, session, login
 
 **Seat**:
 One of up to four places at the table. A Guest sits in it. A Seat
