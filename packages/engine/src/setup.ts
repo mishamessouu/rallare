@@ -27,7 +27,6 @@ export function setupGame(config: GameConfig): GameState {
       id: seat.id,
       name: seat.name,
       color: seat.color,
-      bot: seat.bot ?? false,
       trainPieces: rules.trainPieces,
       hand,
       tickets: [],

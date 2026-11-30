@@ -14,7 +14,6 @@ export function playerView(state: GameState, player: PlayerId): PlayerView {
       id: p.id,
       name: p.name,
       color: p.color,
-      bot: p.bot,
       trainPieces: p.trainPieces,
       handSize: Object.values(p.hand).reduce((sum, n) => sum + n, 0),
       ticketCount: p.tickets.length,

@@ -51,7 +51,7 @@ describe('view', () => {
     for (const o of v.opponents) {
       const p = state.players.find(x => x.id === o.id)!;
       expect(o).toEqual({
-        id: p.id, name: p.name, color: p.color, bot: p.bot, trainPieces: p.trainPieces, routeScore: p.routeScore,
+        id: p.id, name: p.name, color: p.color, trainPieces: p.trainPieces, routeScore: p.routeScore,
         handSize: 4, ticketCount: 0, pendingTicketCount: 3,
       });
     }

@@ -124,10 +124,10 @@ describe('setup', () => {
 
   it('makes each Seat a Player, in seat order, with the rules config', () => {
     const state = setup(config(9, 3, { rules: { trainPieces: 30 } }));
-    expect(state.players.map(p => [p.id, p.name, p.bot, p.trainPieces, p.routeScore])).toEqual([
-      ['p1', 'Player 1', false, 30, 0],
-      ['p2', 'Player 2', false, 30, 0],
-      ['p3', 'Player 3', false, 30, 0],
+    expect(state.players.map(p => [p.id, p.name, p.trainPieces, p.routeScore])).toEqual([
+      ['p1', 'Player 1', 30, 0],
+      ['p2', 'Player 2', 30, 0],
+      ['p3', 'Player 3', 30, 0],
     ]);
     expect(state.rules).toEqual({ ...DEFAULT_RULES, trainPieces: 30 });
   });
