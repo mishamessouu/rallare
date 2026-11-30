@@ -108,6 +108,7 @@ Multi-context: Rules, Rooms, Board. See `docs/agents/domain.md`.
 | `packages/bots` | Rules context: Bots and the bot-game test (to be made) |
 | `apps/server` | Rooms context: the Room server on Cloudflare, and its `GLOSSARY.md` |
 | `apps/client` | Board context: the 3D Claytable client, and its `GLOSSARY.md` |
+| `apps/hotseat` | Board context: the 2D Hot-seat table for local playtests |
 | `docs/adr/` | Decisions that are hard to reverse, one short file each |
 | `docs/rules.md` | The rules of v1 in our own words |
 | `docs/architecture.md` | How the contexts fit together at runtime |
