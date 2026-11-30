@@ -10,7 +10,7 @@ that says why.
 | 2 | Online rooms with a join link. Each player uses their own browser. The server holds the game state. | decided | It is the reason to make a browser game. A server that decides stops cheating and bugs from client edits. |
 | 3 | Bots can fill empty seats. | decided | Play with fewer than four people, and run full bot games as tests. |
 | 4 | Desktop Chrome and Safari only. No phone or tablet layout in v1. | decided | One target keeps the 3D work in budget. |
-| 5 | The look: 3D and visually rich, chosen from a set of six look prototypes. | open | The prototypes are being built now. |
+| 5 | The look: 3D and visually rich. After six prototypes, the finalists are the tabletop diorama (a board on a wooden table, warm light) and clay (rounded toy-like props). A blend of the two is being prototyped. | open | Both scored highest with the team. Clay is easier to make new content for, which matters for four people adding maps and props over time. |
 | 6 | The rendering stack: compare React Three Fiber, Babylon.js, and PlayCanvas with the chosen look. | open | Pick on frame rate, download size, and how well agents work with it. |
 | 7 | TypeScript in one npm workspace. The rules are a pure engine package shared by server, client, bots, and tests. | decided | One home for the rules. Bots can play thousands of games without a browser. |
 | 8 | Hosting on Cloudflare: Pages for the client, a Durable Object for each room. | assumed | Free for our scale, no server to run, and each room keeps its own state. |
