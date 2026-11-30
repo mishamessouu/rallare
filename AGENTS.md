@@ -81,6 +81,10 @@ Multi-context: Rules, Rooms, Board. See `docs/agents/domain.md`.
   pull request body.
 - **Small pull requests.** If a task grows past about 400 changed lines,
   split it and open a new issue for the rest.
+- **Claim a review before you start it.** Read the pull request's comments,
+  reviews, and review requests first. If somebody posted "Reviewing" in the
+  last 2 hours, do not start a second full review: add to theirs. Otherwise
+  post a one-line "Reviewing" comment, then review. Agents follow this too.
 - **Another person approves** every pull request before it goes into `main`.
   Nobody merges their own pull request. `main` is protected.
 - **Never force-push** `main` or a branch that somebody else works on.
