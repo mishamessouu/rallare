@@ -81,6 +81,9 @@ describe('parseClientMessage', () => {
     ['an unknown Train card', { type: 'action', action: { type: 'claimRoute', routeId: 'r1', cards: { gold: 1 } } }],
     ['a negative Train card count', { type: 'action', action: { type: 'claimRoute', routeId: 'r1', cards: { red: -1 } } }],
     ['Destination ticket ids that are not strings', { type: 'action', action: { type: 'keepTickets', ticketIds: [1] } }],
+    ['an empty Destination ticket id', { type: 'action', action: { type: 'keepTickets', ticketIds: [''] } }],
+    ['an empty Route id', { type: 'action', action: { type: 'claimRoute', routeId: '', cards: {} } }],
+    ['a Route id that is not a string', { type: 'action', action: { type: 'claimRoute', routeId: 1, cards: {} } }],
     ['a long ref', { type: 'start', ref: 'x'.repeat(65) }],
   ])('rejects %s', (_name, value) => {
     expect(parse(value).ok).toBe(false);

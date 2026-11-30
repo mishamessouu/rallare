@@ -130,8 +130,6 @@ const failed = (error: string): ParseFailure => ({ ok: false, error });
 const MARKET_INDEX_MAX = 15;
 /** The most Destination ticket ids in one keepTickets. */
 const TICKET_IDS_MAX = 16;
-/** The longest Route id or Destination ticket id. */
-const ID_LENGTH_MAX = 64;
 /** The longest Guest token; a longer one is not a token the server gave, so it is ignored. */
 const TOKEN_LENGTH_MAX = 64;
 /** The most Train cards of one colour in a claimRoute. */
@@ -198,7 +196,7 @@ function parseBody(data: Fields): Parsed<ClientMessageBody> {
       const token = data.token;
       if (token !== undefined && token !== null && typeof token !== 'string') return failed('token must be a string.');
       // No token, null, "", or a token longer than any the server gives: all mean a new Guest.
-      if (!isNonEmptyStringWithin(token, TOKEN_LENGTH_MAX)) return parsed({ type: 'hello', name: data.name });
+      if (!isNonEmptyString(token) || token.length > TOKEN_LENGTH_MAX) return parsed({ type: 'hello', name: data.name });
       return parsed({ type: 'hello', name: data.name, token });
     }
     case 'sit':
@@ -229,13 +227,13 @@ const ACTION_PARSERS = {
   },
   keepTickets: (data) => {
     const ids = data.ticketIds;
-    if (!Array.isArray(ids) || ids.length > TICKET_IDS_MAX || !ids.every((id) => isNonEmptyStringWithin(id, ID_LENGTH_MAX))) {
+    if (!Array.isArray(ids) || ids.length > TICKET_IDS_MAX || !ids.every(isNonEmptyString)) {
       return failed('keepTickets needs a list of Destination ticket ids.');
     }
     return parsed({ type: 'keepTickets', ticketIds: [...ids] });
   },
   claimRoute: (data) => {
-    if (!isNonEmptyStringWithin(data.routeId, ID_LENGTH_MAX)) return failed('claimRoute needs a routeId.');
+    if (!isNonEmptyString(data.routeId)) return failed('claimRoute needs a routeId.');
     if (!isObject(data.cards)) return failed('claimRoute needs cards.');
     const cards: Partial<Record<Card, number>> = {};
     for (const [card, count] of Object.entries(data.cards)) {
@@ -258,8 +256,8 @@ function isObject(value: unknown): value is Fields {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isNonEmptyStringWithin(value: unknown, maxLength: number): value is string {
-  return typeof value === 'string' && value.length > 0 && value.length <= maxLength;
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0;
 }
 
 /** A whole number from 0 to `max`. */
