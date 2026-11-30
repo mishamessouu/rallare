@@ -12,7 +12,7 @@
     "build:online": "vite build && vite build --ssr online/server.ts",
     "online": "node dist/server/server.js",
     "test:online": "node test/online-play.mjs",
-    "build:cf": "vite build --outDir dist/cf",
+    "build:cf": "vite build --outDir dist/cf && node -e \"import('node:fs').then(fs => { if (fs.existsSync('../client/dist/board.html')) fs.cpSync('../client/dist', 'dist/cf', { recursive: true }); })\"",
     "dev:cf": "npm run build:cf && wrangler dev -c worker/wrangler.jsonc --ip 127.0.0.1 --port 8787",
     "deploy:cf": "npm run build:cf && wrangler deploy -c worker/wrangler.jsonc",
     "test:online:cf": "SERVER=wrangler node test/online-play.mjs"

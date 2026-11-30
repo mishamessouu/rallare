@@ -15,3 +15,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # Pillar 2: the 3D Board's first download stays under 1 MB gzip.
+      - run: npm run build -w apps/client
+      - run: npm run size -w apps/client

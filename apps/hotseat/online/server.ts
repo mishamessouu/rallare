@@ -5,7 +5,7 @@
 //
 // Env: PORT (default 8122), HOST (default 127.0.0.1), DATA_DIR (default
 // ~/.local/share/rallare-online/rooms), STATIC_DIR (default: the built dist/).
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -18,6 +18,7 @@ const PORT = Number(process.env.PORT ?? 8122);
 const HOST = process.env.HOST ?? '127.0.0.1';
 const DATA_DIR = resolve(process.env.DATA_DIR ?? join(homedir(), '.local/share/rallare-online/rooms'));
 const STATIC_DIR = resolve(process.env.STATIC_DIR ?? fileURLToPath(new URL('..', import.meta.url)));
+const BOARD_DIR = resolve(process.env.BOARD_DIR ?? fileURLToPath(new URL('../../../client/dist', import.meta.url)));
 const HEARTBEAT_MS = 25_000;
 const MAX_BODY = 4096;
 
@@ -45,9 +46,9 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon',
 };
 
-function sendFile(res: ServerResponse, relative: string): void {
-  const file = normalize(join(STATIC_DIR, relative));
-  if (!file.startsWith(STATIC_DIR + sep) || file.startsWith(join(STATIC_DIR, 'server') + sep)) return notFound(res);
+function sendFile(res: ServerResponse, relative: string, baseDir = STATIC_DIR): void {
+  const file = normalize(join(baseDir, relative));
+  if (!file.startsWith(baseDir + sep) || (baseDir === STATIC_DIR && file.startsWith(join(STATIC_DIR, 'server') + sep))) return notFound(res);
   try {
     const body = readFileSync(file);
     const html = extname(file) === '.html';
@@ -61,6 +62,10 @@ function sendFile(res: ServerResponse, relative: string): void {
   } catch {
     notFound(res);
   }
+}
+
+function has3dBoard(): boolean {
+  return existsSync(join(BOARD_DIR, 'board.html'));
 }
 
 function notFound(res: ServerResponse): void {
@@ -88,8 +93,14 @@ function readBody(req: IncomingMessage): Promise<string | null> {
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
   if (req.method === 'GET' && url.pathname === '/') return sendFile(res, 'online.html');
-  // The Room page. A wrong Room code still gets the page, which says there is no such Room.
-  if (req.method === 'GET' && /^\/r\/[^/]+$/.test(url.pathname)) return sendFile(res, 'play.html');
+  // The Room page: 3D Claytable board by default when built, 2D fallback otherwise.
+  if (req.method === 'GET' && /^\/r\/[^/]+$/.test(url.pathname)) {
+    if (url.searchParams.get('view') !== '2d' && has3dBoard()) return sendFile(res, 'board.html', BOARD_DIR);
+    return sendFile(res, 'play.html');
+  }
+  if (req.method === 'GET' && /^\/r2d\/[^/]+$/.test(url.pathname)) return sendFile(res, 'play.html');
+  if (req.method === 'GET' && url.pathname === '/board') return sendFile(res, 'board.html', BOARD_DIR);
+  if (req.method === 'GET' && url.pathname.startsWith('/board-assets/')) return sendFile(res, decodeURIComponent(url.pathname.slice(1)), BOARD_DIR);
   if (req.method === 'GET' && (url.pathname === '/tutorial' || url.pathname === '/tutorial.html')) return sendFile(res, 'tutorial.html');
   if (req.method === 'GET' && url.pathname.startsWith('/assets/')) return sendFile(res, decodeURIComponent(url.pathname.slice(1)));
   if (req.method === 'GET' && url.pathname === '/healthz') return json(res, 200, { ok: true, rooms: rooms.size });

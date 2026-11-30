@@ -13,14 +13,19 @@ export function roomPath(code: string): string {
   return `r/${code}`;
 }
 
+/** The 2D fallback path of a Room page, relative to the site root. */
+export function room2dPath(code: string): string {
+  return `r2d/${code}`;
+}
+
 /** The Join link of a Room: the one address every friend opens. */
 export function joinLink(code: string): string {
   return new URL(`/${roomPath(code)}`, location.origin).href;
 }
 
-/** The Room code in this page's address, or null. */
+/** The Room code in this page's address (`/r/<CODE>` or `/r2d/<CODE>`), or null. */
 export function codeFromPath(path: string): string | null {
-  const code = /^\/r\/([^/]+)$/.exec(path)?.[1]?.toUpperCase() ?? '';
+  const code = /^\/r(?:2d)?\/([^/]+)$/.exec(path)?.[1]?.toUpperCase() ?? '';
   return CODE.test(code) ? code : null;
 }
 

@@ -66,7 +66,7 @@ async function startServer() {
     // detached: wrangler starts workerd as a child, and the whole process group must stop on a restart.
     ? spawn(join(root, '../../node_modules/.bin/wrangler'), ['dev', '-c', 'worker/wrangler.jsonc', '--ip', '127.0.0.1', '--port', String(port),
       '--inspector-port', String(inspectorPort), '--persist-to', dataDir, '--show-interactive-dev-session=false'], { cwd: root, detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' } })
-    : spawn(process.execPath, ['dist/server/server.js'], { cwd: root, env: { ...process.env, PORT: String(port), DATA_DIR: dataDir } });
+    : spawn(process.execPath, ['dist/server/server.js'], { cwd: root, env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, BOARD_DIR: join(dataDir, 'no-3d') } });
   server.stdout.on('data', (d) => { serverLog += d; });
   server.stderr.on('data', (d) => { serverLog += d; });
   for (let i = 0; i < (WRANGLER ? 600 : 100); i++) {

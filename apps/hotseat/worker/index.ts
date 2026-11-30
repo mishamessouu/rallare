@@ -30,9 +30,16 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
-    // The front page creates a Room. `/r/<Room code>` is the Room page: the Lobby, then the Game.
+    // The front page creates a Room. `/r/<Room code>` serves the 3D Board when bundled, falling back to 2D `/play`.
     if (request.method === 'GET' && path === '/') return env.ASSETS.fetch(new Request(new URL('/online', url), request));
-    if (request.method === 'GET' && /^\/r\/[^/]+$/.test(path)) return env.ASSETS.fetch(new Request(new URL('/play', url), request));
+    if (request.method === 'GET' && /^\/r\/[^/]+$/.test(path)) {
+      if (url.searchParams.get('view') !== '2d') {
+        const res = await env.ASSETS.fetch(new Request(new URL('/board', url), request));
+        if (res.ok) return res;
+      }
+      return env.ASSETS.fetch(new Request(new URL('/play', url), request));
+    }
+    if (request.method === 'GET' && /^\/r2d\/[^/]+$/.test(path)) return env.ASSETS.fetch(new Request(new URL('/play', url), request));
     if (request.method === 'GET' && path === '/healthz') return json(200, { ok: true });
     if (request.method === 'POST' && path === '/api/rooms') {
       const text = await readCapped(request, MAX_BODY);
