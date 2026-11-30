@@ -137,9 +137,26 @@ export type GameEvent =
   | { type: 'finalRoundStarted'; by: PlayerId }
   | { type: 'gameEnded' };
 
+/**
+ * Why an Action is illegal. The Board shows `code` in the Player's language,
+ * so add a new code for each new reason and never parse `message`.
+ * `message` is plain English for logs and tests.
+ */
+export type RuleErrorCode =
+  | 'unknownPlayer'
+  | 'gameEnded'
+  | 'notYourTurn'
+  | 'wrongPhase'
+  | 'notBuiltYet';
+
+export interface RuleError {
+  code: RuleErrorCode;
+  message: string;
+}
+
 export type ApplyResult =
   | { ok: true; state: GameState; events: GameEvent[] }
-  | { ok: false; error: string };
+  | { ok: false; error: RuleError };
 
 export interface OpponentView {
   id: PlayerId;

@@ -7,7 +7,8 @@ Rules, Rooms, and Board. `GLOSSARY-MAP.md` names them and their seams.
 packages/engine   Rules: the pure engine (setup, apply, view, legalActions, score)
 packages/maps     Rules: Map JSON files and the Map validator
 apps/server       Rooms: Cloudflare Worker, one Durable Object for each Room
-apps/client       Board: the 3D Claytable client (engine choice pending)
+apps/client       Board: the 3D Claytable client on React Three Fiber (ADR-0006)
+prototypes        Throwaway prototypes we learn from. Never imported.
 ```
 
 ## The Rules interface
@@ -25,10 +26,16 @@ score(state: GameState): FinalScore[]
 ```
 
 - `apply` never mutates its input. It returns the new state and the events
-  that happened, or an error that says why the action is illegal.
+  that happened, or a Rule error: a code for the Board to translate and an
+  English message for logs. Rules never return text for a Player.
 - The random generator state lives inside `GameState`. No other randomness.
 - `legalActions` lets the Board highlight legal moves and lets tests explore
   the Game without knowing rules.
+- A Game record replays to the same Game. It holds the full `GameConfig`
+  (Seed, Map, Seats in order, rule overrides), the rules version, and the
+  ordered list of accepted `{ player, action }` entries. The Player matters
+  because starting Destination tickets are kept in any order. The server
+  stores it; replays and bug reports come from it.
 - Each Action has its own file inside the engine. Those files are
   implementation. Tests go through `apply`, like every other caller.
 
@@ -42,7 +49,8 @@ in Durable Object storage, so a room survives a restart.
 3. The Host starts the Game. Each Seat becomes a Player. The server calls `setup`.
 4. A client sends `{ type: "action", action }` over a WebSocket.
 5. The server calls `apply`. On success it sends each connected player their
-   own `view` and the public events. On error it tells only the sender.
+   own `view`, their `legalActions`, and the public events. On error it
+   sends the Rule error only to the sender.
 6. A Guest who reconnects gets their Player view again. Until then the Game
    waits for them. No Bot plays in their place.
 
@@ -52,11 +60,11 @@ server pull request.
 ## The client (Board context)
 
 The client renders a Player view and turns clicks into Actions. It holds no
-rules. The Look is Claytable (ADR-0004): every Route is drawn as a curved
-Track with Slots of equal length, and Props come from a data-driven Kit. The
-rendering engine is still being chosen (React Three Fiber, Babylon.js, or
-PlayCanvas). Until then, client work is limited to code that does not depend
-on it.
+rules: it highlights the legal Actions the server sends. The Look is
+Claytable (ADR-0004): every Route is drawn as a curved Track with Slots of
+equal length, and Props come from a data-driven Kit. It runs on React Three
+Fiber (ADR-0006). The starting point is `prototypes/claytable/`. Every word
+on screen comes from one message table, and every Card colour has a symbol.
 
 ## Tests
 

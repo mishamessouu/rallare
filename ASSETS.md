@@ -6,4 +6,4 @@ CC0 or similar. An asset that is not listed here does not merge.
 
 | File | Source | License |
 |------|--------|---------|
-| (none yet) | | |
+| `prototypes/claytable/shot.png` | Screenshot of our own Claytable prototype, rendered by our code in headless Chromium. No outside art. | MIT (our own) |

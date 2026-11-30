@@ -13,6 +13,8 @@ Each milestone ends with something we can run. Issues carry the detail.
   after we have played it.
 - No accounts, no ranking, no chat.
 - v1 is done when four people play one full Game online on one Map.
+- v1 keeps every pillar in `pillars.md` possible, even the ones it does not
+  build yet (Turn timer, translations, spectators).
 
 ## M1: The rules run (no graphics)
 
@@ -20,7 +22,8 @@ Each milestone ends with something we can run. Issues carry the detail.
 - The US Map with about 30 Cities, its Routes, and its Destination tickets.
 - A random-play test in CI.
 - Done when: the random-play test finishes 1,000 seeded Games with no
-  illegal Action and no crash.
+  illegal Action and no crash, every Game record replays exactly, and we
+  know the median Game length in Turns.
 
 ## M2: Play online with a plain board
 
@@ -38,3 +41,9 @@ Each milestone ends with something we can run. Issues carry the detail.
 
 - Polish, sounds, reconnects, end-of-game screen, deploy on Cloudflare.
 - Done when: the four of us play a full evening without a bug that stops a game.
+
+## After v1: toward strangers
+
+Only after we have played v1 many times: Bots, a Turn timer, our own
+rules twist, public Rooms and matchmaking, more Maps, translations, spectators from Game records.
+Pillars 2, 5, and 8 decide the order.

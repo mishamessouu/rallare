@@ -3,6 +3,7 @@
 import { drawDeck, drawMarket } from './actions/draw.js';
 import { claimRoute } from './actions/claim.js';
 import { drawTickets, keepTickets } from './actions/tickets.js';
+import { fail } from './actions/handler.js';
 import type { Action, ApplyResult, FinalScore, GameConfig, GameState, PlayerId, PlayerView } from './types.js';
 
 /** Start a Game from a Seed, a Map, and the Seats. Issue #2. */
@@ -16,16 +17,16 @@ export function setup(_config: GameConfig): GameState {
  */
 export function apply(state: GameState, player: PlayerId, action: Action): ApplyResult {
   const index = state.players.findIndex(p => p.id === player);
-  if (index < 0) return { ok: false, error: `no such Player: ${player}` };
-  if (state.phase === 'ended') return { ok: false, error: 'the Game has ended' };
+  if (index < 0) return fail('unknownPlayer', `no such Player: ${player}`);
+  if (state.phase === 'ended') return fail('gameEnded', 'the Game has ended');
   // While Players choose their starting Destination tickets, everyone acts
   // at once, and keeping tickets is the only legal Action.
   if (state.phase === 'choosingTickets') {
     if (action.type !== 'keepTickets') {
-      return { ok: false, error: 'only keepTickets while Players choose their starting Destination tickets' };
+      return fail('wrongPhase', 'only keepTickets while Players choose their starting Destination tickets');
     }
   } else if (index !== state.current) {
-    return { ok: false, error: `not your Turn: it is ${state.players[state.current]?.id}'s Turn` };
+    return fail('notYourTurn', `not your Turn: it is ${state.players[state.current]?.id}'s Turn`);
   }
   switch (action.type) {
     case 'drawMarket': return drawMarket(state, index, action);
