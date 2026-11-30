@@ -17,5 +17,5 @@ export default defineConfig(({ isSsrBuild }) => (isSsrBuild
   }
   : {
     base: './',
-    build: { rollupOptions: { input: { index: 'index.html', online: 'online.html', play: 'play.html' } } },
+    build: { rollupOptions: { input: { index: 'index.html', online: 'online.html', play: 'play.html', tutorial: 'tutorial.html' } } },
   }));

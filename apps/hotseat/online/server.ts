@@ -98,6 +98,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
   if (req.method === 'GET' && url.pathname === '/') return sendFile(res, 'online.html');
   if (req.method === 'GET' && url.pathname === '/play') return sendFile(res, 'play.html');
+  if (req.method === 'GET' && (url.pathname === '/tutorial' || url.pathname === '/tutorial.html')) return sendFile(res, 'tutorial.html');
   if (req.method === 'GET' && url.pathname.startsWith('/assets/')) return sendFile(res, decodeURIComponent(url.pathname.slice(1)));
   if (req.method === 'GET' && url.pathname === '/healthz') return json(res, 200, { ok: true, games: games.size });
   if (req.method === 'POST' && url.pathname === '/api/games') {

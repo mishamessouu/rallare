@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 8120 --strictPort",
     "test:play": "node test/play.mjs",
+    "test:tutorial": "node test/tutorial-play.mjs",
     "build:online": "vite build && vite build --ssr online/server.ts",
     "online": "node dist/server/server.js",
     "test:online": "node test/online-play.mjs",

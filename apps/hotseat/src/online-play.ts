@@ -7,6 +7,7 @@ import { escapeXml as esc, US_MAP } from '@rallare/maps';
 import type { SeatState, ServerMessage } from '../online/protocol.js';
 import { renderBoard } from './board.js';
 import { CARD_NAMES, RULE_ERRORS } from './messages.js';
+import { helpLinks, installRulesCard } from './rules-card.js';
 import type { Payment } from './payment.js';
 import './style.css';
 import './online.css';
@@ -189,6 +190,7 @@ function header(s: SeatState, mode: Mode): string {
     ${status}
     <span class="instruction" data-instruction>${INSTRUCTIONS[mode]}</span>
     ${final}${starting}
+    ${helpLinks()}
     ${ui.error ? `<span class="error" role="alert" data-error>${esc(ui.error)}</span>` : ''}
   </header>`;
 }
@@ -428,5 +430,6 @@ app.addEventListener('mouseout', (e) => {
   for (const node of app.querySelectorAll('.hl')) node.classList.remove('hl');
 });
 
+installRulesCard();
 render();
 if (ui.token) connect();

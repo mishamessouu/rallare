@@ -3,6 +3,7 @@
 // Delete it when the Rooms server (apps/server) lands.
 import { escapeXml as esc, US_MAP } from '@rallare/maps';
 import type { HostLinks } from '../online/protocol.js';
+import { HELP } from './messages.js';
 import './style.css';
 import './online.css';
 
@@ -42,6 +43,7 @@ function startScreen(): string {
     <h1>Rallare: online</h1>
     <p>Two to four Players, each on their own screen. The ${esc(US_MAP.name)} Map, the real rules.
     You get one secret link per Player. Send each Player their own link.</p>
+    <a class="learn-link" href="tutorial.html" data-learn>${esc(HELP.learn)}</a>
     <div class="seats">${rows}</div>
     ${ui.error ? `<p class="error" role="alert">${esc(ui.error)}</p>` : ''}
     <button class="primary big" data-action="create" ${ui.busy ? 'disabled' : ''}>Create the Game</button>
