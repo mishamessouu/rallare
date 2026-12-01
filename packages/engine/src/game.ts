@@ -5,6 +5,7 @@ import { claimRoute } from './actions/claim.js';
 import { drawTickets, keepTickets } from './actions/tickets.js';
 import { fail } from './actions/handler.js';
 import { setupGame } from './setup.js';
+import { finalScores } from './score.js';
 import { playerView } from './view.js';
 import type { Action, ApplyResult, FinalScore, GameConfig, GameState, PlayerId, PlayerView } from './types.js';
 
@@ -61,7 +62,11 @@ export function legalActions(_state: GameState, _player: PlayerId): Action[] {
   throw new Error('not built yet: legalActions (issue #10)');
 }
 
-/** The Final scores. Issue #6. */
-export function score(_state: GameState): FinalScore[] {
-  throw new Error('not built yet: score (issue #6)');
+/**
+ * The Final score of every Player, in seat order, with each Player's rank.
+ * Meant for an ended Game; on an earlier state it scores the Game as it
+ * stands. Never mutates `state`.
+ */
+export function score(state: GameState): FinalScore[] {
+  return finalScores(state);
 }
