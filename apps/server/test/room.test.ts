@@ -708,11 +708,10 @@ describe('scores', () => {
     table.act(bo);
     expect(table.room.status).toBe('ended');
 
-    const expected = stubRules.score(table.room.roomState.game!.state);
-    expect(expected.map((score) => [score.player, score.total])).toEqual([
-      ['s0', 1],
-      ['s1', 1],
-    ]);
+    const expected = [
+      { player: 's0', total: 1, rank: 1 },
+      { player: 's1', total: 1, rank: 1 },
+    ];
     const rooms = roomSnapshots(table.received(ada));
     expect(rooms.slice(0, -1).every((room) => room.scores === null)).toBe(true);
     expect(rooms.at(-1)).toMatchObject({ status: 'ended', scores: expected });

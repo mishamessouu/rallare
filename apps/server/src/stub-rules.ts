@@ -96,7 +96,7 @@ export const stubRules: Rules = {
 
   /** A stub score: the number of Train cards in hand. Not the scoring rules. */
   score(state) {
-    return state.players.map((p) => ({
+    const scores = state.players.map((p) => ({
       player: p.id,
       routePoints: 0,
       ticketsCompleted: [],
@@ -105,6 +105,10 @@ export const stubRules: Rules = {
       longestLine: 0,
       longestLineBonus: 0,
       total: Object.values(p.hand).reduce((sum, n) => sum + n, 0),
+    }));
+    return scores.map((score) => ({
+      ...score,
+      rank: 1 + scores.filter((other) => other.total > score.total).length,
     }));
   },
 };
