@@ -13,5 +13,6 @@
     "types": []
   },
   "include": ["packages/*/src", "packages/*/test", "apps/*/src", "apps/*/test"],
-  "exclude": ["apps/server"]
+  // Tests that need Node types or Workers types are checked by their package tsconfigs.
+  "exclude": ["packages/maps/test/svg.test.ts", "apps/server"]
 }
