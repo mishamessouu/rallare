@@ -41,7 +41,7 @@ export function placeLabels<E>(boxes: LabelBox<E>[], bounds?: { left: number; to
   const taken: (Rect & { weight: number })[] = [
     ...boxes.map((b) => ({ l: b.x - station, t: b.y - station, r: b.x + station, b: b.y + station, weight: 30 })),
     // A small screen has no room for this: there, a name close to its Station matters more.
-    ...(bounds ? [] : sights.map((s) => ({ ...s, weight: 1 }))),
+    ...(bounds ? [] : sights.map((s) => ({ ...s, weight: 1.5 }))),
   ];
   const placed: Placed<E>[] = [];
   // Place the most crowded labels first, so they get the best places.

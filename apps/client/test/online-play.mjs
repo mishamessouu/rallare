@@ -3,7 +3,7 @@
 // reload and a server restart on the way, then play again.
 //
 // Run from the repo root: npm run test:online -w apps/client
-// Env: GPU=1 (the real graphics card; without it the 3D is too slow for the
+// Env: BROWSER=webkit (Safari's engine), GPU=1 (the real graphics card; without it the 3D is too slow for the
 // time limits, so this is not in CI), PLAYERS=2..4 (default 3),
 // MAX_TURNS=n (stop early and skip the end), SKIP_BUILD=1 (use the last build),
 // PORT, SHOTS=folder. Screenshots go to apps/client/test/shots/.
@@ -12,7 +12,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from '../../hotseat/test/chromium.mjs';
+import { chromium, webkit } from 'playwright-core';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const shots = process.env.SHOTS ?? fileURLToPath(new URL('shots/', import.meta.url));
@@ -55,7 +55,7 @@ async function stopServer() {
 
 // ---- The browsers ----
 
-const browser = await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = process.env.BROWSER === 'webkit' ? await webkit.launch() : await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const problems = [];
 /** True while the server is down on purpose: a refused Connection is no problem then. */
 let serverDown = false;

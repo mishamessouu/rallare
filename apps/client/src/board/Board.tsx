@@ -57,7 +57,7 @@ export interface BoardProps {
   viewId: ViewId;
   /** Increment to force the camera back to `viewId` after manual orbiting. */
   resetKey: number;
-  /** Changes when HUD chrome resizes (e.g. mobile drawer open/close) so the view refits cleanly. */
+  /** Changes when the panels around the Map change size, so the view fits again. */
   layoutKey?: string;
   /** A node to show frames per second and draw calls in, or null. */
   stats: React.RefObject<HTMLElement | null>;

@@ -22,7 +22,7 @@ const STAY: Record<Moment['kind'], number> = { claim: 1500, ticket: 2450, final:
 /** The Wagons drop one by one (board/Board.tsx); the points pop when the last one lands. */
 const landing = (length: number) => 300 + length * 130;
 /** The Claim and its points come first; what it means follows after this time. */
-const POINTS_FIRST = 900;
+const POINTS_FIRST = 1300;
 
 const cityName = (id: CityId) => US_MAP.cities.find((c) => c.id === id)?.name ?? id;
 const routeOf = (id: RouteId) => US_MAP.routes.find((r) => r.id === id);

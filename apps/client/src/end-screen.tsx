@@ -35,7 +35,6 @@ export function EndScreen({
   lobbyReady: boolean;
   onHide: () => void;
   onPlayAgain: () => void;
-  onBackToLobby: () => void;
   /** Lights these Routes on the Board, or none. */
   onHighlight?: (routes: RouteId[] | null) => void;
 }) {

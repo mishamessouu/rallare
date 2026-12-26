@@ -6,7 +6,7 @@ describe('Room codes', () => {
     for (const typed of ['KXMRT', ' kxmrt ', 'KXM-RT', 'https://example.com/r/kxmrt', 'https://example.com/r/KXMRT?stats=1']) {
       expect(cleanCode(typed), typed).toBe('KXMRT');
     }
-    for (const typed of ['', 'KXM', 'KXMRO', 'https://example.com/tutorial']) expect(cleanCode(typed), typed).toBeNull();
+    for (const typed of ['', 'KXM', 'KXMRO', 'KXMR7', 'https://example.com/tutorial']) expect(cleanCode(typed), typed).toBeNull();
   });
 
   it('reads the Room page address', () => {

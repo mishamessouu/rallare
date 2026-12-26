@@ -7,7 +7,7 @@ import { CARD_COLORS, DEFAULT_RULES, type Action, type CardColor, type GameEvent
 import { US_MAP } from '@rallare/maps';
 import { PING, PONG, PROTOCOL_VERSION, type ClientMessage, type Created, type GameMessage, type HttpError, type ServerMessage } from '../../server/src/protocol.js';
 import type { LegalNow, LobbyRequest, LogLine, Payment, RoomLink, RoomSnapshot, SeatProblem, SeatState } from './table-state.js';
-import { forgetToken, loadToken, saveName, saveToken, tokenFromHash } from './room-link.js';
+import { forgetToken, loadToken, saveName, saveToken } from './room-link.js';
 import { LOG } from './words.js';
 
 /** How long to wait before each new try to connect. The last one repeats. */
@@ -51,12 +51,8 @@ export class RoomClient implements RoomLink {
   private heardAt = Date.now();
   private readonly listeners = new Set<() => void>();
 
-  constructor(code: string | null, hash = '') {
-    const given = tokenFromHash(hash);
-    const known = code ? loadToken(code) : null;
-    // A token in the address never replaces the one that holds this Guest's Seat.
-    if (code && given && !known) saveToken(code, given);
-    this.token = known ?? given;
+  constructor(code: string | null) {
+    this.token = code ? loadToken(code) : null;
     this.snapshot = { code, lobby: null, lobbyError: null, gone: code ? null : 'noRoom', state: null, online: false, attempts: 0, problem: null, version: 0 };
   }
 

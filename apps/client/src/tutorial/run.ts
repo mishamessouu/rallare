@@ -4,7 +4,6 @@
 import { apply, CARD_COLORS, score, type Action, type Card, type GameMap, type GameState, type PlayerId, type TicketId } from '@rallare/engine';
 import { PLAYER_COLORS } from '../../../server/src/protocol.js';
 import { Host } from '../local/host.js';
-import type { LogLine } from '../table-state.js';
 import { rulesNumbers, TUTORIAL_NAMES, TUTORIAL_TEXT, type RulesNumbers, type TutorialFacts, type TutorialText } from '../words.js';
 import type { Check, TutorialScript, TutorialStep } from './script.js';
 
@@ -30,7 +29,6 @@ export class TutorialRun {
   }
 
   get state(): GameState { return this.host.state; }
-  get log(): LogLine[] { return this.host.log; }
   get learner(): PlayerId { return this.script.learner; }
   get step(): TutorialStep { return this.script.steps[this.index]!; }
   get atEnd(): boolean { return this.index === this.script.steps.length - 1; }

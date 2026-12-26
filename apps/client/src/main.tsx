@@ -34,8 +34,7 @@ function Behind() {
 
 function RoomPage({ code }: { code: string }) {
   const [room] = useState(() => {
-    const client = new RoomClient(code, location.hash);
-    if (location.hash) history.replaceState(null, '', location.pathname);
+    const client = new RoomClient(code);
     client.connect();
     return client;
   });

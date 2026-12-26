@@ -39,9 +39,12 @@ interface Person {
   dropConnection(): void;
 }
 
-function open(name: string, code: string, hash = ''): Person {
+/** `token`: what this person's own browser has stored for the Room. The page reads it once, when it opens. */
+function open(name: string, code: string, token: string | null = null): Person {
   const mine: typeof sockets = [];
-  const room = new RoomClient(code, hash);
+  vi.stubGlobal('localStorage', { getItem: () => token, setItem() {}, removeItem() {} });
+  const room = new RoomClient(code);
+  vi.stubGlobal('localStorage', undefined);
   const connect = room as unknown as { open(): void };
   const original = connect.open.bind(room);
   connect.open = () => { original(); mine.push(sockets.at(-1)!); };
@@ -59,7 +62,7 @@ const until = (what: () => unknown, timeout = 10_000) => vi.waitUntil(what, { ti
 /** Goes through the Lobby as people do, up to the start of the Game. */
 async function sitDown(names: string[]): Promise<{ code: string; people: Person[] }> {
   const { code, token } = await (await server.createRoom({ name: names[0] })).json() as Created;
-  const people = [open(names[0]!, code, `#token=${token}`)];
+  const people = [open(names[0]!, code, token)];
   for (const name of names.slice(1)) {
     const friend = open(name, code);
     await until(() => friend.room.current.lobby);

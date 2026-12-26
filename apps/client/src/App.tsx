@@ -465,7 +465,6 @@ function Table({
           lobbyReady={lobbyReady}
           onHide={() => setShowScores(false)}
           onPlayAgain={() => room.playAgain()}
-          onBackToLobby={() => room.backToLobby()}
           onHighlight={setHighlight}
         />
       ) : null}

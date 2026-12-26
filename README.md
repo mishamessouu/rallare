@@ -7,6 +7,8 @@ board.
 
 The name comes from the Swedish word for the workers who built the railways.
 
+![The table in the middle of a Game](apps/client/shot.jpg)
+
 ## Status
 
 The game is playable from start to end. Two to four friends meet in a Room

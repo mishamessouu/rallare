@@ -309,7 +309,7 @@ button.pill:has(.for-tickets) { display: inline-flex; align-items: center; gap: 
 .log-line { display: flex; gap: 6px; align-items: baseline; opacity: .82; }
 .log-line:last-child { opacity: 1; }
 .log:not(.all) .log-line span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.log .dot { width: .62em; height: .62em; box-shadow: 0 0 0 1px #fff8; }
+.log .dot { width: .62em; height: .62em; box-shadow: 0 0 0 1.5px #fff2d8; }
 .log:hover, .log.all { background: #2f2620f2; }
 .log.all { max-height: 44vh; overflow-y: auto; }
 .log.all .log-line { opacity: 1; }

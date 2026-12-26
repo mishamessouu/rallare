@@ -2,10 +2,8 @@
 // browser remembers: the Guest token of each Room, and the last name typed.
 
 export const NAME_MAX = 20;
-/** Only the old Hot-seat pages read this. */
-export const ROOM_CODE_LENGTH = 6;
-/** Five or six characters without I, L, O, 0 or 1. The server decides if the Room exists. */
-const CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5,6}$/;
+/** Five letters without I, L or O. The server decides if the Room exists. */
+const CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ]{5}$/;
 const TOKEN = /^[0-9a-f]{32}$/;
 
 /** The path of a Room page, relative to the site root. */
@@ -58,10 +56,4 @@ export function saveToken(code: string, token: string): void {
 
 export function forgetToken(code: string): void {
   try { localStorage.removeItem(key(code)); } catch { /* no storage */ }
-}
-
-/** A Guest token in the address fragment, put there by the front page. */
-export function tokenFromHash(hash: string): string | null {
-  const token = new URLSearchParams(hash.replace(/^#/, '')).get('token');
-  return token && TOKEN.test(token) ? token : null;
 }
