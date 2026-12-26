@@ -25,3 +25,22 @@ it('keeps Buffalo and Boston apart at the right screen edge', () => {
   for (const label of labels) expect(label.left + label.w).toBeLessThanOrEqual(bounds.right);
   expect(overlap(labels[0]!, labels[1]!)).toBe(false);
 });
+
+it('leaves the landmark in sight when the other side of the Station is free', () => {
+  const [p] = placeLabels([box('seattle', 200, 200)], undefined, 7, [{ l: 170, t: 150, r: 230, b: 195 }]);
+  expect(p?.side).toBe('below');
+});
+
+it('on a small screen shows no name far from its Station, and always the first ones', () => {
+  const bounds = { left: 0, top: 0, right: 390, bottom: 500 };
+  const crowd = Array.from({ length: 16 }, (_, i) => ({ ...box(`c${i}`, 180 + (i % 4) * 12, 200 + Math.floor(i / 4) * 12), first: i === 9 }));
+  const placed = placeLabels([...crowd, box('under a panel', 200, 640)], bounds);
+  expect(placed.find((p) => p.id === 'c9')?.hidden).toBe(false);
+  expect(placed.find((p) => p.id === 'under a panel')?.hidden).toBe(true);
+  const shown = placed.filter((p) => !p.hidden);
+  expect(shown.length).toBeLessThan(crowd.length);
+  for (const p of shown) {
+    expect(Math.abs(p.top + p.h / 2 - p.y), p.id).toBeLessThan(60);
+    for (const q of shown) if (p !== q) expect(overlap(p, q), `${p.id} and ${q.id}`).toBe(false);
+  }
+});

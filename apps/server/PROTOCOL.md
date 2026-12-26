@@ -9,8 +9,9 @@ client that speaks it is `apps/client/src/room.ts`.
 
 ## HTTP
 
-One address serves everything. The Worker answers only under `/rooms`; every
-other address is a file of the built client, or `index.html`.
+One address serves everything. The Worker answers under `/rooms`. Every other
+address is a file of the built client, or a page address, which gets
+`index.html`. A missing file (an address with a dot in it) is a 404.
 
 | Request | Answer |
 |---------|--------|
@@ -43,9 +44,10 @@ answer is exactly `{"type":"pong"}`, and the Room does not wake up for it.
 | `ready`, `ready` | A Guest, in the Lobby | Ready or not. The Host is always Ready. |
 | `remove`, `seat` | The Host, in the Lobby | Removes the Guest with this Guest id. |
 | `leave` | A Guest, not while a Game runs | Leaves the Room for good. |
-| `start` | The Host, in the Lobby | Starts the Game when 2 to 4 Guests are there and all are Ready. |
+| `start` | The Host, in the Lobby | Starts the Game when 2 to 4 Guests are there and all are Ready. A Guest who is away is not Ready until they are back. |
 | `action`, `action` | A Player, in a running Game | One Action, for example `{ "type": "drawDeck" }`. The Rules decide. |
-| `again` | A Guest, after the Game | Play again: the same Guests are back in the Lobby. |
+| `again` | A Guest, after the Game, or in a running Game while another Player is away | Everybody is back in the Lobby with the same Seats, and nobody but the Host is Ready. A running Game is lost. |
+| `check` | Anybody, after `hello` | The Room closes every Connection that has been silent for 150 seconds. There is no answer of its own: if somebody turns out to be away, everybody hears it. The page sends it when nothing has come for a minute. |
 
 A name is 1 to 20 characters after cleaning: runs of white space become one
 space, and control characters go. It must have something visible in it.
@@ -100,12 +102,20 @@ A Guest whose Connection closes keeps their Seat. In the Lobby the Host can
 remove them. In a running Game the Game waits for them: nobody plays their
 Turn, and nobody can take their Seat.
 
+When a Player has been away for a minute, the page of every other Player
+offers to end the Game (`again`). The page counts the minute; the server only
+checks that somebody is away.
+
+A laptop that sleeps never closes its Connection. Its pings stop, and `check`
+finds it: its Guest is shown as away after three to four minutes at most.
+
 A Guest may have more than one tab open. They are connected while one is.
 
 ## Limits
 
 - For each IP address: 20 new Rooms and 120 new Connections a minute.
-- For each Room: 24 Connections.
+- For each Room: 24 Connections. One more closes a Connection of somebody who
+  has not joined, so strangers cannot lock the Guests out.
 - For each Connection: 300 messages in 10 seconds. More closes it.
 - A Room is deleted, with everything in it, 7 days after the last change.
 

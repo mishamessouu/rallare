@@ -13,7 +13,7 @@ export const NAME_MAX = 20;
 export const MIN_PLAYERS = 2;
 export const MAX_SEATS = 4;
 /** The colours a Guest may choose. None of them looks like a Train card colour. */
-export const PLAYER_COLORS = ['#0f9d9a', '#e0569b', '#8b5a2b', '#8cc63f', '#5b6b8c'];
+export const PLAYER_COLORS = ['#0a7d7a', '#ff8fc4', '#8b5a2b', '#8cc63f', '#2e3856'];
 
 /** A heartbeat. The runtime answers PING with PONG without waking the Room; the text must be exact. */
 export const PING = '{"type":"ping"}';
@@ -38,7 +38,9 @@ export interface HttpError {
 export type ClientMessage =
   | { type: 'hello'; token?: string }
   | LobbyRequest
-  | { type: 'action'; action: Action };
+  | { type: 'action'; action: Action }
+  /** Nothing has come for a while: look for Connections that died without a word. */
+  | { type: 'check' };
 
 // ---- Server to client ----
 
@@ -92,7 +94,8 @@ export function parseClientMessage(frame: unknown): ClientMessage | null {
     case 'remove': return typeof m.seat === 'string' ? { type: 'remove', seat: m.seat } : null;
     case 'leave':
     case 'start':
-    case 'again': return { type: m.type };
+    case 'again':
+    case 'check': return { type: m.type };
     case 'action': return { type: 'action', action: m.action as Action };
     default: return null;
   }

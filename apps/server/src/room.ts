@@ -59,6 +59,9 @@ export interface RoomDeps {
   newSeed(): GameConfig['seed'];
 }
 
+/** The messages that are for the Room itself. `check` is about Connections, so the Durable Object handles it. */
+export type RoomMessage = Exclude<ClientMessage, { type: 'check' }>;
+
 /** A message for the Connection that asked, for every Connection of a Guest, or for everybody who has not joined. */
 export interface Outgoing {
   to: 'sender' | 'watchers' | { guest: GuestId };
@@ -112,7 +115,7 @@ export class Room {
    * On a refusal nothing changes and only the sender hears about it. The
    * Durable Object checks that `hello` comes first, once.
    */
-  receive(from: GuestId | null, message: ClientMessage): Answer {
+  receive(from: GuestId | null, message: RoomMessage): Answer {
     const guest = this.current.guests.find((g) => g.id === from) ?? null;
     try {
       if (message.type === 'hello') return this.hello(message.token);
@@ -161,10 +164,11 @@ export class Room {
     return guest;
   }
 
-  private lobbyRequest(guest: GuestRecord, message: Exclude<ClientMessage, { type: 'hello' | 'join' | 'action' }>): Outgoing[] {
+  private lobbyRequest(guest: GuestRecord, message: Exclude<RoomMessage, { type: 'hello' | 'join' | 'action' }>): Outgoing[] {
     const { guests, game } = this.current;
     if (message.type === 'again') {
-      if (game && !this.ended) throw refuse('wrongStatus');
+      // A running Game ends this way only when a Player is away, so nobody is stuck waiting.
+      if (game && !this.ended && guests.every((g) => this.online.has(g.id))) throw refuse('wrongStatus');
       // Already back in the Lobby: somebody else asked first.
       if (game) this.set({ game: null, guests: guests.map((g) => ({ ...g, player: null, ready: false })) });
       return this.everybody();
@@ -290,9 +294,9 @@ export class Room {
     return (guests.find((g) => this.online.has(g.id)) ?? guests[0])?.id;
   }
 
-  /** The Host is always Ready: starting the Game is their Ready. */
+  /** The Host is always Ready: starting the Game is their Ready. A Guest who is away is not, until they are back. */
   private isReady(guest: GuestRecord): boolean {
-    return guest.ready || guest.id === this.host;
+    return (guest.ready && this.online.has(guest.id)) || guest.id === this.host;
   }
 
   private change(guest: GuestRecord, patch: Partial<GuestRecord>): Outgoing[] {

@@ -90,6 +90,5 @@ export function makeSea(y: number): T.Mesh {
   const plane = new T.PlaneGeometry(SEA_SIZE.width, SEA_SIZE.depth).rotateX(-Math.PI / 2).translate(SEA_SIZE.x, 0, SEA_SIZE.z);
   const mesh = new T.Mesh(plane, material);
   mesh.position.y = y;
-  mesh.receiveShadow = true;
   return mesh;
 }

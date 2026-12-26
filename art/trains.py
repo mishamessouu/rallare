@@ -74,7 +74,7 @@ def arch_roof(m, x, z, length, width, height, colour, bevel=0.022, base=0.045):
     n = 6 * FINE
     half = width / 2
     curve = [(-half * math.cos(math.pi * i / n), base + (height - base) * math.sin(math.pi * i / n)) for i in range(n + 1)]
-    m.prism([(-half, 0), *curve, (half, 0)], length, colour, at=(x, 0, z), rot=(0, 0, 90), bevel=bevel)
+    return m.prism([(-half, 0), *curve, (half, 0)], length, colour, at=(x, 0, z), rot=(0, 0, 90), bevel=bevel)
 
 
 def loco(m):
@@ -113,8 +113,10 @@ def coach(m):
         for x in (-0.33, -0.11, 0.11, 0.33):
             m.box((x, y, 0.46), (0.14, 0.025, 0.17), GLOW, 0, segments=1)
         m.box((0, y, 0.275), (0.93, 0.02, 0.05), CREAM, 0, segments=1)
-    arch_roof(m, 0, 0.6, 1.02, 0.48, 0.12, 'tint')
-    m.box((0, 0, 0.73), (0.76, 0.21, 0.1), CREAM, 0.03, segments=FINE)
+    # The roof is in the Player colour too: from above it is most of what you see. The shade keeps its two steps apart.
+    roof = arch_roof(m, 0, 0.6, 1.02, 0.48, 0.12, 'tint')
+    sculpt.paint(roof, lambda _co, _normal, old: tuple(c * 0.68 for c in old))
+    m.box((0, 0, 0.73), (0.76, 0.21, 0.1), 'tint', 0.03, segments=FINE)
 
 
 def freight(m):

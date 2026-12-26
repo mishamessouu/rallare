@@ -6,7 +6,7 @@ Fiber (ADR-0006) in the Claytable Look (ADR-0004). Read `GLOSSARY.md` first.
 It holds no rules: it draws what the Room server sends and sends Lobby requests
 or Actions back (`apps/server/PROTOCOL.md`).
 
-![The 3D Board in a test Game](shot.png)
+![The 3D Board in a test Game](shot.jpg)
 
 ## Run it
 
@@ -44,7 +44,7 @@ changes.
 | `src/moments.tsx`, `src/end-screen.tsx` | What happens on screen when something happens, and the end |
 | `src/board/` | The 3D Board. `Stage.tsx` is its interface |
 | `src/tutorial/` | The tutorial at `/tutorial` |
-| `src/messages.ts` | Every word on screen |
+| `src/messages.ts`, `src/words.ts` | Every word on screen: `words.ts` has the log and the tutorial |
 
 ## Driving the Board from a script
 

@@ -1,7 +1,6 @@
-// The hot-seat host: it holds the one Game state and is the only caller of
-// `setup` and `apply`. Everything on screen is a Player view or a public fact.
-// Here the browser plays the part of the Room server, for local playtests
-// (issue #26). The online Board never calls `apply` (ADR-0001).
+// A Game held in this browser, for the tutorial, the sandbox and the front
+// page. Here the browser plays the part of the Room server. The online Board
+// never calls `apply` (ADR-0001).
 import { apply, setup, view, type Action, type GameEvent, type GameMap, type GameState, type PlayerId, type PlayerView, type RuleError, type SeatConfig, type Seed } from '@rallare/engine';
 import type { LogLine } from '../table-state.js';
 import { LOG } from '../words.js';
@@ -12,6 +11,8 @@ export type ActResult =
 
 export class Host {
   state: GameState;
+  /** Every Game event so far, oldest first. */
+  readonly events: GameEvent[] = [];
   readonly log: LogLine[] = [];
   /**
    * Turns played so far. The starting ticket choice is not a Turn. A skipped
@@ -52,6 +53,7 @@ export class Host {
     const result = apply(this.state, player, action);
     if (!result.ok) return result;
     this.state = result.state;
+    this.events.push(...result.events);
     for (const e of result.events) this.record(e);
     const after = view(this.state, player);
     const skipped = result.events.filter((e) => e.type === 'turnSkipped').length;

@@ -1,8 +1,9 @@
 // The moments of a Game that make friends shout: points for a Claim, a
 // finished Destination ticket, the Final round, a new Longest line, your Turn.
-// It watches the table state and shows what changed. Points pop on the Route
-// itself; everything else takes the stage at the top, one at a time.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+// It watches the table state and shows what changed. Points pop next to the
+// Route itself, your Turn grows out of the bar that says what to do, and
+// everything else takes the stage at the top, one at a time.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CityId, PlayerId, RouteId } from '@rallare/engine';
 import { US_MAP } from '@rallare/maps';
 import type { Journey } from './board/Stage.js';
@@ -17,9 +18,11 @@ import './moments.css';
 type Shown<K extends Moment['kind'] = Moment['kind']> = Extract<Moment, { kind: K }> & { key: number };
 
 /** How long each moment stays, in milliseconds. */
-const STAY: Record<Moment['kind'], number> = { claim: 1700, ticket: 2450, final: 2450, line: 2100, lost: 2400, turn: 1350 };
+const STAY: Record<Moment['kind'], number> = { claim: 1500, ticket: 2450, final: 2450, line: 2100, lost: 2400, turn: 1350 };
 /** The Wagons drop one by one (board/Board.tsx); the points pop when the last one lands. */
 const landing = (length: number) => 300 + length * 130;
+/** The Claim and its points come first; what it means follows after this time. */
+const POINTS_FIRST = 900;
 
 const cityName = (id: CityId) => US_MAP.cities.find((c) => c.id === id)?.name ?? id;
 const routeOf = (id: RouteId) => US_MAP.routes.find((r) => r.id === id);
@@ -53,7 +56,11 @@ function useLane(start: (m: Shown) => boolean) {
     lane.current.queue.push({ m, notBefore: performance.now() + delay });
     if (!lane.current.busy) next();
   }, [next]);
-  const clear = useCallback(() => { lane.current.queue = []; }, []);
+  const clear = useCallback(() => {
+    clearTimeout(lane.current.timer);
+    Object.assign(lane.current, { queue: [], busy: false });
+    setCurrent(null);
+  }, []);
   useEffect(() => () => clearTimeout(lane.current.timer), []);
   return { current, push, clear };
 }
@@ -82,40 +89,48 @@ export function Moments({ s, onJourney }: { s: SeatState; onJourney?: (journey: 
         if (m.routes.length > 0) now.onJourney?.({ id: `${m.ticket}:${now.s.turns}`, routes: m.routes, color: now.s.view.me.color });
         break;
       case 'turn':
-        // Already over, for example after a quick Claim: say nothing.
-        if (now.s.legal === null) return false;
+        // Already busy with it, or done: say nothing.
+        if (now.s.legal === null || now.s.secondDraw) return false;
         sound.play('turn');
-        break;
+        // A planned Claim that opened by itself needs no sign over it, and on a phone the tutorial's card has that place.
+        return document.querySelector('[data-panel="claim"], .phone ~ .tut-card') === null;
       default:
     }
     return true;
   }, []);
   const pops = useLane(start);
   const stage = useLane(start);
+  const turn = useLane(start);
 
   useEffect(() => {
     const old = before.current;
     before.current = s;
     if (old === s) return;
-    if (s.view.phase === 'ended') stage.clear();
-    let landed = 0;
+    // The ending has the table for itself.
+    if (s.view.phase === 'ended') for (const lane of [pops, stage, turn]) lane.clear();
+    let after = 0;
     for (const m of momentsBetween(old, s, US_MAP)) {
       const shown = { ...m, key: ++keys.current };
       if (m.kind === 'claim') {
-        landed = Math.max(landed, landing(m.length));
+        after = Math.max(after, landing(m.length) + POINTS_FIRST);
         pops.push(shown, landing(m.length));
+      } else if (m.kind === 'turn') {
+        turn.push(shown, after);
       } else {
-        stage.push(shown, m.kind === 'turn' ? Math.min(landed, 500) : landed + (landed ? 350 : 0));
+        stage.push(shown, after);
+        if (m.kind === 'final') after += STAY.final;
       }
     }
-  }, [s, pops, stage]);
+  }, [s, pops, stage, turn]);
 
   const pop = pops.current;
   const main = stage.current;
+  const mine = turn.current;
   return (
     <div className="moments" aria-live="polite">
       {pop?.kind === 'claim' ? <Points key={pop.key} m={pop} s={s} /> : null}
       {main ? <Main key={main.key} m={main} s={s} /> : null}
+      {mine && s.legal && !s.secondDraw ? <YourTurn key={mine.key} /> : null}
     </div>
   );
 }
@@ -123,32 +138,67 @@ export function Moments({ s, onJourney }: { s: SeatState; onJourney?: (journey: 
 const colorOf = (s: SeatState, id: PlayerId) => s.seats.find((p) => p.id === id)?.color ?? 'var(--rust)';
 const nameOf = (s: SeatState, id: PlayerId) => (id === s.you ? t.youName : s.seats.find((p) => p.id === id)?.name ?? id);
 
-/** "+7" on the Route itself, found through the labels of its two Cities. */
+/** Space between the points and the Track, so the landing Wagons stay in sight. */
+const TRACK = 26;
+
+/** "+7" beside the Route. */
 function Points({ m, s }: { m: Shown<'claim'>; s: SeatState }) {
-  const at = useMemo(() => {
-    const r = routeOf(m.route);
-    const spots = r ? [r.a, r.b].flatMap((id) => document.querySelector(`[data-city="${id}"]`)?.getBoundingClientRect() ?? []).filter((b) => b.width > 0) : [];
-    const middle = (pick: (b: DOMRect) => number) => spots.reduce((sum, b) => sum + pick(b), 0) / spots.length;
-    const x = spots.length === 2 ? middle((b) => b.x + b.width / 2) : innerWidth / 2;
-    const y = spots.length === 2 ? middle((b) => b.y + b.height / 2) + 10 : innerHeight * 0.4;
-    return { left: Math.min(Math.max(x, 150), innerWidth - 150), top: Math.min(Math.max(y, 150), innerHeight - 150) };
+  const el = useRef<HTMLDivElement | null>(null);
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const { offsetWidth: w, offsetHeight: h } = el.current!;
+    setAt(besideRoute(m.route, w, h));
   }, [m.route]);
   const color = colorOf(s, m.player);
   const big = m.length >= 5;
   return (
-    <div className={`m-points${big ? ' big' : ''}`} style={{ ...at, ['--c' as string]: color }}>
+    <div ref={el} className={`m-points${big ? ' big' : ''}`} style={{ ...at, ['--c' as string]: color }}>
       {big ? <i className="m-ring" /> : null}
       <strong>{t.momentPoints(m.points)}</strong>
       <span>{t.momentClaimBy(nameOf(s, m.player), routeName(m.route))}</span>
-      {big ? <Confetti colors={[color, '#fff6df', '#ffd838']} count={m.length === 6 ? 70 : 40} from={[{ x: at.left / innerWidth, y: at.top / innerHeight }]} power={0.55} /> : null}
+      {big && at ? <Confetti colors={[color, '#fff6df', '#ffd838']} count={m.length === 6 ? 70 : 40} from={[{ x: at.left / innerWidth, y: at.top / innerHeight }]} power={0.55} /> : null}
     </div>
   );
 }
 
+/** The middle for a box of this size on the side of the Route where it covers the least of the table. */
+function besideRoute(route: RouteId, w: number, h: number): { left: number; top: number } {
+  const r = routeOf(route);
+  const [a, b] = (r ? [r.a, r.b] : []).map((id) => document.querySelector(`[data-city="${id}"]`)?.getBoundingClientRect()).filter((x) => x && x.width > 0);
+  const middle = window.__board?.where(route);
+  if (!a || !b || !middle) return { left: innerWidth / 2, top: innerHeight * 0.4 };
+  // The labels of its two Cities tell which way the Route runs.
+  const dx = b.x + b.width / 2 - a.x - a.width / 2;
+  const dy = b.y - a.y;
+  const far = Math.hypot(dx, dy) || 1;
+  const [nx, ny] = [dy / far, -dx / far];
+  const reach = Math.abs(nx) * w / 2 + Math.abs(ny) * h / 2 + TRACK;
+  const panels = [...document.querySelectorAll('[data-panel], .tut-card')].map((x) => x.getBoundingClientRect());
+  const ceiling = document.querySelector('[data-panel="top"]')?.getBoundingClientRect().bottom ?? 0;
+  const spots = [1, -1].map((side) => {
+    const x = middle.x + side * nx * reach;
+    const y = middle.y + side * ny * reach;
+    const left = Math.min(Math.max(x, w / 2 + 12), innerWidth - w / 2 - 12);
+    const top = Math.min(Math.max(y, ceiling + h / 2 + 8), innerHeight - h / 2 - 12);
+    // Pushed back from the edge of the screen it covers the Track instead.
+    const covered = panels.reduce((sum, p) => sum
+      + Math.max(0, Math.min(p.right, left + w / 2) - Math.max(p.left, left - w / 2))
+      * Math.max(0, Math.min(p.bottom, top + h / 2) - Math.max(p.top, top - h / 2)), Math.hypot(left - x, top - y) * w);
+    return { left, top, covered };
+  });
+  // When both sides are free: the upper one.
+  const best = spots.sort((p, q) => p.covered - q.covered || p.top - q.top)[0]!;
+  return { left: best.left, top: best.top };
+}
+
+/** A clay sign that grows out of the bar at the bottom, off the Map. */
+function YourTurn() {
+  const [bottom] = useState(() => innerHeight - (document.querySelector('[data-panel="status"]')?.getBoundingClientRect().top ?? innerHeight * 0.8) + 8);
+  return <div className="m-turn" style={{ bottom }}><strong>{t.momentTurn}</strong></div>;
+}
+
 function Main({ m, s }: { m: Shown; s: SeatState }) {
   switch (m.kind) {
-    case 'turn':
-      return <div className="m-turn" style={{ ['--c' as string]: s.view.me.color }}><i /><strong>{t.momentTurn}</strong><i /></div>;
     case 'final':
       return (
         <div className="m-final">

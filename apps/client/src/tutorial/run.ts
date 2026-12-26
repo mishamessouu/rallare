@@ -2,12 +2,11 @@
 // the hot-seat Host, and every Action goes through `apply`. It knows nothing
 // of the screen: the tutorial page and the tests drive it the same way.
 import { apply, CARD_COLORS, score, type Action, type Card, type GameMap, type GameState, type PlayerId, type TicketId } from '@rallare/engine';
+import { PLAYER_COLORS } from '../../../server/src/protocol.js';
 import { Host } from '../local/host.js';
 import type { LogLine } from '../table-state.js';
 import { rulesNumbers, TUTORIAL_NAMES, TUTORIAL_TEXT, type RulesNumbers, type TutorialFacts, type TutorialText } from '../words.js';
 import type { Check, TutorialScript, TutorialStep } from './script.js';
-
-const SEAT_COLORS = ['#0f9d9a', '#e0569b', '#8b5a2b', '#8cc63f'];
 
 export type Attempt =
   | { ok: true }
@@ -24,7 +23,7 @@ export class TutorialRun {
   private pending: Generator<void, void> | null = null;
 
   constructor(readonly script: TutorialScript, map: GameMap) {
-    const seats = script.seats.map((id, i) => ({ id, name: TUTORIAL_NAMES[id as keyof typeof TUTORIAL_NAMES] ?? id, color: SEAT_COLORS[i]! }));
+    const seats = script.seats.map((id, i) => ({ id, name: TUTORIAL_NAMES[id as keyof typeof TUTORIAL_NAMES] ?? id, color: PLAYER_COLORS[i]! }));
     this.host = new Host(map, seats, script.seed);
     this.before = this.host.state;
     this.verify(this.step.pre, 'pre');

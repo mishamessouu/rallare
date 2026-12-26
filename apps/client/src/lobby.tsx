@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import type { GoneReason, LobbyErrorCode, LobbySeat, LobbyState, RoomLink } from './table-state.js';
 import { TrainIcon, Wordmark } from './brand.js';
-import { joinLink, loadName, NAME_MAX, saveName } from './room-link.js';
+import { joinLink, loadName, loadToken, NAME_MAX, saveName } from './room-link.js';
 import { t } from './messages.js';
 import { sound } from './sound.js';
 import './home.css';
@@ -24,10 +24,15 @@ function useScreen(name: string, title: string) {
   }, [name, title]);
 }
 
-function Learn({ onOpenRules }: { onOpenRules: () => void }) {
+/** The Connection is lost: say so, because nothing on this screen can be sent now. */
+function Offline() {
+  return <div className="offline" role="status" data-offline>{t.reconnecting}</div>;
+}
+
+function Learn({ code, onOpenRules }: { code: string; onOpenRules: () => void }) {
   return (
     <nav className="lobby-learn">
-      <a href="/tutorial" target="_blank" rel="noopener" data-learn>{t.learnLink}</a>
+      <a href={`/tutorial?room=${code}`} target="_blank" rel="noopener" data-learn>{t.learnLink}</a>
       <button type="button" data-action="rules" onClick={onOpenRules}>{t.rulesButton}</button>
     </nav>
   );
@@ -39,6 +44,7 @@ export function JoinScreen({ room, lobby, error, onOpenRules }: ScreenProps) {
   const input = useRef<HTMLInputElement>(null);
   const host = lobby.seats.find((s) => s.id === lobby.host);
   const full = lobby.seats.length >= lobby.maxSeats;
+  const { online } = room.current;
   useScreen('join', t.tabLobby(lobby.code));
 
   const submit = (e: FormEvent) => {
@@ -46,12 +52,15 @@ export function JoinScreen({ room, lobby, error, onOpenRules }: ScreenProps) {
     const clean = name.trim();
     if (!clean) { setMissing(true); input.current?.focus(); return; }
     saveName(clean);
+    // This person took a Seat in another tab: come back as the same Guest, not as a second one.
+    if (loadToken(lobby.code)) { location.reload(); return; }
     sound.play('click');
     room.sendLobby({ type: 'join', name: clean });
   };
 
   return (
     <main className="lobby small">
+      {online ? null : <Offline />}
       <a className="lobby-mark" href="/"><Wordmark /></a>
       <section className="lobby-sheet join">
         {lobby.seats.length > 0 ? (
@@ -82,22 +91,24 @@ export function JoinScreen({ room, lobby, error, onOpenRules }: ScreenProps) {
               autoFocus
               onChange={(e) => { setName(e.target.value); setMissing(false); }}
             />
-            <button type="submit" className="clay-button" data-action="join">{t.joinRoom}</button>
+            <button type="submit" className="clay-button" data-action="join" disabled={!online}>{t.joinRoom}</button>
             {missing ? <p className="lobby-error" role="alert">{t.needName}</p> : null}
           </form>
         )}
         {error ? <p className="lobby-error" role="alert" data-error>{t.lobbyErrors[error]}</p> : null}
       </section>
-      <Learn onOpenRules={onOpenRules} />
+      <Learn code={lobby.code} onOpenRules={onOpenRules} />
     </main>
   );
 }
 
 export function LobbyScreen({ room, lobby, error, onOpenRules }: ScreenProps) {
   const { seats } = lobby;
+  const { online } = room.current;
   const me = seats.find((s) => s.id === lobby.you);
   const isHost = lobby.you === lobby.host;
   const waiting = seats.filter((s) => !s.ready).map((s) => s.name);
+  const away = seats.find((s) => !s.connected && !s.ready);
   const enough = seats.length >= lobby.minPlayers;
   const allReady = enough && waiting.length === 0;
   useScreen('lobby', t.tabLobby(lobby.code));
@@ -111,6 +122,7 @@ export function LobbyScreen({ room, lobby, error, onOpenRules }: ScreenProps) {
 
   const status = !enough ? t.lobbyNeedPlayers
     : me && !me.ready ? t.lobbyGetReady
+      : isHost && away ? t.lobbyAway(away.name)
       : waiting.length > 0 ? t.lobbyWaitingReady(t.and(waiting))
         : isHost ? t.lobbyAllReady
           : t.lobbyWaitingHost(seats.find((s) => s.id === lobby.host)?.name ?? t.hostBadge);
@@ -118,11 +130,12 @@ export function LobbyScreen({ room, lobby, error, onOpenRules }: ScreenProps) {
 
   return (
     <main className="lobby">
+      {online ? null : <Offline />}
       <header className="lobby-top">
         <a className="lobby-mark" href="/"><Wordmark /></a>
-        <Learn onOpenRules={onOpenRules} />
+        <Learn code={lobby.code} onOpenRules={onOpenRules} />
       </header>
-      <section className="lobby-sheet">
+      <fieldset className="lobby-sheet" disabled={!online}>
         <Invite code={lobby.code} />
         <ul className="lobby-seats">
           {Array.from({ length: lobby.maxSeats }, (_, i) => {
@@ -153,7 +166,7 @@ export function LobbyScreen({ room, lobby, error, onOpenRules }: ScreenProps) {
             </button>
           ) : null}
         </footer>
-      </section>
+      </fieldset>
     </main>
   );
 }
@@ -219,7 +232,9 @@ function Plate({ seat, mine, host, canClear, room }: { seat: LobbySeat; mine: bo
 /** Your own name is a field on your plate: type, then Enter or click away. */
 function MyName({ name, room }: { name: string; room: RoomLink }) {
   const [draft, setDraft] = useState(name);
-  useEffect(() => setDraft(name), [name]);
+  const { online } = room.current;
+  // A name typed while the Connection was lost never arrived: show the real one.
+  useEffect(() => setDraft(name), [name, online]);
   const save = () => {
     const clean = draft.trim();
     if (!clean) { setDraft(name); return; }

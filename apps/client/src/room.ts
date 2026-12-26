@@ -3,7 +3,7 @@
 // it turns what the server sends into what the screens read, sends Lobby
 // requests and Actions back, and keeps the Connection alive.
 import { useSyncExternalStore } from 'react';
-import { CARD_COLORS, DEFAULT_RULES, type Action, type CardColor, type GameEvent, type Hand, type RouteId } from '@rallare/engine';
+import { CARD_COLORS, DEFAULT_RULES, type Action, type CardColor, type GameEvent, type Hand, type PlayerId, type RouteId } from '@rallare/engine';
 import { US_MAP } from '@rallare/maps';
 import { PING, PONG, PROTOCOL_VERSION, type ClientMessage, type Created, type GameMessage, type HttpError, type ServerMessage } from '../../server/src/protocol.js';
 import type { LegalNow, LobbyRequest, LogLine, Payment, RoomLink, RoomSnapshot, SeatProblem, SeatState } from './table-state.js';
@@ -16,6 +16,10 @@ const BACKOFF_MS = [300, 1000, 2000, 4000, 8000];
 const PING_MS = 20_000;
 /** No answer to a ping in this time: the Connection is dead, whatever the browser says. */
 const PONG_MS = 5000;
+/** A Player away for this long may be given up on. */
+const AWAY_MS = 60_000;
+/** Nothing from the Room for this long: ask it to look for Connections that died without a word. */
+const QUIET_MS = 60_000;
 
 /** Makes a Room with this person as its Host. Their Guest token stays in this browser, so the Room page knows them. */
 export async function createRoom(name: string): Promise<{ code: string } | { error: 'badName' | 'busy' | 'offline' }> {
@@ -40,12 +44,19 @@ export class RoomClient implements RoomLink {
   private pong: ReturnType<typeof setTimeout> | null = null;
   /** The End screen stays until this Guest leaves it, also when somebody else plays again first. */
   private atEnd = false;
+  /** An Action is on its way. A second click must not become a second Action. */
+  private waiting = false;
+  /** When this page first saw each absent Player away. */
+  private readonly awaySince = new Map<PlayerId, number>();
+  private heardAt = Date.now();
   private readonly listeners = new Set<() => void>();
 
   constructor(code: string | null, hash = '') {
     const given = tokenFromHash(hash);
-    if (code && given) saveToken(code, given);
-    this.token = given ?? (code ? loadToken(code) : null);
+    const known = code ? loadToken(code) : null;
+    // A token in the address never replaces the one that holds this Guest's Seat.
+    if (code && given && !known) saveToken(code, given);
+    this.token = known ?? given;
     this.snapshot = { code, lobby: null, lobbyError: null, gone: code ? null : 'noRoom', state: null, online: false, attempts: 0, problem: null, version: 0 };
   }
 
@@ -62,7 +73,7 @@ export class RoomClient implements RoomLink {
   connect(): void {
     if (this.finished) return;
     this.open();
-    setInterval(() => this.ping(), PING_MS);
+    setInterval(() => this.tick(), PING_MS);
     // A phone or a laptop that wakes up should not wait for the next try.
     if (typeof document === 'undefined') return;
     window.addEventListener('online', this.wake);
@@ -70,7 +81,9 @@ export class RoomClient implements RoomLink {
   }
 
   send(action: Action): void {
-    this.set({ problem: this.write({ type: 'action', action }) ? null : 'notConnected' });
+    if (this.waiting) return;
+    this.waiting = this.write({ type: 'action', action });
+    this.set({ problem: this.waiting ? null : 'notConnected' });
   }
 
   sendLobby(message: LobbyRequest): void {
@@ -87,6 +100,10 @@ export class RoomClient implements RoomLink {
   backToLobby(): void {
     this.atEnd = false;
     this.set({ state: null, problem: null });
+  }
+
+  endGame(): void {
+    this.sendLobby({ type: 'again' });
   }
 
   refuse(problem: SeatProblem | null): void {
@@ -124,6 +141,7 @@ export class RoomClient implements RoomLink {
   private lost(ws: WebSocket): void {
     if (this.socket !== ws) return;
     this.socket = null;
+    this.waiting = false;
     this.answered();
     ws.close();
     if (this.finished) return;
@@ -138,6 +156,22 @@ export class RoomClient implements RoomLink {
     if (this.retry) this.open();
     else this.ping();
   };
+
+  private tick(): void {
+    this.ping();
+    if (Date.now() - this.heardAt >= QUIET_MS && this.write({ type: 'check' })) this.heardAt = Date.now();
+    const { state } = this.snapshot;
+    if (state && !state.canEnd && this.canEnd(state)) this.set({ state: { ...state, canEnd: true } });
+  }
+
+  private canEnd({ seats, final }: SeatState): boolean {
+    const now = Date.now();
+    for (const { id, connected } of seats) {
+      if (connected) this.awaySince.delete(id);
+      else if (!this.awaySince.has(id)) this.awaySince.set(id, now);
+    }
+    return final === null && [...this.awaySince.values()].some((since) => now - since >= AWAY_MS);
+  }
 
   private ping(): void {
     const ws = this.socket;
@@ -160,6 +194,8 @@ export class RoomClient implements RoomLink {
   private receive(message: ServerMessage): void {
     const code = this.snapshot.code!;
     const version = this.snapshot.version + 1;
+    this.heardAt = Date.now();
+    if (message.type !== 'lobbyError') this.waiting = false;
     switch (message.type) {
       case 'welcome':
         if (message.protocol !== PROTOCOL_VERSION) reloadOnce(message.protocol);
@@ -172,15 +208,18 @@ export class RoomClient implements RoomLink {
         const { type: _, ...lobby } = message;
         // The Room does not know this Guest token any more.
         if (lobby.you === null) this.forget();
+        this.awaySince.clear();
         this.set({ lobby, gone: null, version, ...(this.atEnd ? {} : { state: null, problem: null }) });
         return;
       }
       case 'game': {
         const before = this.snapshot.state;
-        const state = seatState(message);
+        const seen = seatState(message);
+        const state = { ...seen, canEnd: this.canEnd(seen) };
         const turnChanged = before !== null && (before.legal === null) !== (state.legal === null);
+        const solved = turnChanged || this.snapshot.problem === 'notConnected';
         this.atEnd = state.final !== null;
-        this.set({ state, lobby: null, lobbyError: null, gone: null, version, ...(turnChanged ? { problem: null } : {}) });
+        this.set({ state, lobby: null, lobbyError: null, gone: null, version, ...(solved ? { problem: null } : {}) });
         return;
       }
       case 'gone':

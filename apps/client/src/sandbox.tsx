@@ -10,6 +10,7 @@ import { US_MAP } from '@rallare/maps';
 import { App } from './App.js';
 import { Host } from './local/host.js';
 import { fastForward, LOCAL_SEATS, LocalRoom } from './local/local-room.js';
+import './fonts.css';
 import './style.css';
 
 const params = new URLSearchParams(location.search);

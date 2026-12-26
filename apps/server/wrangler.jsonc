@@ -7,11 +7,12 @@
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
   "preview_urls": false,
-  // Every page address gets index.html. Only /rooms reaches the Worker, so
-  // the pages and models cost no Worker requests.
+  // Files cost no Worker request. The Worker gets /rooms, and every address
+  // that is no file: a Room page, or a file that is gone after a deploy.
   "assets": {
     "directory": "../client/dist",
-    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
+    "not_found_handling": "none",
     "run_worker_first": ["/rooms", "/rooms/*"]
   },
   "durable_objects": {

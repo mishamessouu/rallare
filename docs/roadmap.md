@@ -6,7 +6,7 @@ Each milestone ends with something we can run. Issues carry the detail.
 
 - Online Rooms with a Join link. Each Guest uses their own browser.
 - Two to four Players, all real people. No Bots in v1. Maybe later.
-- Desktop Chrome and Safari only. No phone or tablet layout.
+- Made for desktop Chrome and Safari. A simple phone layout works too.
 - One Map: the United States, with real Cities and our own Routes.
   More Maps later, for example Scandinavia.
 - The classic rules in `docs/rules.md`, with no changes. Our own twists come
@@ -48,5 +48,6 @@ Each milestone ends with something we can run. Issues carry the detail.
 ## After v1: toward strangers
 
 Only after we have played v1 many times: Bots, a Turn timer, our own
-rules twist, public Rooms and matchmaking, more Maps, translations, spectators from Game records.
+rules twist, public Rooms and matchmaking, more Maps, translations,
+spectators, and a one-minute Replay from Game records.
 Pillars 2, 5, and 8 decide the order.

@@ -1,5 +1,5 @@
 // Loads the clay models of the Kit (art/README.md) once, all at the same time.
-// A model that is missing or broken comes back as null: the Board goes on without it.
+// A model that does not arrive comes back as null: the Board goes on without it, and the next Board asks again.
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -33,10 +33,18 @@ function plain(mesh: T.Mesh): T.BufferGeometry {
   return to;
 }
 
+/** Asks up to three times: one bad moment of the network must not cost a model. */
+async function fetched(url: string) {
+  for (const pause of [400, 1500]) {
+    try { return await loader.loadAsync(url); } catch { await new Promise((done) => setTimeout(done, pause)); }
+  }
+  return loader.loadAsync(url);
+}
+
 function load(name: string): Promise<Model | null> {
   let model = cache.get(name);
   if (!model) {
-    model = loader.loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`).then((gltf) => {
+    model = fetched(`${import.meta.env.BASE_URL}models/${name}.glb`).then((gltf) => {
       const parts: Record<'clay' | 'tint', T.BufferGeometry[]> = { clay: [], tint: [] };
       gltf.scene.traverse((node) => {
         const mesh = node as T.Mesh;
@@ -46,7 +54,7 @@ function load(name: string): Promise<Model | null> {
       });
       const join = (list: T.BufferGeometry[]) => (list.length > 1 ? mergeGeometries(list) : list[0] ?? null);
       return { clay: join(parts.clay), tint: join(parts.tint) };
-    }).catch(() => null);
+    }).catch(() => { cache.delete(name); return null; });
     cache.set(name, model);
   }
   return model;
@@ -55,6 +63,15 @@ function load(name: string): Promise<Model | null> {
 export async function loadModels(names: Iterable<string>): Promise<Models> {
   const loaded = await Promise.all([...new Set(names)].map(async (name) => [name, await load(name)] as const));
   return new Map(loaded.filter((pair): pair is readonly [string, Model] => pair[1] !== null));
+}
+
+/** Gives a simple shape one colour in its vertices, as the clay material wants. */
+export function painted(geometry: T.BufferGeometry, colour: string): T.BufferGeometry {
+  const c = new T.Color(colour);
+  const n = geometry.attributes.position!.count;
+  geometry.deleteAttribute('uv');
+  geometry.setAttribute('color', new T.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
+  return geometry;
 }
 
 export interface Copy { matrix: T.Matrix4; tint: T.Color }
@@ -68,7 +85,7 @@ export function bake(copies: { model: Model; copy: Copy }[]): T.BufferGeometry |
       if (!part) continue;
       if (kind === 'tint') {
         const colour = part.attributes.color!;
-        for (let i = 0; i < colour.count; i++) colour.setXYZ(i, copy.tint.r, copy.tint.g, copy.tint.b);
+        for (let i = 0; i < colour.count; i++) colour.setXYZ(i, colour.getX(i) * copy.tint.r, colour.getY(i) * copy.tint.g, colour.getZ(i) * copy.tint.b);
       }
       parts.push(part);
     }

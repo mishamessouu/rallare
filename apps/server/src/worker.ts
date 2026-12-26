@@ -1,6 +1,6 @@
 // The Worker in front of the Rooms: the two HTTP routes in PROTOCOL.md. Each
-// Room is one RoomObject, found by its Room code. Every other address is a
-// file of the built client, which Cloudflare serves without this Worker.
+// Room is one RoomObject, found by its Room code. Cloudflare serves the files
+// of the built client without this Worker, which gets only what is no file.
 import type { HttpError } from './protocol.js';
 import { newRoomCode, parseRoomCode } from './room-code.js';
 import { goneResponse, type Env } from './room-object.js';
@@ -28,6 +28,11 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (pathname === '/rooms' && request.method === 'POST') {
     if (!(await env.CREATE_LIMIT.limit({ key: address })).success) return refuse(429, 'busy');
     return createRoom(await nameIn(request), env);
+  }
+
+  if (!pathname.startsWith('/rooms')) {
+    // A page address gets the one page. A missing file is a 404, so no browser keeps the page in its place.
+    return pathname.includes('.') ? new Response('Not found', { status: 404 }) : env.ASSETS.fetch(new URL('/', request.url));
   }
 
   const code = /^\/rooms\/([^/]+)\/connection$/.exec(pathname)?.[1];

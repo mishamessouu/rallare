@@ -20,6 +20,12 @@ export const ROUTE_CLAY: Record<RouteColor, string> = {
   grey: '#8f9296',
 };
 
+/**
+ * The clay of a Seat colour on the Board, where the bare colour is lost: copper
+ * on desert, sleepers and wood, lime on meadow. The warm sun makes up the difference.
+ */
+export const SEAT_CLAY: Record<string, string> = { '#8b5a2b': '#85301c', '#8cc63f': '#9be01e' };
+
 export interface Landmark {
   model: string;
   city: CityId;
@@ -35,23 +41,23 @@ export interface Landmark {
 }
 
 export const landmarks: Landmark[] = [
-  { model: 'needle', city: 'seattle', dx: 1.3, dz: -0.7, tall: 1.8 },
-  { model: 'gate-bridge', city: 'san-francisco', dx: -1.65, dz: -0.5, sea: true, heading: -1.1 },
-  { model: 'ferris-wheel', city: 'los-angeles', dx: -1.75, dz: 0.75, sea: true, heading: 0.35 },
-  { model: 'casino', city: 'las-vegas', dx: 0.2, dz: -1.2, tall: 1.2 },
-  { model: 'arch', city: 'st-louis', dx: -0.9, dz: 1.0, tall: 1.3 },
-  { model: 'statue', city: 'new-york', dx: 1.7, dz: 0.9, sea: true },
-  { model: 'skyscrapers', city: 'chicago', dx: -0.6, dz: -1.2, tall: 1.6 },
-  { model: 'capitol', city: 'washington', dx: -1.3, dz: 0.3, tall: 1.1 },
-  { model: 'oil-derrick', city: 'houston', dx: -1.5, dz: 0.6, tall: 1.5 },
+  { model: 'needle', city: 'seattle', dx: 1.3, dz: -0.7, size: 1.3, tall: 1.8 },
+  { model: 'gate-bridge', city: 'san-francisco', dx: -1.65, dz: -0.5, sea: true, size: 1.4, heading: -1.1 },
+  { model: 'ferris-wheel', city: 'los-angeles', dx: -1.75, dz: 0.75, sea: true, size: 1.5, heading: 0.35 },
+  { model: 'casino', city: 'las-vegas', dx: 0.2, dz: -1.2, size: 1.3, tall: 1.2 },
+  { model: 'arch', city: 'st-louis', dx: -0.9, dz: 1.0, size: 1.4, tall: 1.3 },
+  { model: 'statue', city: 'new-york', dx: 1.9, dz: 1.0, size: 1.5, sea: true },
+  { model: 'skyscrapers', city: 'chicago', dx: -0.6, dz: -1.2, size: 1.3, tall: 1.6 },
+  { model: 'capitol', city: 'washington', dx: -1.3, dz: 0.3, size: 1.3, tall: 1.1 },
+  { model: 'oil-derrick', city: 'houston', dx: -1.5, dz: 0.6, size: 1.2, tall: 1.5 },
   { model: 'oil-derrick', city: 'oklahoma-city', dx: -1.6, dz: 1.6, size: 0.85, tall: 1.4 },
-  { model: 'rocket', city: 'miami', dx: 0.1, dz: -3.2, tall: 1.6 },
-  { model: 'steamboat', city: 'new-orleans', dx: -1.6, dz: 2.7, sea: true, heading: -0.15 },
-  { model: 'guitar', city: 'nashville', dx: 0.9, dz: -1.1, tall: 1.2 },
+  { model: 'rocket', city: 'miami', dx: 0.1, dz: -3.2, size: 1.3, tall: 1.6 },
+  { model: 'steamboat', city: 'new-orleans', dx: -1.6, dz: 2.7, sea: true, size: 1.5, heading: -0.15 },
+  { model: 'guitar', city: 'nashville', dx: 0.9, dz: -1.1, size: 1.3, tall: 1.2 },
   { model: 'silo', city: 'fargo', dx: -1.2, dz: 0.4, tall: 1.2 },
   { model: 'silo', city: 'omaha', dx: -1.4, dz: -1.0, tall: 1.2 },
   { model: 'barn', city: 'omaha', dx: -2.3, dz: -1.0, heading: 0.35 },
-  { model: 'lighthouse', city: 'boston', dx: 2.3, dz: 0.55, sea: true },
+  { model: 'lighthouse', city: 'boston', dx: 2.3, dz: 0.55, sea: true, size: 1.25 },
   { model: 'lighthouse', city: 'san-francisco', dx: -2.2, dz: 3.3, sea: true, size: 0.9 },
   { model: 'lighthouse', city: 'miami', dx: 1.9, dz: 1.8, sea: true, size: 0.9 },
 ];

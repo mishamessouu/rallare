@@ -54,7 +54,8 @@ memory and in Durable Object storage, so a Room survives a restart.
    the last public Game events. On error it sends the Rule error only to the
    sender. It adds each accepted Action to the Game record.
 6. A Guest who reconnects gets the same picture again. Until then the Game
-   waits for them. No Bot plays in their place.
+   waits for them. No Bot plays in their place. After a minute the others may
+   end the Game and go back to the Lobby of the same Room.
 7. After the end, Play again brings the same Guests back to the Lobby.
 
 Every message holds the whole picture, never a change to add up. That costs a
@@ -72,8 +73,8 @@ The client renders a Player view and turns clicks into Actions. It holds no
 rules: it highlights the legal Actions the server sends. The Look is
 Claytable (ADR-0004): every Route is drawn as a curved Track with Slots of
 equal length, and Props come from a data-driven Kit. It runs on React Three
-Fiber (ADR-0006). The starting point is `prototypes/claytable/`. Every word
-on screen comes from one message table, and every Card colour has a symbol.
+Fiber (ADR-0006). Every word on screen comes from `src/messages.ts` or
+`src/words.ts`, and every Card colour has a symbol.
 
 Every screen reads the shapes in `apps/client/src/table-state.ts`. They come
 from the Room server through `src/room.ts`, or from a Game inside the browser

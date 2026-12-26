@@ -4,9 +4,9 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { PlayerId, RouteColor, RouteId } from '@rallare/engine';
-import { LAND_TOP, ROUTE_CLAY } from './content.js';
+import { LAND_TOP, ROUTE_CLAY, SEAT_CLAY } from './content.js';
 import { clay, clock } from './materials.js';
-import { copiesOf, type Models } from './models.js';
+import { copiesOf, painted, type Models } from './models.js';
 import { alongTrack, TRACK, type Point, type Track } from './tracks.js';
 
 export const WAGON_KINDS = ['loco', 'coach', 'freight', 'caboose'] as const;
@@ -137,7 +137,7 @@ function ribbons(tracks: Track[], half: number, reach: number, y: number): T.Buf
   return geometry;
 }
 
-/** The way a glow moves. The second number of its texel makes it wider. */
+/** The way a glow moves. The second number of its texel makes it wider, the third gives it a cream edge and no halo. */
 const STILL = 0;
 const BREATHE = 0.5;
 const FLOW = 1;
@@ -185,10 +185,10 @@ export class Railway {
 
     // Simple shapes until the models arrive.
     const material = clay();
-    const plate = new RoundedBoxGeometry(0.98, 0.1, 0.34, 1, 0.03).translate(0, 0.08, 0);
+    const plate = painted(new RoundedBoxGeometry(0.98, 0.1, 0.34, 1, 0.03).translate(0, 0.08, 0), '#ffffff');
     this.bed = { clay: null, tint: copiesOf(plate, material, this.berths.length) };
     this.bed.tint.castShadow = false;
-    const box = new RoundedBoxGeometry(1, 0.6, 0.46, 2, 0.1).translate(0, 0.36, 0);
+    const box = painted(new RoundedBoxGeometry(1, 0.6, 0.46, 2, 0.1).translate(0, 0.36, 0), '#ffffff');
     this.wagons = Object.fromEntries(WAGON_KINDS.map((kind) => {
       const capacity = Math.max(1, this.berths.filter((b) => b.kind === kind).length);
       const tint = copiesOf(box, clay({ roughness: 0.42 }), capacity);
@@ -268,9 +268,9 @@ export class Railway {
       const y = LAND_TOP + lift(b.route);
       this.bed.clay?.setMatrixAt(i, at(b.x, y, b.z, b.heading, TRACK_SIZE));
       this.bed.tint.setMatrixAt(i, at(b.x, y, b.z, b.heading, this.bed.clay ? INLAY_SIZE : TRACK_SIZE));
-      this.colour.set(owner ? state.colors[owner] ?? '#888888' : ROUTE_CLAY[route.color]);
+      this.colour.set(owner ? seatClay(state.colors[owner]) : ROUTE_CLAY[route.color]);
       if (owner) this.colour.multiplyScalar(0.55);
-      else if (path.size > 0 && !path.has(b.route) && b.route !== state.hovered) this.colour.lerp(DIM, 0.22);
+      else if (path.size > 0 && !path.has(b.route) && b.route !== state.hovered) this.colour.lerp(DIM, 0.4);
       this.bed.tint.setColorAt(i, this.colour);
     });
     this.symbolRoutes.forEach(({ berth }, i) => {
@@ -289,14 +289,16 @@ export class Railway {
       let colour = GLOW.lit;
       let strength = 0;
       let motion = STILL;
+      let wider = 0;
+      let edge = 0;
       if (route === state.selected) { colour = GLOW.selected; strength = 1; }
-      else if (path.has(route)) { colour = GLOW.path; strength = 1; motion = FLOW; }
+      else if (path.has(route)) { colour = GLOW.path; strength = 1; motion = FLOW; wider = 0.2; }
       else if (route === state.hovered && !owner) { colour = GLOW.hovered; strength = state.lit.has(route) ? 1 : 0.5; }
       else if (state.lit.has(route)) { strength = path.size > 0 ? 0.4 : 1; motion = BREATHE; }
-      else if (owner && route === state.lastClaim) { colour = this.colour.set(state.colors[owner] ?? '#888888').lerp(GLOW.last, 0.4); strength = 0.9; motion = BREATHE; }
-      else if (owner) { colour = this.colour.set(state.colors[owner] ?? '#888888'); strength = 0.62; }
+      else if (owner && route === state.lastClaim) { colour = this.colour.set(seatClay(state.colors[owner])).lerp(GLOW.last, 0.4); strength = 0.9; motion = BREATHE; wider = 0.04; }
+      else if (owner) { colour = this.colour.set(seatClay(state.colors[owner])); strength = path.size > 0 ? 0.4 : 0.95; wider = 0.04; edge = 1; }
       data.set([colour.r, colour.g, colour.b, strength], i * 4);
-      data.set([motion, path.has(route) ? 0.09 : 0, 0, 0], (this.routes.length + i) * 4);
+      data.set([motion, wider, edge, 0], (this.routes.length + i) * 4);
     });
     this.glow.needsUpdate = true;
   }
@@ -315,11 +317,14 @@ export class Railway {
       wagon.count++;
     };
 
+    // When claimed Routes are pointed out, as in the Final scores, the other trains step back.
+    const show = [...state.path].some((route) => state.claims[route]);
     for (const [route, start] of this.claimedAt) {
       const owner = state.claims[route];
       const berths = this.byRoute.get(route);
       if (!owner || !berths) continue;
-      const colour = state.colors[owner] ?? '#888888';
+      const seat = seatClay(state.colors[owner]);
+      const colour = show && !state.path.has(route) ? `#${this.colour.set(seat).lerp(DIM, 0.6).getHexString()}` : seat;
       let down = 0;
       for (const b of berths) {
         const t = now - start - b.order * DROP.perSlot;
@@ -345,7 +350,7 @@ export class Railway {
     // Your train waits above the Route you picked.
     if (state.selected && !state.claims[state.selected]) {
       for (const b of this.byRoute.get(state.selected) ?? []) {
-        put(b, RAIL_TOP + 0.75 + 0.12 * Math.sin(clock.value * 3.2 - b.order * 0.7), state.myColor);
+        put(b, RAIL_TOP + 0.75 + 0.12 * Math.sin(clock.value * 3.2 - b.order * 0.7), seatClay(state.myColor));
       }
     }
     for (const kind of WAGON_KINDS) {
@@ -403,18 +408,18 @@ export class Railway {
       transparent: true,
       depthWrite: false,
       uniforms: { glow: { value: this.glow }, time: clock },
-      vertexShader: `attribute vec4 ribbon; uniform sampler2D glow; varying vec4 r; varying vec4 light; varying vec2 way;
+      vertexShader: `attribute vec4 ribbon; uniform sampler2D glow; varying vec4 r; varying vec4 light; varying vec3 way;
         void main() {
           r = ribbon;
           light = texelFetch(glow, ivec2(int(ribbon.w), 0), 0);
-          way = texelFetch(glow, ivec2(int(ribbon.w), 1), 0).xy;
+          way = texelFetch(glow, ivec2(int(ribbon.w), 1), 0).xyz;
           gl_Position = light.a > 0.0 ? projectionMatrix * modelViewMatrix * vec4(position, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
         }`,
-      fragmentShader: `uniform float time; varying vec4 r; varying vec4 light; varying vec2 way;
+      fragmentShader: `uniform float time; varying vec4 r; varying vec4 light; varying vec3 way;
         void main() {
           float motion = way.x;
           // Distance from the edge of the Track: 0 on it, growing outwards.
-          vec2 q = vec2(abs(r.x - r.z * 0.5) - r.z * 0.5 + 0.56, abs(r.y) - 0.26);
+          vec2 q = vec2(abs(r.x - r.z * 0.5) - r.z * 0.5 + 0.84, abs(r.y) - 0.26);
           float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.16 - way.y;
           bool still = motion < 0.25;
           bool flow = motion > 0.75;
@@ -425,13 +430,15 @@ export class Railway {
           if (flow) {
             float wave = smoothstep(0.35, 0.65, abs(fract(r.x * 0.45 - time * 0.9) - 0.5) * 2.0);
             colour = mix(colour, vec3(1.0, 0.97, 0.75), wave * 0.9);
+            halo = min(1.0, exp(-max(d, 0.0) * 4.5) * 1.1) * (1.0 - smoothstep(0.32, 0.58, d));
           }
-          float alpha = still && light.a < 0.7 ? solid * light.a : max(solid, halo * breathe) * light.a;
+          if (way.z > 0.5) colour = mix(colour, vec3(1.0, 0.90, 0.70), smoothstep(0.045, 0.06, d));
+          float alpha = way.z > 0.5 || (still && light.a < 0.7) ? solid * light.a : max(solid, halo * breathe) * light.a;
           gl_FragColor = vec4(colour, alpha);
           #include <colorspace_fragment>
         }`,
     });
-    const mesh = new T.Mesh(ribbons([...this.tracks.values()], 0.84, 0.42, LAND_TOP + 0.03), material);
+    const mesh = new T.Mesh(ribbons([...this.tracks.values()], 1.2, 0.7, LAND_TOP + 0.03), material);
     mesh.renderOrder = 2;
     mesh.frustumCulled = false;
     return mesh;
@@ -439,6 +446,9 @@ export class Railway {
 }
 
 const DIM = new T.Color('#a39d8c');
+
+/** The clay of a Seat colour, for everything that is a train. */
+export const seatClay = (colour = '#888888') => SEAT_CLAY[colour] ?? colour;
 
 function refresh(mesh: T.InstancedMesh | null): void {
   if (!mesh) return;

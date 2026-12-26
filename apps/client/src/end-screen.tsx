@@ -28,10 +28,10 @@ export function EndScreen({
   lobbyReady,
   onHide,
   onPlayAgain,
-  onBackToLobby,
   onHighlight,
 }: {
   s: SeatState;
+  /** Somebody else already went back to the Lobby to play again. */
   lobbyReady: boolean;
   onHide: () => void;
   onPlayAgain: () => void;
@@ -46,7 +46,7 @@ export function EndScreen({
   return (
     <>
       {done
-        ? <FinalTable s={s} lobbyReady={lobbyReady} onHide={onHide} onAgain={lobbyReady ? onBackToLobby : onPlayAgain} />
+        ? <FinalTable s={s} lobbyReady={lobbyReady} onHide={onHide} onAgain={onPlayAgain} />
         : <Ceremony s={s} onWinner={() => setParty(true)} onDone={finish} onHighlight={onHighlight} />}
       {party ? <WinnerConfetti s={s} /> : null}
     </>
@@ -244,8 +244,9 @@ function FinalTable({ s, lobbyReady, onHide, onAgain }: { s: SeatState; lobbyRea
         </table>
         <dl className="end-facts">{facts.map(([label, text]) => <div key={label}><dt>{label}</dt><dd>{text}</dd></div>)}</dl>
         <div className="end-buttons">
+          {lobbyReady ? <p className="end-friend" role="status">{t.friendWantsAgain}</p> : null}
           <button type="button" className="ghost" onClick={onHide}>{t.showBoard}</button>
-          <button type="button" className="primary" data-action="again" onClick={onAgain}>{lobbyReady ? t.backToLobby : t.playAgain}</button>
+          <button type="button" className="primary" data-action="again" onClick={onAgain}>{t.playAgain}</button>
         </div>
       </div>
     </div>

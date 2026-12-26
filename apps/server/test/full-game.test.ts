@@ -142,17 +142,22 @@ it.each([2, 3, 4])('plays a whole Game with %i Players', async (count) => {
 
 it('goes on after a lost Connection and a server restart, and plays again in the same Room', async () => {
   const { code, people } = await sitDown(['Ada', 'Bo', 'Cy']);
-  const everybodyBack = () => until(() => people.every((p) => p.room.current.online && p.room.current.state!.seats.every((s) => s.connected)), 20_000);
+  /** Breaks some Connections and waits until everybody has a new picture with every Player in it. */
+  const breaks = async (what: () => Promise<void> | void) => {
+    const seen = people.map((p) => p.room.current.version);
+    await what();
+    await until(() => people.every((p, i) => p.room.current.version > seen[i]! && p.room.current.state!.seats.every((s) => s.connected)), 20_000);
+  };
   await play(people, async (actions) => {
     if (actions === 30) {
-      people[1]!.dropConnection();
-      await until(() => people[0]!.room.current.state!.seats[1]!.connected === false);
-      await everybodyBack();
+      await breaks(async () => {
+        people[1]!.dropConnection();
+        await until(() => people[0]!.room.current.state!.seats[1]!.connected === false);
+      });
     }
     if (actions === 60) {
       const before = fingerprint(people[0]!);
-      await server.restart();
-      await everybodyBack();
+      await breaks(() => server.restart());
       expect(fingerprint(people[0]!)).toBe(before);
     }
   });

@@ -55,6 +55,12 @@ describe('pages', () => {
   });
 });
 
+it('answers 404 for a file that is gone, and lets no browser keep that answer', async () => {
+  const response = await fetch(`${server.base}/assets/App-OLDHASH.js`);
+  expect(response.status).toBe(404);
+  expect(response.headers.get('Cache-Control') ?? '').not.toContain('immutable');
+});
+
 describe('Rooms', () => {
   it('makes a Room and knows its Host by the Guest token', async () => {
     const { code, token } = await newRoom();
@@ -123,16 +129,40 @@ describe('Connections', () => {
     await vi.waitUntil(() => bo.closed, 5000);
   });
 
-  it('closes a Connection that floods the Room, and caps the Connections of one Room', async () => {
-    const { code } = await newRoom();
+  it('closes a Connection that floods the Room, and caps the Connections of one Room without closing a Guest', async () => {
+    const { code, token } = await newRoom();
+    const host = await new Client(code).say({ type: 'hello', token });
+    await host.sees({ type: 'lobby' });
     const flood = await new Client(code).say({ type: 'hello' });
     for (let i = 0; i < 350; i++) flood.ws.send('{}');
     await vi.waitUntil(() => flood.closed, 5000);
     const many = Array.from({ length: 26 }, () => new Client(code));
-    await vi.waitUntil(() => many.every((c) => c.closed || c.ws.readyState === WebSocket.OPEN), 5000);
-    expect(many.filter((c) => c.closed).length).toBeGreaterThanOrEqual(2);
+    await vi.waitUntil(() => many.every((c) => c.ws.readyState !== WebSocket.CONNECTING), 5000);
+    await vi.waitUntil(() => many.filter((c) => c.ws.readyState !== WebSocket.OPEN).length >= 3, 5000);
+    expect(host.closed).toBe(false);
+    const back = await new Client(code).say({ type: 'hello', token });
+    await back.sees({ type: 'lobby' });
     for (const c of many) c.ws.close();
   });
+});
+
+it('finds a Guest whose Connection died without a word, when somebody asks', async ({ onTestFinished }) => {
+  const impatient = new LocalServer({ SILENT_MS: '1000' });
+  onTestFinished(() => impatient.remove());
+  await impatient.start();
+  const { code, token } = await newRoom(impatient);
+  const host = await new Client(code, impatient).say({ type: 'hello', token });
+  const bo = await (await new Client(code, impatient).say({ type: 'hello' })).say({ type: 'join', name: 'Bo' });
+  await host.sees({ seats: [expect.anything(), expect.objectContaining({ name: 'Bo', connected: true })] });
+  // Only the Host pings from here on.
+  for (let i = 0; i < 6; i++) {
+    await new Promise((done) => setTimeout(done, 250));
+    await host.say('{"type":"ping"}');
+  }
+  await host.say({ type: 'check' });
+  await host.sees({ seats: [expect.anything(), expect.objectContaining({ name: 'Bo', connected: false })] });
+  await vi.waitUntil(() => bo.closed, 5000);
+  expect(host.closed).toBe(false);
 });
 
 it('deletes a Room when nothing has happened in it for its whole life', async ({ onTestFinished }) => {

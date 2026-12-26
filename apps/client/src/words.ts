@@ -208,6 +208,7 @@ export const TUTORIAL_UI = {
   wait: 'Hold on, let Bo finish.',
   pressNext: 'Press the button down here first.',
   createRoom: 'Create a Room',
+  backToRoom: 'Back to your Room',
   again: 'Play the tutorial again',
   broken: 'Oh no, the lesson went off the rails. Start it again, or jump straight into a Game.',
 };

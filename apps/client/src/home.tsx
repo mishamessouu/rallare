@@ -3,14 +3,33 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Wordmark } from './brand.js';
 import { t } from './messages.js';
-import { cleanCode, loadName, NAME_MAX, saveName } from './room-link.js';
+import { cleanCode, loadName, loadToken, NAME_MAX, saveName } from './room-link.js';
 import { createRoom } from './room.js';
+import { Optional } from './safety.js';
 import { sound } from './sound.js';
 
 const RulesModal = lazy(() => import('./rules-modal.js').then((m) => ({ default: m.RulesModal })));
 
+const LAST_ROOM = 'rallare:last-room';
+
+/** The Room this person sits in, so the front page can show the way back. */
+export function rememberRoom(code: string): void {
+  try { localStorage.setItem(LAST_ROOM, code); } catch { /* no storage */ }
+}
+
+/** Null when this browser has no Seat there any more. */
+function lastRoom(): string | null {
+  try {
+    const code = localStorage.getItem(LAST_ROOM);
+    return code && loadToken(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+
 export function Home({ onEnter, onIdle }: { onEnter: (code: string) => void; onIdle: () => void }) {
   const [name, setName] = useState(loadName);
+  const [back] = useState(lastRoom);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +76,7 @@ export function Home({ onEnter, onIdle }: { onEnter: (code: string) => void; onI
       <div className="home-words">
         <h1><Wordmark /></h1>
         <p className="home-tagline">{t.tagline}</p>
+        {back ? <button type="button" className="clay-button green home-back" data-action="back-to-room" onClick={() => onEnter(back)}>{t.backToRoom(back)}</button> : null}
         <div className="home-card">
           <form className="home-create" data-form="create" onSubmit={(e) => void create(e)}>
             <label htmlFor="home-name">{t.yourName}</label>
@@ -98,7 +118,7 @@ export function Home({ onEnter, onIdle }: { onEnter: (code: string) => void; onI
         </nav>
         <ul className="home-facts">{t.frontFacts.map((fact) => <li key={fact}>{fact}</li>)}</ul>
       </div>
-      {rules ? <Suspense fallback={null}><RulesModal onClose={() => setRules(false)} /></Suspense> : null}
+      {rules ? <Optional><Suspense fallback={null}><RulesModal onClose={() => setRules(false)} /></Suspense></Optional> : null}
     </main>
   );
 }

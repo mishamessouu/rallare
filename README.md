@@ -14,7 +14,8 @@ through one link, choose names and colours, and play the full rules on a 3D
 clay map of the United States, each in their own browser. A reload, a lost
 Connection or a server restart does not lose the Game. There is a tutorial at
 `/tutorial`. No accounts, no Bots, and no Turn timer: the Game waits for a
-Player who is away.
+Player who is away. After a minute the others may end it and go back to the
+Lobby.
 
 ## Play on your own machine
 
@@ -38,7 +39,8 @@ Durable Object for each Room.
 3. Open the `workers.dev` address it prints, create a Room, and send the Join
    link to your friends.
 
-What the free plan gives you: the pages and models are free without a limit.
+What the free plan gives you: the files and models are free without a limit.
+Opening a Room page or a Connection counts toward 100,000 requests each day.
 The Rooms share 100,000 saved changes and about 28 hours of awake time each
 day, all Rooms together. One Game saves about 250 changes, so that is plenty
 for friends and not for a crowd. When a daily limit is reached, Rooms stop

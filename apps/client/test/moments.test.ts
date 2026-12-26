@@ -69,7 +69,7 @@ describe('momentsBetween', () => {
 
   it('leaves the end to the ending ceremony, and does not replay a table it missed', () => {
     const ended = claims({ ...start, completed: [US_MAP.tickets[0]!.id], view: { ...start.view, phase: 'ended' } }, 's0', long.id);
-    expect(kinds(diff(start, ended))).toEqual(['claim']);
+    expect(diff(start, ended)).toEqual([]);
     expect(diff(start, claims(start, 's1', ...US_MAP.routes.slice(0, 8).map((r) => r.id)))).toEqual([]);
   });
 
@@ -83,7 +83,8 @@ describe('momentsBetween', () => {
       old = s;
     }
     expect(old.view.phase).toBe('ended');
-    expect(all.filter((m) => m.kind === 'claim')).toHaveLength(Object.keys(old.view.claims).length);
+    // The last Turn belongs to the ending ceremony.
+    expect(all.filter((m) => m.kind === 'claim').length).toBeGreaterThanOrEqual(Object.keys(old.view.claims).length - 1);
     expect(all.filter((m) => m.kind === 'final')).toHaveLength(1);
   });
 });

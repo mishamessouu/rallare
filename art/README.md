@@ -24,8 +24,8 @@ all of them.
   model is 30 to 120 pixels on screen. Make big, simple, chunky shapes with
   round edges and strong colour contrast. Small details disappear.
 - Clay, not plastic: thick roofs, soft bevels, slightly uneven placing.
-- The packed file: under 12 kB, or under 5 kB for a Prop with many copies
-  (trees, rocks, wheat, houses). All models together: under 330 kB.
+- The packed file: about 12 kB at most, and smaller for a Prop with many
+  copies. All models together are about 410 kB; keep them under 450 kB.
 
 ## The models
 

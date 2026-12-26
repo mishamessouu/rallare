@@ -1,0 +1,10 @@
+/* The one typeface of the game: Fredoka, round like the clay letters of the wordmark.
+   Every screen reads it from here, so the whole game looks the same on a Mac, a PC and a phone. */
+@font-face {
+  font-family: Fredoka; src: url('./fonts/fredoka.woff2') format('woff2');
+  font-weight: 400 700; font-display: swap;
+}
+:root {
+  --font-text: Fredoka, ui-rounded, "SF Pro Rounded", "Trebuchet MS", system-ui, sans-serif;
+  --font-display: var(--font-text);
+}

@@ -13,13 +13,19 @@ export interface Env {
   /** Rate limits for each address: new Rooms, and new Connections. */
   CREATE_LIMIT: RateLimit;
   CONNECT_LIMIT: RateLimit;
+  /** The built client. */
+  ASSETS: Fetcher;
   /** Overrides ROOM_LIFE_MS, for tests. */
   ROOM_LIFE_MS?: string;
+  /** Overrides SILENT_MS, for tests. */
+  SILENT_MS?: string;
 }
 
 /** What a Connection remembers through hibernation. Null before its `hello`. */
 interface Attachment {
   guest: GuestId | null;
+  /** When its last message came. Pings do not count here: the runtime keeps their time. */
+  heardAt: number;
 }
 
 const STORAGE_KEY = 'room';
@@ -27,6 +33,8 @@ const STORAGE_KEY = 'room';
 const ROOM_LIFE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Four Guests with a few tabs each, and friends who open the Join link during a Game. */
 const CONNECTIONS_MAX = 24;
+/** A Connection without a ping for this long is dead. A page pings every 20 seconds, or once a minute in a hidden tab. */
+const SILENT_MS = 150_000;
 /** Messages one Connection may send in each window. Far more than a person can click. */
 const MESSAGES_MAX = 300;
 const MESSAGES_WINDOW_MS = 10_000;
@@ -62,7 +70,13 @@ export class RoomObject extends DurableObject<Env> {
   /** Opens a Connection. The page says `hello` next. */
   override async fetch(): Promise<Response> {
     if (!this.room) return goneResponse();
-    if (this.ctx.getWebSockets().length >= CONNECTIONS_MAX) return new Response('Too many Connections.', { status: 503 });
+    const open = this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN);
+    if (open.length >= CONNECTIONS_MAX) {
+      // Strangers must not lock the Guests out: one of their Connections makes place.
+      const stranger = open.find((ws) => !attachmentOf(ws)?.guest);
+      if (!stranger) return new Response('Too many Connections.', { status: 503 });
+      stranger.close(1013, 'Too many Connections');
+    }
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     return new Response(null, { status: 101, webSocket: client });
@@ -75,6 +89,7 @@ export class RoomObject extends DurableObject<Env> {
     const message = parseClientMessage(data);
     // `hello` comes first, and only once.
     if (!message || (message.type === 'hello') !== (attachment === null)) return send(ws, { type: 'error', code: 'badMessage' });
+    if (message.type === 'check') return this.closeSilent();
     await this.commit(ws, (room) => room.receive(attachment?.guest ?? null, message));
   }
 
@@ -92,6 +107,17 @@ export class RoomObject extends DurableObject<Env> {
     this.room = null;
     await this.ctx.storage.deleteAll();
     for (const ws of this.ctx.getWebSockets()) sendGone(ws);
+  }
+
+  /** A laptop that sleeps or loses its network never says goodbye. Its Guest is away once its pings stop. */
+  private async closeSilent(): Promise<void> {
+    const oldest = Date.now() - Number(this.env.SILENT_MS ?? SILENT_MS);
+    for (const { ws, heardAt } of this.connections()) {
+      const pingedAt = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
+      if (Math.max(heardAt, pingedAt) >= oldest) continue;
+      ws.close(1001, 'Silent');
+      await this.closed(ws);
+    }
   }
 
   private async closed(ws: WebSocket): Promise<void> {
@@ -119,7 +145,7 @@ export class RoomObject extends DurableObject<Env> {
       this.room = this.load(before);
       return sender.close(1011, 'Server error');
     }
-    try { sender.serializeAttachment({ guest: answer.guest } satisfies Attachment); } catch { /* it closed */ }
+    try { sender.serializeAttachment({ guest: answer.guest, heardAt: Date.now() } satisfies Attachment); } catch { /* it closed */ }
     this.deliver(sender, answer.out);
   }
 
@@ -138,10 +164,10 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   /** Every open Connection that said hello. */
-  private connections(): { ws: WebSocket; guest: GuestId | null }[] {
+  private connections(): (Attachment & { ws: WebSocket })[] {
     return this.ctx.getWebSockets().flatMap((ws) => {
       const attachment = attachmentOf(ws);
-      return attachment && ws.readyState === WebSocket.OPEN ? [{ ws, guest: attachment.guest }] : [];
+      return attachment && ws.readyState === WebSocket.OPEN ? [{ ws, ...attachment }] : [];
     });
   }
 

@@ -2,62 +2,44 @@
 // sandbox page and the tutorial use it, so every screen can be built and
 // tested without a server. Online play never uses it: there the server
 // decides (ADR-0001).
-import { score, type Action, type GameMap, type PlayerId, type SeatConfig } from '@rallare/engine';
-import type { LegalNow, Payment, RoomLink, RoomSnapshot, SeatProblem, SeatState } from '../table-state.js';
+import { apply, legalActions, score, type Action, type PlayerId, type RouteId, type RuleErrorCode, type SeatConfig } from '@rallare/engine';
+import { PLAYER_COLORS } from '../../../server/src/protocol.js';
+import { seatState as fromMessage } from '../room.js';
+import type { RoomLink, RoomSnapshot, SeatProblem, SeatState } from '../table-state.js';
 import { autoAction, chooseTickets } from './autoplay.js';
 import type { Host } from './host.js';
-import { bestTry, paymentOptions } from './payment.js';
 
 const LOG_LINES = 30;
 
-/** What `player` sees of a local Game now. */
+/** What `player` sees of a local Game now: the picture the Room server would send, read the same way. */
 export function seatState(host: Host, player: PlayerId): SeatState {
-  const state = host.state;
-  const view = host.view(player);
-  const scores = score(state);
-  const rule = state.phase === 'choosingTickets' ? state.rules.startingTickets : state.rules.ticketDraw;
-  return {
-    you: player,
-    view,
-    seats: state.players.map((p) => ({ id: p.id, name: p.name, color: p.color, connected: true })),
-    log: host.log.slice(-LOG_LINES),
-    lines: Object.fromEntries(scores.map((s) => [s.player, s.longestLine])),
-    completed: scores.find((s) => s.player === player)?.ticketsCompleted ?? [],
-    keepAtLeast: Math.min(rule.keepAtLeast, view.me.pendingTickets.length),
-    secondDraw: view.currentPlayer === player && state.drawsThisTurn > 0,
-    turns: host.turns,
-    legal: legalNow(host, player),
-    final: state.phase === 'ended' ? scores : null,
-  };
-}
-
-function legalNow(host: Host, player: PlayerId): LegalNow | null {
-  const state = host.state;
-  const view = host.view(player);
-  if (state.phase === 'ended' || state.phase === 'choosingTickets') return null;
-  if (view.currentPlayer !== player || view.me.pendingTickets.length > 0) return null;
-  const legal: LegalNow = {
-    drawTickets: host.allows(player, { type: 'drawTickets' }),
-    deck: host.allows(player, { type: 'drawDeck' }),
-    market: view.market.map((_, index) => host.allows(player, { type: 'drawMarket', index })),
-    payments: {},
-    why: {},
-  };
-  for (const route of state.map.routes) {
-    if (state.claims[route.id]) continue;
-    const options: Payment[] = paymentOptions(state, player, route);
-    if (options.length > 0) { legal.payments[route.id] = options; continue; }
-    const error = host.check(player, { type: 'claimRoute', routeId: route.id, cards: bestTry(state, player, route) });
-    if (error) legal.why[route.id] = error.code;
+  const { state } = host;
+  const legal = legalActions(state, player);
+  const claimable = new Set(legal.map((a) => (a.type === 'claimRoute' ? a.routeId : '')));
+  const why: Record<RouteId, RuleErrorCode> = {};
+  for (const { id } of state.map.routes) {
+    if (claimable.has(id) || state.claims[id] !== undefined) continue;
+    const tried = apply(state, player, { type: 'claimRoute', routeId: id, cards: {} });
+    if (!tried.ok) why[id] = tried.error.code;
   }
-  return legal;
+  return fromMessage({
+    type: 'game',
+    you: player,
+    view: host.view(player),
+    seats: state.players.map(({ id, name, color }) => ({ id, name, color, connected: true })),
+    log: host.events.slice(-LOG_LINES),
+    turns: host.turns,
+    legal,
+    why,
+    final: state.phase === 'ended' ? score(state) : null,
+  });
 }
 
 export const LOCAL_SEATS: SeatConfig[] = [
-  { id: 's0', name: 'Anna', color: '#0f9d9a' },
-  { id: 's1', name: 'Bea', color: '#e0569b' },
-  { id: 's2', name: 'Cem', color: '#8b5a2b' },
-  { id: 's3', name: 'Dag', color: '#8cc63f' },
+  { id: 's0', name: 'Anna', color: PLAYER_COLORS[0]! },
+  { id: 's1', name: 'Bea', color: PLAYER_COLORS[1]! },
+  { id: 's2', name: 'Cem', color: PLAYER_COLORS[2]! },
+  { id: 's3', name: 'Dag', color: PLAYER_COLORS[3]! },
 ];
 
 export interface LocalRoomOptions {

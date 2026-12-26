@@ -9,28 +9,29 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 export const en = {
   game: 'rallare',
-  look: 'Claytable',
   tabYourTurn: 'Your Turn',
   tabWaiting: (who: string) => `Waiting for ${who}`,
   tabEnded: 'Final scores',
   tabLobby: (code: string) => `Room ${code}`,
   tab: (what: string, game: string) => `${what} | ${game}`,
 
-  noSeatTitle: 'No Room',
-  noSeat: 'Open a Room link or start a new Room from the front page.',
-  backHome: 'Go to the front page',
   connecting: 'Connecting to your Room...',
-  stillConnecting: 'Still trying. If this lasts, ask the Host for the Room link again.',
+  stillConnecting: 'Still trying. If this lasts, ask the Host for the Join link again.',
   reconnecting: 'Connection lost. Reconnecting...',
   notConnected: 'Not connected. Wait a moment and try again.',
   badMessage: 'The server did not understand that.',
-  noSeatError: 'This Seat link is not valid.',
+  noSeatError: 'You have no Seat in this Game.',
+
+  // The page itself failed
+  brokenTitle: 'Something went off the rails',
+  brokenText: 'A part of the game did not load. Your Seat is safe.',
+  no3dTitle: 'This browser cannot draw the Board',
+  no3dText: 'The game needs 3D graphics (WebGL). Turn on hardware acceleration in the browser settings, or open the same link in Chrome or Safari.',
+  loadAgain: 'Load again',
 
   // Join screen and Lobby
-  roomTitle: (code: string) => `Room ${code}`,
   joinTitle: (host: string) => `${host} saved you a Seat`,
   joinTitleEmpty: 'Take a Seat',
-  joinSubtitle: 'Type your name and you are in.',
   alreadyInRoom: (names: string, many: boolean) => `${names} ${many ? 'are' : 'is'} at the table.`,
   yourName: 'Your name',
   namePlaceholder: 'Type your name',
@@ -60,6 +61,7 @@ export const en = {
   leaveRoom: 'Leave',
   lobbyNeedPlayers: 'Send the link to a friend. Two of you are enough to play.',
   lobbyWaitingReady: (who: string) => `Waiting for ${who} to get Ready.`,
+  lobbyAway: (who: string) => `${who} is away. Wait for them, or clear their Seat with the × to play without them.`,
   lobbyAllReady: 'Everybody is Ready. All aboard!',
   lobbyWaitingHost: (host: string) => `You are Ready. ${host} starts the Game.`,
   lobbyGetReady: 'Pick your train, then say you are Ready.',
@@ -80,6 +82,7 @@ export const en = {
   codePlaceholder: 'Code',
   enterRoom: 'Join',
   badCode: 'A Room code looks like KXMRT. Check it and try again.',
+  backToRoom: (code: string) => `Back to your Room ${code}`,
   learnLink: 'Learn in 3 minutes',
   rulesButton: 'Rules',
 
@@ -142,11 +145,13 @@ export const en = {
     alreadyJoined: 'You already have a Seat in this Room.',
     notJoined: 'Join the Room first.',
     noSuchSeat: 'That Seat is not in this Room.',
-    hostCannotLeave: 'The Host cannot leave the Room.',
   } satisfies Record<LobbyErrorCode, string>,
 
   // Turn header & cues
   yourTurn: 'Your Turn',
+  yourLastTurn: 'Your last Turn',
+  lastTurn: (claimable: boolean) => claimable ? 'Claim a Route if you can. Cards score nothing now.' : 'No Route you can pay for. Take cards to finish.',
+  lastTurnDone: 'You have played your last Turn.',
   yourChoice: 'Choose tickets',
   waitingFor: (who: string) => `Waiting for ${who}`,
   theOthers: 'the others',
@@ -164,11 +169,15 @@ export const en = {
   theirTurn: (who: string) => `${who} is playing`,
   waitingBack: (who: string) => `Waiting for ${who} to come back`,
   waitingBackHint: 'The Game goes on as soon as they are back.',
+  endGame: 'End the Game',
+  endGameSure: 'Sure? Everybody goes back to the Lobby',
   planned: (route: string) => `Planned: ${route}`,
   planDrop: 'Drop this plan',
   planTaken: (who: string, route: string) => `${who} took ${route}, the Route you planned.`,
   planClosed: (route: string) => `${route}, the Route you planned, is closed now.`,
-  turnClaimCount: (n: number) => n === 0 ? 'No Route to claim yet' : `${plural(n, 'Route', 'Routes')} to claim`,
+  turnClaimCount: (n: number) => `${plural(n, 'Route', 'Routes')} to claim`,
+  claimForTickets: (n: number) => `${n} of them on the way of your tickets`,
+  claimForTicket: 'On the way of your ticket',
   claimableListTitle: 'Claimable Routes',
 
   // Moments
@@ -214,6 +223,7 @@ export const en = {
   pathConnected: 'Connected! Your Routes link these Cities.',
   pathNeeds: (routes: number, pieces: number) => `Needs ${plural(routes, 'more Route', 'more Routes')}: ${plural(pieces, 'Train piece', 'Train pieces')}.`,
   pathShort: (have: number) => `You have only ${plural(have, 'Train piece', 'Train pieces')} left.`,
+  pathNow: (n: number) => n === 1 ? 'You can claim one now.' : `You can claim ${n} now.`,
   pathBlocked: 'No way left: other Players hold every way between these Cities.',
 
   startingTickets: 'Your starting Destination tickets',
@@ -242,6 +252,8 @@ export const en = {
   players: 'Players',
   colPlayer: 'Player',
   colPointsTitle: 'Route points so far',
+  colTotalTitle: 'Final score',
+  plateWinner: 'Winner',
   colTrainsTitle: 'Train pieces left',
   colCardsTitle: 'Train cards in hand',
   colTicketsTitle: 'Destination tickets kept',
@@ -250,14 +262,18 @@ export const en = {
   away: 'Away',
   menu: 'Settings',
   leaveTable: 'Leave the table',
-  leaveHint: 'Your Seat stays yours. Open the Room link to come back.',
+  leaveHint: 'Your Seat stays yours. Open the Join link to come back.',
   viewsTitle: 'View',
   turnMark: 'Their Turn',
-  you: 'you',
 
   // Log
   logMore: 'Show everything that happened',
   logLess: 'Show less',
+  /** Both draws of one Turn. Null is a card from the Deck. */
+  twoCards: (who: string, a: string | null, b: string | null) =>
+    a === null && b === null ? `${who} drew 2 cards from the Deck.`
+      : a === b ? `${who} took 2 ${a} cards.`
+        : `${who} took ${a ?? b} and ${a !== null && b !== null ? b : 'a Deck card'}.`,
 
   // Camera views & controls
   views: {
@@ -299,9 +315,7 @@ export const en = {
   factTurns: 'Turns played',
   factBy: (who: string, what: string) => `${who}, ${what}`,
   factRoutes: (n: number) => plural(n, 'Route', 'Routes'),
-  winner: (name: string) => `${name} wins!`,
   sharedWin: (names: string[]) => `Shared win: ${names.join(' and ')}`,
-  endFacts: (turns: number) => plural(turns, 'Turn', 'Turns'),
   colRank: 'Rank',
   colRoutes: 'Routes',
   colTicketPoints: 'Destination tickets',
@@ -310,15 +324,15 @@ export const en = {
   showBoard: 'Look at the board',
   showScores: 'Show final scores',
   playAgain: 'Play again',
+  friendWantsAgain: 'A friend wants another Game!',
   backToLobby: 'Back to Lobby',
-  waitingAgain: 'Waiting for the Host to start another Game...',
 
   playerColors: {
-    '#0f9d9a': 'Teal',
-    '#e0569b': 'Rose',
+    '#0a7d7a': 'Teal',
+    '#ff8fc4': 'Pink',
     '#8b5a2b': 'Copper',
     '#8cc63f': 'Lime',
-    '#5b6b8c': 'Slate',
+    '#2e3856': 'Navy',
   } as Record<string, string>,
 
   cards: {

@@ -8,11 +8,12 @@ import { GoneScreen, JoinScreen, LobbyScreen } from './lobby.js';
 import { useRoom } from './room.js';
 import { RulesModal } from './rules-modal.js';
 import type { GoneReason, LobbyRequest, LobbySeat, LobbyState, RoomLink, RoomSnapshot } from './table-state.js';
+import { PLAYER_COLORS as COLORS } from '../../server/src/protocol.js';
+import './fonts.css';
 import './style.css';
 
 const Backdrop = lazy(() => import('./backdrop.js'));
 const params = new URLSearchParams(location.search);
-const COLORS = ['#0f9d9a', '#e0569b', '#8b5a2b', '#8cc63f', '#5b6b8c'];
 const NAMES = ['Anna', 'Bea', 'Cem', 'Maximiliana von D'];
 const guests = Number(params.get('guests') ?? 1);
 const you = Number(params.get('you') ?? 0);

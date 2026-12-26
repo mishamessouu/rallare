@@ -58,5 +58,6 @@ _Avoid_: confirmed, set
 
 **Play again**:
 After a Game ends, the same Guests go back to the Lobby of the same Room
-for a new Game.
+for a new Game. When a Player has been away for a minute, another Player may
+end the Game early, and everybody goes back the same way.
 _Avoid_: rematch, restart, new game

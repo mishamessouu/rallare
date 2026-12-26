@@ -2,7 +2,7 @@
 // Destination ticket, for the Board to light. A display helper from the Map
 // and the Player view, like the hints a sharp Player sees at a real table.
 // It decides no rule: the server still decides every Claim.
-import type { CityId, GameMap, PlayerId, RouteId } from '@rallare/engine';
+import type { CityId, GameMap, PlayerId, RouteId, TicketId } from '@rallare/engine';
 
 export type TicketPath =
   /** The Player's own Routes already connect the two Cities. */
@@ -61,4 +61,18 @@ export function ticketPath(
   const needed = routes.filter((r) => claims[r] !== me);
   const pieces = best.get(b)!.pieces;
   return needed.length === 0 ? { kind: 'connected', routes, needed: [], pieces: 0 } : { kind: 'open', routes, needed, pieces };
+}
+
+/**
+ * The Routes that bring this Player's open Destination tickets closer: every
+ * Route still needed on their Ticket paths, and its twin on a Double route.
+ */
+export function wantedRoutes(map: GameMap, claims: Record<RouteId, PlayerId>, me: PlayerId, tickets: readonly TicketId[], closed?: ReadonlySet<RouteId>): Set<RouteId> {
+  const pair = (r: { a: CityId; b: CityId }) => [r.a, r.b].sort().join();
+  const needed = new Set<RouteId>(map.tickets.filter((tk) => tickets.includes(tk.id)).flatMap((tk) => {
+    const path = ticketPath(map, claims, me, tk.a, tk.b, closed);
+    return path.kind === 'open' ? path.needed : [];
+  }));
+  const pairs = new Set(map.routes.filter((r) => needed.has(r.id)).map(pair));
+  return new Set(map.routes.filter((r) => !claims[r.id] && pairs.has(pair(r))).map((r) => r.id));
 }

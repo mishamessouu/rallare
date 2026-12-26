@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameMap } from '@rallare/engine';
 import { US_MAP } from '@rallare/maps';
-import { ticketPath } from '../src/ticket-path.js';
+import { ticketPath, wantedRoutes } from '../src/ticket-path.js';
 
 // A - B - C in a line (lengths 2 and 3), and a long way round A - D - C (4 and 4).
 const map: GameMap = {
@@ -53,5 +53,25 @@ describe('ticketPath', () => {
       const path = ticketPath(US_MAP, {}, 'me', t.a, t.b);
       expect(path.kind, t.id).toBe('open');
     }
+  });
+});
+
+describe('wantedRoutes', () => {
+  const twin: GameMap = {
+    ...map,
+    routes: [...map.routes, { id: 'ab2', a: 'B', b: 'A', length: 2, color: 'green' }],
+    tickets: [{ id: 'A-C', a: 'A', b: 'C', points: 5 }, { id: 'A-D', a: 'A', b: 'D', points: 4 }],
+  };
+
+  it('names what the open tickets still need, with both Routes of a pair', () => {
+    expect([...wantedRoutes(twin, {}, 'me', ['A-C'])].sort()).toEqual(['ab', 'ab2', 'bc']);
+  });
+
+  it('leaves out what the Player holds and what nobody can claim any more', () => {
+    expect([...wantedRoutes(twin, { bc: 'me', ab: 'them' }, 'me', ['A-C'])]).toEqual(['ab2']);
+  });
+
+  it('is empty without an open ticket', () => {
+    expect(wantedRoutes(twin, {}, 'me', []).size).toBe(0);
   });
 });

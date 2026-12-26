@@ -20,7 +20,7 @@ import { useRoom } from './room.js';
 import { RulesModal } from './rules-modal.js';
 import { Moments } from './moments.js';
 import { sound } from './sound.js';
-import { ticketPath } from './ticket-path.js';
+import { ticketPath, wantedRoutes } from './ticket-path.js';
 
 const MAP = US_MAP;
 const NOTICE_MS = 7000;
@@ -36,7 +36,8 @@ function layoutNow(): Layout {
   return {
     u,
     phone,
-    handWidth: phone ? w - 20 : w - 640 * u,
+    // The outer cards lean out past the fan.
+    handWidth: phone ? w - 52 : w - 640 * u,
     handCard: phone ? 66 : 104 * u,
     marketCard: phone ? Math.min(60, (w - 50) / 6) : 84 * u,
   };
@@ -52,6 +53,19 @@ function useLayout(): Layout {
   return layout;
 }
 
+/** True while the ending tells the scores: the race then covers the bottom of the Board. */
+function useCeremony(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const look = () => setOn('ceremony' in document.body.dataset);
+    const watch = new MutationObserver(look);
+    watch.observe(document.body, { attributeFilter: ['data-ceremony'] });
+    look();
+    return () => watch.disconnect();
+  }, []);
+  return on;
+}
+
 export function App({ room }: { room: RoomLink }) {
   const snap = useRoom(room);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -63,7 +77,6 @@ export function App({ room }: { room: RoomLink }) {
   const modal = rulesOpen ? <RulesModal onClose={() => setRulesOpen(false)} /> : null;
 
   if (snap.gone) return <><GoneScreen reason={snap.gone} />{modal}</>;
-  if (!snap.code) return <Notice title={t.noSeatTitle} text={t.noSeat} screen="none" />;
 
   if (snap.state) {
     return (
@@ -135,12 +148,13 @@ function Table({
   onOpenRules: () => void;
 }) {
   const layout = useLayout();
+  const ceremony = useCeremony();
   const [selected, setSelected] = useState<RouteId | null>(null);
   const [choice, setChoice] = useState(0);
   /** The Route this Player wants to claim on their next Turn. */
   const [plan, setPlan] = useState<RouteId | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [keep, setKeep] = useState<Set<TicketId>>(() => new Set(s.view.me.pendingTickets));
+  const [keep, setKeep] = useState<Set<TicketId>>(new Set());
   const [focus, setFocus] = useState<TicketId | null>(null);
   const [pinned, setPinned] = useState<TicketId | null>(null);
   const [hovered, setHovered] = useState<RouteId | null>(null);
@@ -165,7 +179,8 @@ function Table({
   const me = s.view.me;
   const pendingKey = me.pendingTickets.join(',');
   useEffect(() => {
-    setKeep(new Set(me.pendingTickets));
+    // New tickets are a risk, so the Player ticks each one. The starting tickets are part of the deal.
+    setKeep(new Set(s.view.phase === 'choosingTickets' ? me.pendingTickets : []));
     // Light the first ticket at once, so a new Player sees what a ticket means on the Map.
     setFocus(me.pendingTickets[0] ?? null);
   }, [pendingKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -216,6 +231,13 @@ function Table({
     return () => clearTimeout(timer);
   }, [notice]);
 
+  // A refusal fades like every other notice.
+  useEffect(() => {
+    if (!problem) return;
+    const timer = setTimeout(() => room.refuse(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [problem, room]);
+
   useEffect(() => {
     document.body.dataset.screen = mode === 'ended' ? 'end' : 'table';
     document.title = mode === 'ended'
@@ -243,12 +265,17 @@ function Table({
   const pathRoutes = useMemo(() => new Set<RouteId>(highlight ?? (path && path.kind !== 'blocked' ? path.needed : [])), [path, highlight]);
   const focusCities = useMemo(() => new Set(citiesOf(shownTicket ? [shownTicket] : [])), [shownTicket]);
 
+  const openTickets = me.tickets.filter((id) => !s.completed.includes(id)).join();
+  const wanted = useMemo(() => wantedRoutes(MAP, s.view.claims, me.id, openTickets.split(','), closed.current), [s.view.claims, me.id, openTickets]);
+
   /** The part of the screen the Map can fill. The corners lie on the sea, so they may cover it a little. */
   const freeRect = useCallback((): Rect => {
     const box = (name: string) => document.querySelector(`[data-panel="${name}"]`)?.getBoundingClientRect();
+    // Where the race will stand: it still slides in when this runs.
+    const race = document.querySelector<HTMLElement>('.race')?.offsetTop;
     const bottom = box('choose') ?? box('status') ?? (layout.phone ? box('market') : undefined) ?? box('tray');
     const top = (layout.phone ? box('tickets') : undefined) ?? box('top');
-    return { left: 6, top: (top?.bottom ?? 0) + 4, right: window.innerWidth - (layout.phone ? 6 : 52 * layout.u), bottom: (bottom?.top ?? window.innerHeight) - 4 };
+    return { left: 6, top: (top?.bottom ?? 0) + 4, right: window.innerWidth - (layout.phone ? 6 : 52 * layout.u), bottom: (race ?? bottom?.top ?? window.innerHeight) - 4 };
   }, [layout.phone, layout.u]);
 
   const send = useCallback((action: Action) => {
@@ -345,7 +372,7 @@ function Table({
           freeRect={freeRect}
           viewId={viewId}
           resetKey={resetKey}
-          layoutKey={mode === 'tickets' ? 'tickets' : mode === 'ended' ? 'ended' : 'play'}
+          layoutKey={mode === 'tickets' ? 'tickets' : ceremony ? 'ceremony' : mode === 'ended' ? 'ended' : 'play'}
           stats={stats}
           statsText={t.stats}
           alwaysDraw={showStats}
@@ -368,7 +395,7 @@ function Table({
       </div>
 
       <Wordmark className="table-brand" />
-      <PlayerPlates s={s} />
+      <PlayerPlates s={s} showFinal={mode === 'ended' && !showScores} />
       <TableMenu
         viewId={viewId}
         onSelectView={(id) => { setViewId(id); setResetKey((k) => k + 1); }}
@@ -399,6 +426,8 @@ function Table({
                 error={error}
                 notice={notice}
                 lit={lit}
+                wanted={wanted}
+                onEndGame={room.endGame ? () => room.endGame?.() : null}
                 plan={plan}
                 onDropPlan={() => setPlan(null)}
                 onPickRoute={onRoute}
@@ -410,6 +439,7 @@ function Table({
           <TicketRail
             s={s}
             mode={mode}
+            lit={lit}
             onFocus={setFocus}
             focus={focus}
             pinned={pinned}

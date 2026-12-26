@@ -22,18 +22,14 @@ const LOST_NEWS = 2;
 
 export function momentsBetween(old: SeatState, s: SeatState, map: GameMap): Moment[] {
   const claimed = Object.keys(s.view.claims).filter((id) => !old.view.claims[id]);
-  // Another Game, or a table that was away for a while: nothing to replay.
-  if (s.you !== old.you || s.turns < old.turns || claimed.length > s.seats.length) return [];
+  // Another Game, or a table that was away for a while: nothing to replay. The ending ceremony tells the end itself.
+  if (s.view.phase === 'ended' || s.you !== old.you || s.turns < old.turns || claimed.length > s.seats.length) return [];
 
   const found: Moment[] = [];
-  const ended = s.view.phase === 'ended';
   const routes = claimed.flatMap((id) => map.routes.find((r) => r.id === id) ?? []);
   for (const route of routes) {
     found.push({ kind: 'claim', player: s.view.claims[route.id]!, route: route.id, length: route.length, points: DEFAULT_RULES.routePoints[route.length] ?? 0 });
   }
-  // The ending ceremony tells the rest.
-  if (ended) return found;
-
   for (const id of s.completed) {
     const ticket = old.completed.includes(id) ? undefined : map.tickets.find((x) => x.id === id);
     if (!ticket) continue;

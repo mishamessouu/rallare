@@ -1,13 +1,13 @@
 // The table screens around the 3D Board: Player plates, your Turn and your
 // plan, the Claim panel, Destination tickets, the log and the menu. The cards
 // are in cards.tsx. Every word comes from the Message table.
-import { forwardRef, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { CARD_COLORS, DEFAULT_RULES, type Card, type Hand, type Route, type RouteId, type TicketId } from '@rallare/engine';
+import { forwardRef, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { CARD_COLORS, DEFAULT_RULES, type Card, type Hand, type Route, type RouteColor, type RouteId, type TicketId } from '@rallare/engine';
 import { US_MAP } from '@rallare/maps';
-import type { SeatState } from './table-state.js';
+import type { LogLine, SeatState } from './table-state.js';
 import { VIEW_ORDER, VIEWS, type ViewId } from './board/views.js';
-import { CardSymbol, handSize, TrainCard } from './cards.js';
-import { awayPlayer, waitingFor, type Mode } from './mode.js';
+import { CardSymbol, drawnIn, handSize, once, TrainCard } from './cards.js';
+import { awayPlayer, playsAgain, waitingFor, type Mode } from './mode.js';
 import { t } from './messages.js';
 import { sound } from './sound.js';
 import type { TicketPath } from './ticket-path.js';
@@ -33,19 +33,6 @@ function haveFor(r: Route, hand: Hand): { card: Card; text: string } {
   return { card, text: t.haveCards(have, r.length, t.cards[card], wild) };
 }
 
-export function Logo() {
-  return (
-    <svg width="36" height="33" viewBox="0 0 48 44" aria-hidden="true">
-      <path fill="#ffd891" d="M4 9q0-3 3-3h14q3 0 3 3v4h-2v9h6v-7h7v7q7 1 7 9v3H6V13H4z" />
-      <rect x="10" y="12" width="7" height="8" rx="2" fill="#a54a32" />
-      <path d="M3 34h41" stroke="#fff1d0" strokeWidth="4" strokeLinecap="round" />
-      {[10, 22, 35].map((x) => <circle key={x} cx={x} cy="37" r="4" fill="#3e4946" />)}
-      <circle cx="31" cy="9" r="3" fill="#fff4df" />
-      <circle cx="36" cy="4" r="2" fill="#fff4df" />
-    </svg>
-  );
-}
-
 const ICONS = {
   trains: 'M2 11V4h5v3h5a2 2 0 0 1 2 2v2zM4 14.2a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2M11.5 14.2a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2',
   cards: 'M3 4.5 9 3l2.6 9.4L5.6 14zM10.4 3.6l3 .9-1.6 6.4z',
@@ -56,6 +43,23 @@ const ICONS = {
 };
 function Icon({ name }: { name: keyof typeof ICONS }) {
   return <svg className={`icon i-${name}`} viewBox="0 0 16 16" aria-hidden="true"><path d={ICONS[name]} /></svg>;
+}
+
+/** The colour of a Route with its Colour symbol. A grey Route takes any colour and has none. */
+function Swatch({ color }: { color: RouteColor }) {
+  return <i className={`swatch ${color}`}>{color === 'grey' ? null : <CardSymbol card={color} />}</i>;
+}
+
+/** Closes an open list on Escape and on a click outside it. */
+function useDismiss(open: boolean, box: RefObject<HTMLElement | null>, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) close(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', key);
+    return () => { window.removeEventListener('pointerdown', away); window.removeEventListener('keydown', key); };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** A number that counts up to its new value. It writes to the node itself, so no frame renders React. */
@@ -81,8 +85,8 @@ function CountUp({ value }: { value: number }) {
   return <span ref={node}>{first}</span>;
 }
 
-/** One plate per Player, in seat order. The Player whose Turn it is glows. */
-export function PlayerPlates({ s }: { s: SeatState }) {
+/** One plate per Player, in seat order. The Player whose Turn it is glows. `showFinal` shows the Final scores and the winner. */
+export function PlayerPlates({ s, showFinal }: { s: SeatState; showFinal: boolean }) {
   const v = s.view;
   const longest = Math.max(...s.seats.map((p) => s.lines[p.id] ?? 0));
   return (
@@ -93,16 +97,18 @@ export function PlayerPlates({ s }: { s: SeatState }) {
         const facts = mine
           ? { score: v.me.routeScore, trains: v.me.trainPieces, cards: handSize(v.me.hand), tickets: v.me.tickets.length }
           : { score: o?.routeScore ?? 0, trains: o?.trainPieces ?? 0, cards: o?.handSize ?? 0, tickets: o?.ticketCount ?? 0 };
+        const final = showFinal ? s.final?.find((f) => f.player === p.id) : undefined;
+        const won = final?.rank === 1;
         const turn = v.phase === 'choosingTickets'
           ? (mine ? v.me.pendingTickets.length : (o?.pendingTicketCount ?? 0)) > 0
           : v.phase !== 'ended' && v.currentPlayer === p.id;
         const line = s.lines[p.id] ?? 0;
         const leads = longest > 0 && line === longest;
         return (
-          <li key={p.id} data-seat={p.id} className={`rider${turn ? ' turn' : ''}${mine ? ' mine' : ''}${p.connected ? '' : ' away'}`} style={{ ['--seat' as string]: p.color }}>
+          <li key={p.id} data-seat={p.id} className={`rider${turn ? ' turn' : ''}${won ? ' won' : ''}${p.connected ? '' : ' away'}`} style={{ ['--seat' as string]: p.color }}>
             <span className="token"><Icon name="trains" /></span>
-            <span className="pname">{p.name}{turn ? <span className="sr"> {t.turnMark}</span> : null}</span>
-            <b className="score" title={t.colPointsTitle}><CountUp value={facts.score} /></b>
+            <span className="pname">{p.name}{turn ? <span className="sr"> {t.turnMark}</span> : null}{won ? <em>{t.plateWinner}</em> : null}</span>
+            <b className="score" title={final ? t.colTotalTitle : t.colPointsTitle}><CountUp value={final?.total ?? facts.score} /></b>
             <span className="facts">
               {p.connected ? null : <em className="gone">{t.away}</em>}
               <span title={t.colTrainsTitle} className={facts.trains <= 8 ? 'low' : ''}><Icon name="trains" />{facts.trains}</span>
@@ -124,14 +130,7 @@ export function TableMenu({ viewId, onSelectView, compactLabels, onToggleLabels,
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement | null>(null);
   const { muted, music } = useSyncExternalStore(sound.subscribe, sound.snapshot);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('pointerdown', away);
-    window.addEventListener('keydown', key);
-    return () => { window.removeEventListener('pointerdown', away); window.removeEventListener('keydown', key); };
-  }, [open]);
+  useDismiss(open, box, () => setOpen(false));
   const toggle = (action: string, label: string, on: boolean, flip: () => void) => (
     <button type="button" role="switch" aria-checked={on} data-action={action} onClick={flip}>{label}<i className="switch" /></button>
   );
@@ -161,20 +160,33 @@ export function TableMenu({ viewId, onSelectView, compactLabels, onToggleLabels,
 }
 
 /** One line: whose Turn it is and what you can do now. */
-export function StatusLine({ s, mode, error, notice, lit, plan, onDropPlan, onPickRoute, onHoverRoute }: {
+export function StatusLine({ s, mode, error, notice, lit, wanted, plan, onDropPlan, onPickRoute, onHoverRoute, onEndGame }: {
   s: SeatState; mode: Mode; error: string | null; notice: string | null; lit: ReadonlySet<RouteId>;
+  /** The Routes that bring an open Destination ticket closer. */
+  wanted: ReadonlySet<RouteId>;
+  /** Ends a Game that waits too long for an away Player, once the server allows it. */
+  onEndGame: (() => void) | null;
   plan: RouteId | null; onDropPlan: () => void; onPickRoute: (route: RouteId) => void; onHoverRoute: (route: RouteId | null) => void;
 }) {
   const [list, setList] = useState(false);
+  const picker = useRef<HTMLSpanElement | null>(null);
+  useDismiss(list, picker, () => { setList(false); onHoverRoute(null); });
   const away = awayPlayer(s);
   const waiting = mode === 'wait';
+  const lastTurn = s.view.phase === 'finalRound' && !waiting;
   const head = away ? t.waitingBack(away)
-    : !waiting ? t.yourTurn
+    : !waiting ? (lastTurn ? t.yourLastTurn : t.yourTurn)
       : s.view.phase === 'choosingTickets' ? t.waitingFor(waitingFor(s)) : t.theirTurn(waitingFor(s));
   const planned = plan ? routeOf(plan) : undefined;
   const claimable = mode === 'turn'
-    ? [...lit].flatMap((id) => routeOf(id) ?? []).sort((a, b) => b.length - a.length || routeName(a.id).localeCompare(routeName(b.id)))
+    ? [...lit].flatMap((id) => routeOf(id) ?? []).sort((a, b) => Number(wanted.has(b.id)) - Number(wanted.has(a.id)) || b.length - a.length || routeName(a.id).localeCompare(routeName(b.id)))
     : [];
+  const forTickets = claimable.filter((r) => wanted.has(r.id)).length;
+  const instruction = away ? t.waitingBackHint
+    : waiting && s.view.phase === 'choosingTickets' ? ''
+      : waiting && !playsAgain(s) ? t.lastTurnDone
+        : lastTurn && mode === 'turn' ? t.lastTurn(claimable.length > 0)
+          : t.instruction[mode];
   useEffect(() => { if (mode !== 'turn') setList(false); }, [mode]);
   return (
     <div className={`status ${away ? 'gone' : waiting ? 'waiting' : 'yours'}`} data-panel="status" role="status">
@@ -189,11 +201,15 @@ export function StatusLine({ s, mode, error, notice, lit, plan, onDropPlan, onPi
               <button type="button" data-action="drop-plan" aria-label={t.planDrop} title={t.planDrop} onClick={onDropPlan}>×</button>
             </span>
           )
-          : <span data-instruction>{away ? t.waitingBackHint : waiting && s.view.phase === 'choosingTickets' ? '' : t.instruction[mode]}</span>}
-      {s.view.phase === 'finalRound' && s.view.finalTurnsLeft !== null ? <span className="pill final">{t.finalRound(s.view.finalTurnsLeft)}</span> : null}
+          : <span data-instruction>{instruction}</span>}
+      {away && s.canEnd && onEndGame ? <EndGameButton key={away} onEnd={onEndGame} /> : null}
+      {s.view.phase === 'finalRound' && s.view.finalTurnsLeft !== null && !lastTurn ? <span className="pill final">{t.finalRound(s.view.finalTurnsLeft)}</span> : null}
       {claimable.length > 0 ? (
-        <span className="picker">
-          <button type="button" className="pill" data-action="claimable-list" aria-expanded={list} onClick={() => setList(!list)}>{t.turnClaimCount(claimable.length)}</button>
+        <span className="picker" ref={picker}>
+          <button type="button" className="pill" data-action="claimable-list" aria-expanded={list} onClick={() => setList(!list)}>
+            {t.turnClaimCount(claimable.length)}
+            {forTickets > 0 ? <span className="for-tickets" title={t.claimForTickets(forTickets)}><Icon name="tickets" />{forTickets}<span className="sr"> {t.claimForTickets(forTickets)}</span></span> : null}
+          </button>
           {list ? (
             <ul className="claimable-pop" aria-label={t.claimableListTitle}>
               {claimable.map((r) => (
@@ -207,8 +223,9 @@ export function StatusLine({ s, mode, error, notice, lit, plan, onDropPlan, onPi
                     onBlur={() => onHoverRoute(null)}
                     onClick={() => { setList(false); onHoverRoute(null); onPickRoute(r.id); }}
                   >
-                    <i className={`swatch ${r.color}`} />
+                    <Swatch color={r.color} />
                     <span>{routeName(r.id)}</span>
+                    {wanted.has(r.id) ? <em title={t.claimForTicket}><Icon name="tickets" /><span className="sr">{t.claimForTicket}</span></em> : null}
                     <b>{t.claimPoints(pointsFor(r))}</b>
                   </button>
                 </li>
@@ -218,6 +235,16 @@ export function StatusLine({ s, mode, error, notice, lit, plan, onDropPlan, onPi
         </span>
       ) : null}
     </div>
+  );
+}
+
+/** Ends the Game for everybody, so it asks once more. */
+function EndGameButton({ onEnd }: { onEnd: () => void }) {
+  const [sure, setSure] = useState(false);
+  return (
+    <button type="button" className="pill" data-action="end-game" onClick={once(() => (sure ? onEnd() : setSure(true)))}>
+      {sure ? t.endGameSure : t.endGame}
+    </button>
   );
 }
 
@@ -255,17 +282,6 @@ export function ClaimPanel({ s, route, choice, error, setChoice, onClaim, onCanc
   );
 }
 
-export function TicketLine({ id }: { id: TicketId }) {
-  const tk = ticketOf(id);
-  if (!tk) return <span>{id}</span>;
-  return (
-    <>
-      <span className="ticket-name">{t.ticketName(cityName(tk.a), cityName(tk.b))}</span>
-      <span className="pts" title={t.ticketPoints(tk.points)}>{tk.points}</span>
-    </>
-  );
-}
-
 /** The face of a Destination ticket: two Cities, and its points on the stub. */
 function TicketFace({ id, done = false }: { id: TicketId; done?: boolean }) {
   const tk = ticketOf(id);
@@ -281,21 +297,22 @@ function TicketFace({ id, done = false }: { id: TicketId; done?: boolean }) {
   );
 }
 
-/** What the Ticket path says: connected, what is still needed, or no way left. */
-export function PathLine({ path, trains }: { path: TicketPath; trains: number }) {
+/** What the Ticket path says: connected, what is still needed and claimable now, or no way left. */
+export function PathLine({ path, trains, lit }: { path: TicketPath; trains: number; lit?: ReadonlySet<RouteId> }) {
   if (path.kind === 'blocked') return <p className="path blocked" data-path="blocked">{t.pathBlocked}</p>;
   if (path.kind === 'connected') return <p className="path connected" data-path="connected">{t.pathConnected}</p>;
+  const now = path.needed.filter((r) => lit?.has(r)).length;
   return (
     <p className={`path open${path.pieces > trains ? ' blocked' : ''}`} data-path="open" data-pieces={path.pieces}>
       {t.pathNeeds(path.needed.length, path.pieces)}
-      {path.pieces > trains ? <> {t.pathShort(trains)}</> : null}
+      {path.pieces > trains ? <> {t.pathShort(trains)}</> : now > 0 ? <> {t.pathNow(now)}</> : null}
     </p>
   );
 }
 
 /** Your Destination tickets, open ones first, and the pile to draw more from. */
-export function TicketRail({ s, mode, onFocus, pinned, onPin, path, focus, onDraw }: {
-  s: SeatState; mode: Mode; onFocus: (id: TicketId | null) => void; pinned: TicketId | null; onPin: (id: TicketId) => void;
+export function TicketRail({ s, mode, lit, onFocus, pinned, onPin, path, focus, onDraw }: {
+  s: SeatState; mode: Mode; lit: ReadonlySet<RouteId>; onFocus: (id: TicketId | null) => void; pinned: TicketId | null; onPin: (id: TicketId) => void;
   path: TicketPath | null; focus: TicketId | null; onDraw: () => void;
 }) {
   const done = new Set(s.completed);
@@ -304,7 +321,7 @@ export function TicketRail({ s, mode, onFocus, pinned, onPin, path, focus, onDra
   const canDraw = (mode === 'turn' || mode === 'claim') && (s.legal?.drawTickets ?? false);
   return (
     <section className="tickets" data-panel="tickets" aria-label={t.tickets}>
-      {active && path ? <PathLine path={path} trains={s.view.me.trainPieces} /> : null}
+      {active && path ? <PathLine path={path} trains={s.view.me.trainPieces} lit={lit} /> : null}
       <ul>
         {tickets.map((id) => (
           <li key={id} data-ticket={id} className={`${done.has(id) ? 'done' : ''}${id === active ? ' active' : ''}`}>
@@ -323,7 +340,7 @@ export function TicketRail({ s, mode, onFocus, pinned, onPin, path, focus, onDra
           </li>
         ))}
       </ul>
-      <button type="button" className={`ticket-pile${canDraw ? ' ok' : ''}`} data-action="draw-tickets" disabled={!canDraw} onClick={onDraw}>
+      <button type="button" className={`ticket-pile${canDraw ? ' ok' : ''}`} data-action="draw-tickets" disabled={!canDraw} onClick={once(onDraw)}>
         <span className="card ticket-back" /><span className="card ticket-back" />
         <span className="pile-text"><b>{t.drawTickets}</b><small>{t.ticketsLeft(s.view.ticketPileSize)}</small></span>
       </button>
@@ -352,7 +369,7 @@ export function TicketChoice({ s, keep, toggle, onFocus, onKeep, focus, path }: 
       </div>
       <div className="choose-foot">
         {path ? <PathLine path={path} trains={me.trainPieces} /> : <span />}
-        <button type="button" className="primary" data-action="keep" disabled={!enough} onClick={onKeep}>
+        <button type="button" className="primary" data-action="keep" disabled={!enough} onClick={once(onKeep)}>
           {enough ? t.keep(keep.size) : t.keepNeedMore(s.keepAtLeast)}
         </button>
       </div>
@@ -360,16 +377,34 @@ export function TicketChoice({ s, keep, toggle, onFocus, onKeep, focus, path }: 
   );
 }
 
+/** The log with the two draws of one Turn on one line, so a short log covers more Turns. */
+function joinDraws(s: SeatState): LogLine[] {
+  const lines: LogLine[] = [];
+  let first: ReturnType<typeof drawnIn> = null;
+  for (const line of s.log) {
+    const drawn = drawnIn(line, s);
+    if (first && drawn && lines.at(-1)?.player === line.player) {
+      const name = (card: typeof drawn) => (card === 'deck' ? null : t.cards[card]);
+      lines[lines.length - 1] = { player: line.player, text: t.twoCards(nameOf(s, line.player ?? ''), name(first), name(drawn)) };
+      first = null;
+    } else {
+      lines.push(line);
+      first = drawn;
+    }
+  }
+  return lines;
+}
+
 /** What happened: three quiet lines, or all of it after a click. */
 export function LogLines({ s }: { s: SeatState }) {
   const [all, setAll] = useState(false);
   const colors = new Map(s.seats.map((p) => [p.id, p.color]));
-  const lines = all ? s.log : s.log.slice(-LOG_SHORT);
+  const lines = all ? s.log : joinDraws(s).slice(-LOG_SHORT);
   return (
     <button type="button" className={`log${all ? ' all' : ''}`} data-panel="log" aria-expanded={all} title={all ? t.logLess : t.logMore} onClick={() => setAll(!all)}>
       {lines.map((l, i) => (
-        <span key={s.log.length - lines.length + i} className="log-line">
-          <i className="dot" style={{ background: l.player ? colors.get(l.player) : 'transparent' }} />{l.text}
+        <span key={i} className="log-line">
+          <i className="dot" style={{ background: l.player ? colors.get(l.player) : 'transparent' }} /><span>{l.text}</span>
         </span>
       ))}
     </button>
@@ -388,7 +423,7 @@ export const Tooltip = forwardRef<HTMLDivElement, { route: RouteId | null; s: Se
           <b>{routeName(r.id)}</b>
           {holder ? <span>{t.claimedBy(nameOf(s, holder))}</span> : (
             <>
-              <span><i className={`swatch ${r.color}`} />{t.routeFacts(r.length, r.color === 'grey' ? t.greyRoute : t.routeColors[r.color], pointsFor(r))}</span>
+              <span><Swatch color={r.color} />{t.routeFacts(r.length, r.color === 'grey' ? t.greyRoute : t.routeColors[r.color], pointsFor(r))}</span>
               {closed ? <span className="why">{t.ruleErrors[why]}</span> : <span className="have">{haveFor(r, s.view.me.hand).text}</span>}
               {lit.has(r.id) ? <span className="ok">{t.canClaim}</span> : mode === 'wait' || mode === 'second' ? <span className="ok">{t.canPlan}</span> : null}
             </>

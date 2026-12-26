@@ -1,8 +1,8 @@
 // The rules of a Room, through its one interface: `receive` and `disconnect`.
 import { describe, expect, it } from 'vitest';
 import { US_MAP } from '@rallare/maps';
-import { NAME_MAX, PLAYER_COLORS, PROTOCOL_VERSION, type ClientMessage, type GameMessage, type ServerMessage } from '../src/protocol.js';
-import { Room, cleanName, type GuestId, type Outgoing, type RoomDeps } from '../src/room.js';
+import { NAME_MAX, PLAYER_COLORS, PROTOCOL_VERSION, type GameMessage, type ServerMessage } from '../src/protocol.js';
+import { Room, cleanName, type GuestId, type Outgoing, type RoomDeps, type RoomMessage } from '../src/room.js';
 
 type Lobby = Extract<ServerMessage, { type: 'lobby' }>;
 
@@ -24,7 +24,7 @@ class Table {
     return this.send(who, token === undefined ? { type: 'hello' } : { type: 'hello', token });
   }
 
-  send(who: string, message: ClientMessage): this {
+  send(who: string, message: RoomMessage): this {
     const person = this.people.get(who)!;
     const { guest, out } = this.room.receive(person.guest, message);
     person.guest = guest;
@@ -131,6 +131,14 @@ describe('the Lobby', () => {
     for (const who of ['Ada', 'Bo']) expect(table.game(who)).toMatchObject({ type: 'game', turns: 0, view: { me: { name: who } } });
   });
 
+  it('does not start with a Guest who is away, and counts them as Ready again when they are back', () => {
+    const table = Table.with('Ada', 'Bo').send('Bo', { type: 'ready', ready: true }).close('Bo');
+    expect(table.lobby('Ada').seats[1]).toMatchObject({ connected: false, ready: false });
+    expect(table.send('Ada', { type: 'start' }).last('Ada')).toEqual(refused('notReady'));
+    table.open('Bo', 'token-2').send('Ada', { type: 'start' });
+    expect(table.last('Bo').type).toBe('game');
+  });
+
   it('lets the Host remove a Guest, who can join again as somebody new', () => {
     const table = Table.with('Ada', 'Bo');
     expect(table.send('Bo', { type: 'remove', seat: 'g1' }).last('Bo')).toEqual(refused('notHost'));
@@ -177,6 +185,18 @@ describe('the Game', () => {
     table.close('Bo');
     expect(table.game('Ada').seats.map((s) => s.connected)).toEqual([true, false]);
     expect(table.open('Bo', 'token-2').game('Bo')).toEqual(before);
+  });
+
+  it('lets a Player end a running Game only while another Player is away, and takes everybody back to the Lobby', () => {
+    const table = Table.playing('Ada', 'Bo', 'Cy');
+    expect(table.send('Bo', { type: 'again' }).last('Bo')).toEqual(refused('wrongStatus'));
+    table.close('Cy').open('Eve').send('Eve', { type: 'again' });
+    expect(table.last('Eve')).toEqual(refused('notJoined'));
+    table.send('Bo', { type: 'again' });
+    expect(table.lobby('Ada').seats).toMatchObject([{ name: 'Ada' }, { name: 'Bo', ready: false }, { name: 'Cy', ready: false, connected: false }]);
+    expect(table.open('Cy', 'token-3').lobby('Cy')).toMatchObject({ type: 'lobby', you: 'g3' });
+    table.close('Cy').send('Ada', { type: 'remove', seat: 'g3' }).send('Bo', { type: 'ready', ready: true }).send('Ada', { type: 'start' });
+    expect(table.game('Ada').seats.map((s) => s.name)).toEqual(['Ada', 'Bo']);
   });
 
   it('tells a stranger that a Game runs, and shows them the Lobby after it', () => {

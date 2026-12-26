@@ -13,7 +13,12 @@
 .clay-button:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 2px 0 #ffffff30, inset 0 -2px 0 #8c3424, 0 2px 5px #2a150a40; }
 .clay-button:disabled { cursor: default; background: #cdb890; color: #6b5a40; box-shadow: inset 0 -4px 0 #b39c72; }
 .clay-button.quiet { color: #4e3a28; background: #efdcb4; box-shadow: inset 0 2px 0 #ffffff90, inset 0 -4px 0 #d2b680; }
+.clay-button.green { background: linear-gradient(#3f9a72, #2f7f5c); box-shadow: inset 0 2px 0 #ffffff40, inset 0 -5px 0 #205d42, 0 5px 12px #2a150a40; }
 .clay-button:focus-visible, .home a:focus-visible, .home button:focus-visible, .lobby a:focus-visible, .lobby button:focus-visible { outline: 3px solid #ffcf5c; outline-offset: 3px; }
+
+/* A part of the page failed (safety.tsx) */
+.rescue { justify-items: center; gap: 14px; padding: 24px; }
+.rescue p { margin: 0; max-width: 480px; line-height: 1.45; text-wrap: balance; }
 
 .home { position: absolute; inset: 0; overflow: auto; display: grid; align-items: center; padding: 28px clamp(24px, 6vw, 110px); color: #fff5de; font-size: 15px; }
 /* The words need a calm dark ground; the Board stays clear on the right. */
@@ -25,6 +30,7 @@
 .home h1 { width: min(420px, 100%); margin: 0 0 16px -4px; }
 .home-tagline { margin: 0 0 24px; font-size: 21px; line-height: 1.35; font-weight: 600; text-wrap: balance; }
 .home-card { background: #fff6df; color: #2f3b36; border-radius: 24px; padding: 20px 22px; box-shadow: 0 5px 0 #c8a26f, 0 22px 44px #1c0d0566; }
+.home-back { display: block; width: 100%; margin-bottom: 14px; }
 .home-create { display: grid; gap: 8px; }
 .home-create label { font-weight: 800; }
 .home-create .clay-button { margin-top: 6px; font-size: 21px; padding: 17px 22px 21px; }

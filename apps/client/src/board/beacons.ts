@@ -6,18 +6,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CityId } from '@rallare/engine';
 import { LAND_TOP } from './content.js';
 import { clay, clock } from './materials.js';
-import { copiesOf } from './models.js';
+import { copiesOf, painted } from './models.js';
 import type { Point } from './tracks.js';
 
 const FLAG = { x: 0.5, z: -0.34, size: 0.95 };
-
-function painted(geometry: T.BufferGeometry, colour: string): T.BufferGeometry {
-  const c = new T.Color(colour);
-  const n = geometry.attributes.position!.count;
-  geometry.deleteAttribute('uv');
-  geometry.setAttribute('color', new T.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
-  return geometry;
-}
 
 export class Beacons {
   readonly group = new T.Group();

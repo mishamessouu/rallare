@@ -11,7 +11,7 @@
 .foreman .eyes { transform-origin: 48px 53px; animation: tut-blink 4.6s linear infinite; }
 .tut-words { animation: tut-say .28s ease-out both; min-height: 40px; }
 .tut-words[data-hint] { animation: tut-shake .4s ease-in-out both; }
-.tut-words h2 { margin: 0 0 4px; font: 700 21px/1.15 Georgia, serif; letter-spacing: -.4px; color: #a03d28; }
+.tut-words h2 { margin: 0 0 4px; font: 700 21px/1.15 var(--font-display); letter-spacing: -.4px; color: #a03d28; }
 .tut-words p { margin: 0; font-size: 15px; line-height: 1.4; font-weight: 600; text-wrap: pretty; }
 .tut-words p + p { margin-top: 5px; }
 .tut-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 11px 0 2px; }
@@ -57,7 +57,7 @@
 .tut-arrow { position: absolute; left: 50%; bottom: calc(100% + 6px); width: 38px; margin-left: -19px; overflow: visible; filter: drop-shadow(0 4px 4px #0007); animation: tut-bounce .8s ease-in-out infinite alternate; }
 .tut-arrow path { fill: #ffd838; stroke: #6b3d10; stroke-width: 3; stroke-linejoin: round; }
 .below .tut-arrow { bottom: auto; top: calc(100% + 6px); rotate: 180deg; }
-.look .tut-arrow, .wide .tut-arrow { display: none; }
+.look .tut-arrow, .plain .tut-arrow { display: none; }
 
 @keyframes tut-pulse { 50% { transform: scale(1.06); box-shadow: 0 0 0 2px #6b3d10, inset 0 0 0 1.5px #6b3d10, 0 0 40px 14px #ffd838d0; } }
 @keyframes tut-bounce { to { transform: translateY(-13px); } }

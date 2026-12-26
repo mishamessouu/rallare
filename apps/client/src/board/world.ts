@@ -20,6 +20,8 @@ export interface World {
   tracks: Map<RouteId, Track>;
   stations: Map<CityId, Point>;
   placements: Placement[];
+  /** What a City label should not hide if it can: the landmarks and the Slots. */
+  sights: { x: number; y: number; z: number; wide: number; tall: number }[];
   /** Every model name the Board needs, except the trains and the Tracks. */
   models: string[];
   /** Puts the loaded models on the board. */
@@ -109,8 +111,7 @@ export function buildWorld(map: GameMap): World {
   group.add(terrain.mesh, terrain.surface);
 
   const placements = scatter(slots, stations, terrain.channels.flat(), terrain.height);
-  const onLand = placements.filter((p) => p.y > SEA + 0.5);
-  group.add(contactShadows(onLand.map((p) => {
+  group.add(contactShadows(placements.map((p) => {
     const r = (RADIUS[p.model] ?? 0.42) * p.size * 1.5;
     return new T.Matrix4().makeScale(r, 1, r).setPosition(p.x, p.y + 0.03, p.z);
   })));
@@ -149,7 +150,12 @@ export function buildWorld(map: GameMap): World {
     }
   }
 
-  return { group, tracks, stations, placements, models: names, dress };
+  const sights = placements.flatMap((p) => {
+    const l = landmarks.find((o) => o.model === p.model && o.model !== 'silo' && (o.sea || o.tall));
+    return l ? [{ x: p.x, y: p.y, z: p.z, wide: p.size, tall: (l.tall ?? 1.3) * p.size }] : [];
+  });
+  for (const s of slots) sights.push({ x: s.x, y: LAND_TOP, z: s.z + 0.25, wide: 0.7, tall: 0.4 });
+  return { group, tracks, stations, placements, sights, models: names, dress };
 }
 
 export function matrixOf(p: { x: number; y: number; z: number; size: number; heading: number }): T.Matrix4 {
@@ -200,19 +206,25 @@ function scatter(slots: Point[], stations: Map<CityId, Point>, rivers: { x: numb
   for (const l of landmarks) {
     const c = stations.get(l.city);
     if (!c) continue;
-    const size = l.size ?? 1;
+    let size = l.size ?? 1;
     if (l.sea) { put(l.model, c.x + l.dx, c.z + l.dz, size, l.heading ?? 0, 0.9 * size, '#ffffff', SEA); continue; }
     // The free place nearest to where it wants to stand.
-    let best: Point | null = null;
-    let near = 2.2;
-    for (let dx = -2.4; dx <= 2.4; dx += 0.15) {
-      for (let dz = -2.4; dz <= 2.4; dz += 0.15) {
-        const far = Math.hypot(dx, dz);
-        const x = c.x + l.dx + dx;
-        const z = c.z + l.dz + dz;
-        if (far < near && dry(x, z, 0.4) && free(x, z, 0.5 * size, (l.tall ?? 1) * size, 1)) { near = far; best = { x, z }; }
+    const place = (): Point | null => {
+      let best: Point | null = null;
+      let near = 2.2;
+      for (let dx = -2.4; dx <= 2.4; dx += 0.15) {
+        for (let dz = -2.4; dz <= 2.4; dz += 0.15) {
+          const far = Math.hypot(dx, dz);
+          const x = c.x + l.dx + dx;
+          const z = c.z + l.dz + dz;
+          if (far < near && dry(x, z, 0.4) && free(x, z, 0.5 * size, (l.tall ?? 1) * size, 1)) { near = far; best = { x, z }; }
+        }
       }
-    }
+      return best;
+    };
+    let best = place();
+    // Without room for its full size it is a little smaller.
+    while (!best && size > 0.85) { size -= 0.1; best = place(); }
     if (best) put(l.model, best.x, best.z, size, l.heading ?? 0, 0.62 * size);
   }
   for (const [city, c] of stations) {

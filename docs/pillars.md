@@ -54,8 +54,8 @@ Online games die when Players wait.
   refilling, or scoring by hand.
 - While others play, a Player can plan the next Claim and confirm it with
   one click when their Turn comes.
-- In v1 the Game waits for a Guest who lost the Connection. There are no
-  Bots in v1. A Turn timer may come after v1.
+- In v1 the Game waits for a Guest who lost the Connection. After a minute
+  the others may end it and go back to the Lobby. There are no Bots in v1. A Turn timer may come after v1.
 - We measure the median Game length in Turns (the random-play test) and in
   minutes (our own Games). v1 keeps the real rules and the real numbers.
   We change nothing before we have played.
@@ -100,8 +100,6 @@ and shows what a sharp Player at a real table would know anyway.
 - **Your Turn.** A sound and the browser tab title tell a Player when it is
   their Turn.
 - **Sorted hand.** Train cards sorted by colour, with a count on each.
-- **Replay.** At the end, the Game record plays the whole Game back in a
-  minute, Claim by Claim.
 
 We try each one in our own Games and keep what makes the Game better.
 

@@ -50,6 +50,8 @@ export interface SeatState {
   legal: LegalNow | null;
   /** The Final score, only once the Game has ended. */
   final: FinalScore[] | null;
+  /** True when another Player has been away for a minute: this Player may end the Game with `RoomLink.endGame`. */
+  canEnd?: boolean;
 }
 
 export interface LobbySeat {
@@ -75,7 +77,7 @@ export interface LobbyState {
 
 export type LobbyErrorCode =
   | 'badName' | 'colorTaken' | 'badColor' | 'roomFull' | 'notHost' | 'notReady'
-  | 'tooFewPlayers' | 'wrongStatus' | 'alreadyJoined' | 'notJoined' | 'noSuchSeat' | 'hostCannotLeave';
+  | 'tooFewPlayers' | 'wrongStatus' | 'alreadyJoined' | 'notJoined' | 'noSuchSeat';
 
 /** Why this browser is not in the Room any more. */
 export type GoneReason = 'playing' | 'noRoom' | 'removed' | 'left';
@@ -114,6 +116,8 @@ export interface RoomLink {
   sendLobby(message: LobbyRequest): void;
   playAgain(): void;
   backToLobby(): void;
+  /** Ends a Game that waits for a Player who is away. Everybody goes back to the Lobby of the same Room. */
+  endGame?(): void;
   /** Show a refusal the Board found itself. */
   refuse(problem: SeatProblem | null): void;
 }

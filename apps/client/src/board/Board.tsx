@@ -14,7 +14,7 @@ import { placeLabels, type LabelBox } from './labels.js';
 import { Drift, journeyPoints, JourneyTrain, Puffs } from './life.js';
 import { clock, createStudioEnvironment } from './materials.js';
 import { loadModels } from './models.js';
-import { RAIL_TOP, Railway, WAGON_KINDS } from './railway.js';
+import { RAIL_TOP, Railway, seatClay, WAGON_KINDS } from './railway.js';
 import type { ViewId } from './views.js';
 import { SLOT_TOP, slotAt, type World } from './world.js';
 
@@ -128,15 +128,24 @@ export function Board(props: BoardProps) {
 
   // The soft room that glossy clay, water and brass reflect. Shadows are drawn only when something moves.
   useEffect(() => {
-    const env = createStudioEnvironment(gl);
-    scene.environment = env;
+    let env: T.Texture | null = null;
+    const furnish = () => {
+      env?.dispose();
+      scene.environment = env = createStudioEnvironment(gl);
+      gl.shadowMap.needsUpdate = true;
+      dirty.current = true;
+      invalidate();
+    };
     scene.environmentIntensity = 0.55;
     gl.shadowMap.autoUpdate = false;
-    gl.shadowMap.needsUpdate = true;
-    invalidate();
+    furnish();
+    // After sleep the graphics card can forget what was drawn on it.
+    const canvas = gl.domElement;
+    canvas.addEventListener('webglcontextrestored', furnish);
     return () => {
+      canvas.removeEventListener('webglcontextrestored', furnish);
       if (scene.environment === env) scene.environment = null;
-      env.dispose();
+      env?.dispose();
     };
   }, [gl, scene, invalidate]);
 
@@ -197,7 +206,7 @@ export function Board(props: BoardProps) {
   useEffect(() => {
     const run = latest.current.journey;
     if (!run || calm()) return;
-    journey.start(journeyPoints(run.routes, world.tracks, world.stations), run.color, performance.now());
+    journey.start(journeyPoints(run.routes, world.tracks, world.stations), seatClay(run.color), performance.now());
     if (!latest.current.attract) sound.play('whistle');
     invalidate();
   }, [journeyId, journey, world, invalidate]);
@@ -229,6 +238,8 @@ export function Board(props: BoardProps) {
         keepOnMap(c.target, camera.position.distanceTo(c.target), whole.current);
         camera.position.add(c.target.clone().sub(before));
       }
+      // Full speed while the Map moves, and `keepSpeed` watches it.
+      busyUntil.current = Math.max(busyUntil.current, performance.now() + 200);
       invalidate();
     });
     controls.current = c;
@@ -420,7 +431,7 @@ export function Board(props: BoardProps) {
     if (travelling) busyUntil.current = now + 1600;
     const busy = falling || travelling || now < busyUntil.current;
     if (busy) invalidate();
-    keepSpeed(now, busy);
+    keepSpeed(now, busy || attract);
 
     camera.updateMatrixWorld();
     viewMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -439,14 +450,15 @@ export function Board(props: BoardProps) {
     }
   });
 
-  /** On a slow computer: fewer pixels before fewer frames. Looks only at animations that want full speed. */
+  /** On a slow computer: fewer pixels before fewer frames. Looks only at moments that want full speed. */
   function keepSpeed(now: number, busy: boolean): void {
     const s = perf.current;
-    const took = now - s.before;
+    const took = s.before ? now - s.before : Infinity;
     s.before = busy ? now : 0;
-    if (!busy || took > 250) return;
-    if (took > 26) s.slow++; else s.fast++;
-    if (s.slow + s.fast < 60) return;
+    if (!busy || took > 5000) return;
+    // A very slow frame counts for more, so a very slow computer does not wait a minute for help.
+    if (took > 26) s.slow += Math.min(8, took / 26); else s.fast++;
+    if (s.slow + s.fast < 40) return;
     if (s.slow > s.fast && gl.getPixelRatio() > 1) setDpr(Math.max(1, gl.getPixelRatio() - 0.3));
     s.slow = s.fast = 0;
   }
@@ -466,13 +478,18 @@ export function Board(props: BoardProps) {
       const x = ((anchor.x + 1) / 2) * size.width;
       const y = ((1 - anchor.y) / 2) * size.height;
       const offscreen = x < 0 || x > size.width || y < 0 || y > size.height;
-      el.style.visibility = offscreen ? 'hidden' : '';
-      if (offscreen) { el.dataset.side = 'outside'; continue; }
+      if (offscreen) { el.style.visibility = 'hidden'; el.dataset.side = 'outside'; continue; }
       // offsetWidth rounds; one pixel more keeps fractional widths from touching.
-      boxes.push({ id: city, x, y, w: el.offsetWidth + 1, h: el.offsetHeight + 1, el });
+      boxes.push({ id: city, x, y, w: el.offsetWidth + 1, h: el.offsetHeight + 1, first: p.focusCities.has(city) || p.marks.some((m) => m.city === city), now: el.dataset.side, el });
     }
     const bounds = size.width <= 900 ? p.freeRect() : undefined;
-    for (const b of placeLabels(boxes, bounds, station)) {
+    const sights = world.sights.map((s) => {
+      anchor.set(s.x - s.wide * 0.5, s.y + s.tall, s.z).project(camera);
+      edge.set(s.x + s.wide * 0.5, s.y, s.z).project(camera);
+      return { l: ((anchor.x + 1) / 2) * size.width, t: ((1 - anchor.y) / 2) * size.height, r: ((edge.x + 1) / 2) * size.width, b: ((1 - edge.y) / 2) * size.height };
+    });
+    for (const b of placeLabels(boxes, bounds, station, sights)) {
+      b.el.style.visibility = b.hidden ? 'hidden' : '';
       b.el.style.transform = `translate(${Math.round(b.left)}px, ${Math.round(b.top)}px)`;
       b.el.dataset.side = b.side;
     }

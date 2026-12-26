@@ -233,10 +233,7 @@ try {
     await shot(anna, '07-end');
     check(await anna.page.locator('[data-rank]').count() === people.length, 'the End screen ranks every Player');
     for (const p of people) await click(p, '[data-action="again"]');
-    for (const friend of people.slice(1)) {
-      await friend.page.waitForSelector('[data-action="ready"]');
-      await click(friend, '[data-action="ready"]');
-    }
+    // Play again makes everybody Ready, so the Host can start at once.
     await anna.page.waitForSelector('[data-action="start"]:not(:disabled)');
     await click(anna, '[data-action="start"]');
     await until('the second Game', () => people.every((p) => !last(p).final && last(p).turns === 0));

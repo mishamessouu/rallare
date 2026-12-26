@@ -5,7 +5,7 @@ body[data-ceremony] .table > :not(.scene, .labels, .end, .party, .moments) * { p
 .end.ceremony { position: absolute; inset: 0; z-index: 22; display: block; padding: 0; background: linear-gradient(#1f120ab8, transparent 26%, transparent 62%, #1f120ad9); pointer-events: none; animation: es-fade .5s both; }
 .party { position: absolute; inset: 0; z-index: 23; pointer-events: none; }
 .act { position: absolute; top: 5%; left: 0; right: 0; display: grid; justify-items: center; text-align: center; color: #fff6df; }
-.act-title { font: 700 clamp(34px, 5vw, 62px)/1.05 var(--serif); letter-spacing: -.03em; text-shadow: 0 4px 0 #0006, 0 10px 30px #000a; animation: es-drop .5s cubic-bezier(.2, 1.3, .4, 1) both; }
+.act-title { font: 700 clamp(34px, 5vw, 62px)/1.05 var(--font-display); letter-spacing: -.03em; text-shadow: 0 4px 0 #0006, 0 10px 30px #000a; animation: es-drop .5s cubic-bezier(.2, 1.3, .4, 1) both; }
 
 .act-ticket {
   position: relative; width: min(500px, calc(100vw - 32px)); padding: 17px 176px 18px 28px; text-align: left; color: var(--ink);
@@ -13,20 +13,20 @@ body[data-ceremony] .table > :not(.scene, .labels, .end, .party, .moments) * { p
   border-radius: 14px; filter: drop-shadow(0 4px 0 #b99168) drop-shadow(0 16px 26px #0008); animation: es-deal .3s cubic-bezier(.2, 1.2, .4, 1) both;
 }
 .act-ticket small { display: block; font-size: 12px; font-weight: 900; letter-spacing: .3px; color: var(--c); filter: brightness(.82); }
-.act-ticket h2 { font: 700 25px/1.12 var(--serif); letter-spacing: -.6px; margin-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; }
+.act-ticket h2 { font: 700 25px/1.12 var(--font-display); letter-spacing: -.6px; margin-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; }
 .act-ticket h2 i { width: 26px; height: 7px; border: solid var(--c); border-width: 2.5px 0; }
 .act-ticket .stamp { position: absolute; right: 92px; top: 50%; width: 72px; margin-top: -36px; animation-delay: var(--stamp); animation-duration: .2s; }
-.act-ticket b { position: absolute; right: 24px; top: 50%; width: 66px; text-align: center; font: 800 38px/1 var(--serif); letter-spacing: -1px; margin-top: -19px; color: #2f8a4a; animation: m-pop .3s var(--stamp) cubic-bezier(.2, 1.7, .4, 1) both; }
+.act-ticket b { position: absolute; right: 24px; top: 50%; width: 66px; text-align: center; font: 800 38px/1 var(--font-display); letter-spacing: -1px; margin-top: -19px; color: #2f8a4a; animation: m-pop .3s var(--stamp) cubic-bezier(.2, 1.7, .4, 1) both; }
 .act-ticket.no b { color: #b3301f; }
 
 .act-line { display: flex; align-items: center; gap: 18px; background: #fff6df; color: var(--ink); border: 4px solid var(--c); border-radius: 18px; padding: 13px 24px; box-shadow: 0 5px 0 #b99168, 0 18px 34px #0008; animation: es-drop .5s cubic-bezier(.2, 1.3, .4, 1) both; max-width: calc(100vw - 32px); }
-.act-line h2 { font: 700 clamp(20px, 2.6vw, 30px)/1.1 var(--serif); letter-spacing: -.6px; }
-.act-line b { font: 800 44px/1 var(--serif); color: var(--c); animation: m-pop .4s .7s cubic-bezier(.2, 1.7, .4, 1) both; }
+.act-line h2 { font: 700 clamp(20px, 2.6vw, 30px)/1.1 var(--font-display); letter-spacing: -.6px; }
+.act-line b { font: 800 44px/1 var(--font-display); color: var(--c); animation: m-pop .4s .7s cubic-bezier(.2, 1.7, .4, 1) both; }
 
 .act-winner { margin-top: 5vh; padding: 0 4vw; animation: es-winner .8s cubic-bezier(.2, 1.35, .4, 1) both; }
 .act-winner .engine { width: clamp(90px, 11vw, 150px); filter: drop-shadow(0 5px 0 #0005); animation: es-bounce .45s .5s ease-in-out infinite alternate; }
-.act-winner h1 { font: 800 clamp(58px, 11vw, 150px)/.98 var(--serif); letter-spacing: -.045em; color: #fff6df; -webkit-text-stroke: 14px var(--c); paint-order: stroke fill; filter: drop-shadow(0 7px 0 #0007) drop-shadow(0 18px 30px #000a); }
-.act-winner p { display: inline-block; margin: 14px 0 0; background: var(--c); color: #fff; font-size: 21px; font-weight: 900; padding: 5px 20px; border-radius: 99px; border: 3px solid #fff6df; text-shadow: 0 1px 2px #0006; }
+.act-winner h1 { font: 800 clamp(58px, 11vw, 150px)/.98 var(--font-display); letter-spacing: -.045em; color: #fff6df; -webkit-text-stroke: 14px var(--c); paint-order: stroke fill; filter: drop-shadow(0 7px 0 #0007) drop-shadow(0 18px 30px #000a); }
+.act-winner p { display: inline-block; margin: 14px 0 0; background: color-mix(in srgb, var(--c) 76%, #3a2417); color: #fff; font-size: 21px; font-weight: 900; padding: 5px 20px; border-radius: 99px; border: 3px solid #fff6df; text-shadow: 0 1px 2px #0006; }
 
 /* The race: one pair of rails for each Player. The train is as long as the score. */
 .race { position: absolute; left: 50%; bottom: 20px; width: min(1080px, calc(100vw - 24px)); transform: translateX(-50%); display: grid; gap: 5px; animation: es-up .6s cubic-bezier(.2, 1, .3, 1) both; }
@@ -39,16 +39,16 @@ body[data-ceremony] .table > :not(.scene, .labels, .end, .party, .moments) * { p
 .lane-train .engine { position: absolute; right: 0; bottom: 0; height: 36px; width: 54px; }
 .wagons { position: absolute; right: 56px; left: 0; bottom: 0; height: 26px; background: var(--c); --w: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='26'%3E%3Crect x='3' y='2' width='40' height='17' rx='4'/%3E%3Crect y='14' width='46' height='3'/%3E%3Ccircle cx='12' cy='21' r='5'/%3E%3Ccircle cx='34' cy='21' r='5'/%3E%3C/svg%3E"); -webkit-mask: var(--w) right bottom / 46px 26px repeat-x; mask: var(--w) right bottom / 46px 26px repeat-x; }
 .wagons::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#fff5 0 5px, transparent 5px 15px, #3a2417 17px); }
-.lane-score { text-align: right; padding-right: 16px; font: 800 28px/1 var(--serif); letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+.lane-score { text-align: right; padding-right: 16px; font: 800 28px/1 var(--font-display); letter-spacing: -1px; font-variant-numeric: tabular-nums; }
 .end .skip-ending { position: absolute; right: 18px; top: 16px; z-index: 3; pointer-events: auto; border: 2px solid #fff6df88; background: #2c1a10b8; color: #fff6df; font-weight: 800; font-size: 14px; border-radius: 99px; padding: 8px 20px; cursor: pointer; }
 .end .skip-ending:hover { background: #5a3c2a; border-color: #fff6df; }
 
 /* The final table */
 .end.final { position: absolute; inset: 0; z-index: 22; display: grid; place-items: center; padding: 20px; overflow: auto; background: #1f120a8f; animation: es-fade .3s both; }
 .end-sheet { width: min(900px, 100%); max-height: 100%; overflow: auto; background: #fff6df; border-radius: 22px; box-shadow: 0 6px 0 #b99168, 0 26px 60px #0009; animation: es-sheet .5s cubic-bezier(.2, 1.15, .4, 1) both; }
-.end-sheet header { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 16px 20px 17px; background: var(--c); color: #fff6df; }
+.end-sheet header { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 16px 20px 17px; background: color-mix(in srgb, var(--c) 76%, #3a2417); color: #fff6df; }
 .end-sheet header .engine { width: 74px; flex: none; --c: #fff6df; }
-.end-sheet h1 { font: 800 clamp(30px, 5vw, 50px)/1 var(--serif); letter-spacing: -.035em; text-shadow: 0 3px 0 #0004; }
+.end-sheet h1 { font: 800 clamp(30px, 5vw, 50px)/1 var(--font-display); letter-spacing: -.035em; text-shadow: 0 3px 0 #0004; }
 .end-scores { width: 100%; border-collapse: collapse; }
 .end-scores th { font-size: 11px; font-weight: 900; letter-spacing: .2px; color: var(--muted); text-align: left; padding: 12px 10px 6px; }
 .end-scores th:first-child { padding-left: 20px; }
@@ -58,11 +58,11 @@ body[data-ceremony] .table > :not(.scene, .labels, .end, .party, .moments) * { p
 .end-scores tbody tr { animation: es-row .4s calc(.18s + var(--i) * .09s) ease-out both; }
 .end-scores tr.first td { background: #ffeab5; }
 .end-scores .rank { width: 62px; padding-left: 20px; }
-.end-scores .rank b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--c); color: #fff; font: 800 19px/1 var(--serif); box-shadow: inset 0 -3px #0003; text-shadow: 0 1px 2px #0006; }
+.end-scores .rank b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: color-mix(in srgb, var(--c) 76%, #3a2417); color: #fff; font: 800 19px/1 var(--font-display); box-shadow: inset 0 -3px #0003; text-shadow: 0 1px 2px #0006; }
 .end-scores .player { font-weight: 900; font-size: 18px; line-height: 34px; padding-block: 11px 0; white-space: nowrap; }
 .end-scores .num, .end-scores .total { text-align: center; font-weight: 800; font-size: 18px; line-height: 34px; font-variant-numeric: tabular-nums; }
 .end-scores .num em { font-style: normal; font-size: 13px; background: #ffd838; color: #4d3608; border-radius: 99px; padding: 2px 8px; margin-left: 7px; }
-.end-scores .total { font: 800 34px/34px var(--serif); letter-spacing: -1px; padding-right: 22px; }
+.end-scores .total { font: 800 34px/34px var(--font-display); letter-spacing: -1px; padding-right: 22px; }
 .tickets-cell > div { display: grid; grid-template-columns: 46px minmax(0, 300px); }
 .tickets-cell > div > b { font-size: 18px; line-height: 34px; }
 .tickets-cell ul { list-style: none; margin: 5px 0 0; padding: 0; display: grid; gap: 3px; }
@@ -73,7 +73,8 @@ body[data-ceremony] .table > :not(.scene, .labels, .end, .party, .moments) * { p
 .end-facts { display: flex; flex-wrap: wrap; gap: 8px 30px; justify-content: center; margin: 0; padding: 13px 22px; border-top: 1px solid #ead9b8; background: #f8eacb; }
 .end-facts dt { font-size: 11px; font-weight: 800; color: var(--muted); }
 .end-facts dd { margin: 0; font-weight: 800; font-size: 13.5px; }
-.end-buttons { position: sticky; bottom: 0; display: flex; gap: 12px; justify-content: center; padding: 15px 20px 18px; background: #fff6df; }
+.end-buttons { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; padding: 15px 20px 18px; background: #fff6df; }
+.end-friend { width: 100%; margin: 0; text-align: center; font-weight: 700; font-size: 17px; color: #a13c28; animation: es-drop .5s cubic-bezier(.2, 1.3, .4, 1) both; }
 .end-buttons button.primary { color: #fff9e9; }
 .end-buttons :is(button.primary, button.ghost) { font-size: 16px; padding: 11px 22px 13px; }
 

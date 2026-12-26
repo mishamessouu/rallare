@@ -1,14 +1,31 @@
 // The Train cards on screen: one card, your fanned hand, and the Market with
 // the Deck. The pictures are in public/cards; the plain Card colour shows
 // until a picture has loaded.
-import { memo, type CSSProperties } from 'react';
+import { memo, type CSSProperties, type MouseEvent } from 'react';
 import { CARD_COLORS, type Card, type Hand } from '@rallare/engine';
-import type { Payment, SeatState } from './table-state.js';
+import type { LogLine, Payment, SeatState } from './table-state.js';
 import type { Mode } from './mode.js';
 import { t } from './messages.js';
+import { LOG } from './words.js';
 
 export const CARDS: Card[] = [...CARD_COLORS, 'wild'];
 export const handSize = (hand: Hand) => CARDS.reduce((n, c) => n + hand[c], 0);
+
+/** What a log line says a Player drew: a Market card, the Deck, or null for any other line. */
+export function drawnIn(line: LogLine | undefined, s: SeatState): Card | 'deck' | null {
+  const who = s.seats.find((p) => p.id === line?.player)?.name;
+  if (!line || who === undefined) return null;
+  return line.text === LOG.deckCard(who) ? 'deck' : CARDS.find((c) => line.text === LOG.marketCard(who, c)) ?? null;
+}
+
+const DOUBLE_CLICK_MS = 400;
+let clickedAt = -Infinity;
+/** A click handler that ignores the second half of a double click, so nobody spends a draw they did not choose. */
+export const once = (act: () => void) => (e: MouseEvent) => {
+  if (e.detail > 1 && e.timeStamp - clickedAt < DOUBLE_CLICK_MS) return;
+  clickedAt = e.timeStamp;
+  act();
+};
 
 /** Distinct Colour symbol per Card colour so colour alone never carries meaning (pillar 3, #16). */
 export function CardSymbol({ card }: { card: Card }) {
@@ -113,7 +130,7 @@ export function MarketPanel({ s, mode, fresh, onMarket, onDeck }: {
             disabled={!live}
             title={words}
             aria-label={words}
-            onClick={() => onMarket(i)}
+            onClick={once(() => onMarket(i))}
           >
             <TrainCard key={fresh[i] ?? 0} card={card} className={fresh[i] ? 'flip-in' : ''} />
             {wild && ok ? <span className="ribbon">{t.wildWholeDraw}</span> : null}
@@ -127,7 +144,7 @@ export function MarketPanel({ s, mode, fresh, onMarket, onDeck }: {
         disabled={!live}
         title={t.drawDeck}
         aria-label={`${t.drawDeck} (${t.deckCount(s.view.deckSize)})`}
-        onClick={onDeck}
+        onClick={once(onDeck)}
       >
         {Array.from({ length: Math.max(1, layers) }, (_, i) => <span key={i} className="card back" style={{ ['--layer' as string]: i }} />)}
         <small className="deck-count"><b>{s.view.deckSize}</b> {t.deck}</small>

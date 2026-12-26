@@ -4,7 +4,7 @@
 // GPU=1 draws on the real graphics card. Prints every console error and warning.
 import { createServer } from 'vite';
 import { fileURLToPath } from 'node:url';
-import { chromium } from '../../hotseat/test/chromium.mjs';
+import { chromium } from 'playwright-core';
 
 const args = process.argv.slice(2);
 const flag = (name) => args.find((a) => a.startsWith(`--${name}`))?.split('=').slice(1).join('=');

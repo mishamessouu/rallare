@@ -15,7 +15,7 @@ const MEASURE_MS = 100;
 const GAP = 12;
 const PHONE = 900;
 
-export function Coach({ room, onAgain, onLeave }: { room: TutorialRoom; onAgain: () => void; onLeave: () => void }) {
+export function Coach({ room, onAgain, exit, hasRoom }: { room: TutorialRoom; onAgain: () => void; exit: string; hasRoom: boolean }) {
   const coach = useSyncExternalStore(room.subscribe, () => room.coach);
   const card = useRef<HTMLElement>(null);
   const pointer = useRef<HTMLDivElement>(null);
@@ -67,7 +67,7 @@ export function Coach({ room, onAgain, onLeave }: { room: TutorialRoom; onAgain:
           </div>
           {broken || atEnd ? (
             <div className="tut-buttons">
-              <a className="tut-button" href="/" data-coach-action="create" onClick={onLeave}>{TUTORIAL_UI.createRoom}</a>
+              <a className="tut-button" href={exit} data-coach-action="create">{hasRoom ? TUTORIAL_UI.backToRoom : TUTORIAL_UI.createRoom}</a>
               <button type="button" className="tut-button quiet" data-coach-action="again" onClick={onAgain}>{TUTORIAL_UI.again}</button>
             </div>
           ) : isNext && !watching ? (
@@ -83,7 +83,7 @@ export function Coach({ room, onAgain, onLeave }: { room: TutorialRoom; onAgain:
             <circle cx="9" cy="19" r="4" fill="#3b2a20" /><circle cx="18" cy="19" r="4" fill="#3b2a20" /><circle cx="27" cy="19" r="4" fill="#3b2a20" />
           </svg>
         </div>
-        {atEnd || broken ? null : <a className="tut-leave" href="/" data-coach-action="leave" onClick={onLeave}>{TUTORIAL_UI.leave}</a>}
+        {atEnd || broken ? null : <a className="tut-leave" href={exit} data-coach-action="leave">{TUTORIAL_UI.leave}</a>}
       </section>
     </>
   );
@@ -98,7 +98,8 @@ function point(el: HTMLDivElement | null, target: Target | null): void {
   el.dataset.key = target.key;
   const pad = target.round ? 0 : 6;
   el.classList.toggle('round', target.round);
-  el.classList.toggle('wide', target.width > 300);
+  // Around a wide panel or a ticket the ring is clear enough, and an arrow would cover the words above it.
+  el.classList.toggle('plain', target.width > 300 || target.key.startsWith('[data-ticket'));
   // The card sits right above the Market on a phone, so the arrow comes from below there.
   el.classList.toggle('below', target.y < 90 || (!target.round && window.innerWidth <= PHONE));
   el.style.transform = `translate(${target.x - pad}px, ${target.y - pad}px)`;

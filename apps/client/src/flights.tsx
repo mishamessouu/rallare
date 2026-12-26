@@ -4,8 +4,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { Action, Card } from '@rallare/engine';
 import type { SeatState } from './table-state.js';
-import { CARDS } from './cards.js';
-import { t } from './messages.js';
+import { CARDS, drawnIn } from './cards.js';
 import { sound } from './sound.js';
 
 const FLIGHT_MS = 430;
@@ -26,8 +25,8 @@ function sourceOf(old: SeatState, s: SeatState): Source {
   const changed = changedPlaces(old.view.market, s.view.market);
   if (changed.length > 0) return changed[0]!;
   // The new Market card can have the same colour as the taken one. Then only the log knows.
-  const text = s.log.at(-1)?.text ?? '';
-  const same = text.includes(t.market) ? old.view.market.findIndex((c) => text.includes(` ${t.cards[c]} `)) : -1;
+  const drawn = drawnIn(s.log.at(-1), s);
+  const same = old.view.market.findIndex((c) => c === drawn);
   return same >= 0 ? same : 'deck';
 }
 
@@ -98,7 +97,7 @@ export function Flights({ s, lastDraw }: { s: SeatState; lastDraw: React.RefObje
         sound.play(from === 'deck' ? 'deck' : face === 'wild' ? 'wild' : 'card');
       }
       const tickets = Math.min(3, o.pendingTicketCount - was.pendingTicketCount);
-      for (let i = 0; i < tickets; i++) fly('ticket', find('[data-action="draw-tickets"]'), plate, { delay: i * GAP_MS * 0.5 });
+      for (let i = 0; i < tickets; i++) fly('ticket', find('[data-action="draw-tickets"] .ticket-back'), plate, { delay: i * GAP_MS * 0.5 });
     }
   }, [s, lastDraw]);
 

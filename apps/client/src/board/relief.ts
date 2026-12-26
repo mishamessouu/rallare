@@ -95,9 +95,9 @@ export function relief(slots: Point[], stations: Point[], bumpMap: T.Texture) {
   g.fillStyle = '#ff0000';
   g.fill(coast);
   g.globalCompositeOperation = 'lighter';
-  g.strokeStyle = '#0000ff';
-  g.lineWidth = 1.9;
-  g.stroke(coast);
+  // It fades out over several cells of the ground mesh. A hard edge would show them as a staircase.
+  g.strokeStyle = '#000015';
+  for (let w = 1.0; w < 3.4; w += 0.19) { g.lineWidth = w; g.stroke(coast); }
   g.globalCompositeOperation = 'source-over';
   const mask = g.getImageData(0,0,cv.width,cv.height).data;
   // Soft clay hills. The mountains themselves are Props.
@@ -148,7 +148,7 @@ export function relief(slots: Point[], stations: Point[], bumpMap: T.Texture) {
   for(let x=-15;x<10;x+=1.02) for(let z=-20;z<20;z+=0.68) {
     if (rand() < 0.14+0.38*smooth(0,5,Math.abs(x+2))) continue;
     const ink = ['#eac576','#c8ae65','#ded494','#b4bc77','#b3c18e'];
-    g.globalAlpha = 0.4 * bell((x+3)/4.3) * bell((z+3)/12);
+    g.globalAlpha = 0.22 * bell((x+3)/4.3) * bell((z+3)/12);
     g.fillStyle = ink[Math.floor(rand()*ink.length)]!;
     g.fillRect(x,z,0.995,0.65);
     g.strokeStyle = '#ffffff55';
