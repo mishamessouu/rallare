@@ -1,12 +1,12 @@
 // Draw Train cards: the Market and the Deck. Issue #3.
 import { fillMarket } from '../market.js';
+import { FIXED_RULES } from '../rules.js';
 import { shuffle } from '../random.js';
 import { endTurn } from '../turn.js';
 import { fail, type ActionHandler } from './handler.js';
 import type { ApplyResult, Card, GameEvent, GameState, PlayerState } from '../types.js';
 
-/** Cards one Turn may draw. */
-const DRAWS_PER_TURN = 2;
+const DRAWS_PER_TURN = FIXED_RULES.drawsPerTurn;
 
 /**
  * Take the top card of the Deck. An empty Deck first becomes the shuffled

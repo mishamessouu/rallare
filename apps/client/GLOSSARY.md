@@ -54,6 +54,50 @@ The shape that goes with each Card colour, on the Card and on the Track,
 so colour is never the only sign.
 _Avoid_: icon, glyph, marker
 
+**Claim panel**:
+The panel that opens when a Player clicks a Lit route. It proposes the
+cards to pay, best first, and the Player can choose another payment.
+_Avoid_: claim dialog, payment popup
+
+**Ticket flag**:
+The small flag in a Player's colour on each Station that one of their
+Destination tickets names. Only that Player sees it.
+_Avoid_: ticket marker, pin
+
+**Ticket path**:
+The way along the Tracks between the two Cities of a Player's Destination
+ticket, lit when the Player points at the ticket. It counts the Player's
+own Routes as free and goes round Routes other Players hold.
+_Avoid_: route line, ticket line
+
 **Message table**:
 The one place that holds every word the Board shows, in each language.
 _Avoid_: strings file, copy, translations
+
+**Hot-seat table**:
+A flat 2D Board on one screen that two to four people pass between Turns.
+_Avoid_: local mode, offline mode
+
+**Cover**:
+The screen between Turns that hides the table until the next Player shows
+it. It names the Player who acts next.
+_Avoid_: curtain, lock screen
+
+**Lit route**:
+A Route that the current Player can claim now with the Train cards in hand.
+_Avoid_: legal route, highlighted route
+
+**Tutorial**:
+A short Game on the real Rules, from a fixed Seed, that teaches a first-time
+Player every rule by playing it. Each step says what to do and lights up where.
+_Avoid_: onboarding, walkthrough, demo
+
+**Tutorial script**:
+The Tutorial as data: its Seed and its steps, each with its words, what it
+lights up, the Action the learner takes, and checks on the Game state.
+_Avoid_: lesson plan, scenario
+
+**Rules card**:
+Every rule on one screen, open at any time in a Game. Its numbers come from
+the rules config.
+_Avoid_: cheat sheet, help page, rulebook

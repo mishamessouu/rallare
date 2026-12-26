@@ -65,6 +65,14 @@ A Route that takes Train cards of any one colour.
 Two parallel Routes between the same two Cities.
 _Avoid_: twin route, parallel route
 
+**Map validator**:
+The check that a Map is playable data before any Game uses it.
+_Avoid_: linter, schema check
+
+**Map problem**:
+One named reason why the Map validator does not accept a Map.
+_Avoid_: error, warning
+
 ## The pieces
 
 **Train card**:
@@ -109,6 +117,12 @@ _Avoid_: longest road, longest route
 **Final score**:
 A Player's total after the Game ends: Route points, Destination ticket
 points, and the Longest line bonus.
+
+**Rank**:
+A Player's place after the Final score and its tie-breaks. Rank 1 wins.
+Players tied on every tie-break share a rank, so a shared win is two or
+more Players at rank 1.
+_Avoid_: place, position, standing
 
 ## Records and errors
 

@@ -119,7 +119,7 @@ export interface GameState {
   claims: Record<RouteId, PlayerId>;
   /** Cards drawn so far this turn (0 or 1) when a draw is in progress. */
   drawsThisTurn: number;
-  /** Turns left in the final round, or null before it starts. */
+  /** Turns left in the final round: null before it starts, 0 once the Game ends in it. */
   finalTurnsLeft: number | null;
 }
 
@@ -139,6 +139,8 @@ export type GameEvent =
   | { type: 'ticketsDrawn'; player: PlayerId; count: number }
   | { type: 'ticketsKept'; player: PlayerId; count: number }
   | { type: 'finalRoundStarted'; by: PlayerId }
+  /** The Player had no legal Action, so their Turn passed. */
+  | { type: 'turnSkipped'; player: PlayerId }
   | { type: 'gameEnded' };
 
 /**
@@ -219,4 +221,6 @@ export interface FinalScore {
   longestLine: number;
   longestLineBonus: number;
   total: number;
+  /** 1 is the winner. Players tied on every tie-break share a rank, so a shared win is two or more 1s. */
+  rank: number;
 }

@@ -1,0 +1,23 @@
+// STOP-GAP (issue #42): the online mode on Cloudflare Workers, Free plan.
+// Build and deploy from the repo root: npm run deploy:cf -w apps/hotseat
+// Delete this folder when the Rooms server (apps/server) lands.
+{
+  "$schema": "../../../node_modules/wrangler/config-schema.json",
+  "name": "railyroad",
+  "main": "index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // The pages that `npm run build:cf` builds. `/` and `/r/<Room code>` go to the Worker first so it can serve the right page.
+  "assets": {
+    "directory": "../dist/cf",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/r/*", "/api/*", "/ws", "/healthz"]
+  },
+  // One Durable Object per Room. The Free plan needs SQLite-backed Durable Objects.
+  "durable_objects": {
+    "bindings": [{ "name": "GAMES", "class_name": "GameRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
+  "observability": { "enabled": true }
+}

@@ -1,11 +1,11 @@
 // Start a Game: the work behind `setup` in game.ts. Implementation, not interface.
-import { DEFAULT_RULES, RULES_VERSION } from './rules.js';
+import { DEFAULT_RULES, FIXED_RULES, RULES_VERSION } from './rules.js';
 import { fillMarket } from './market.js';
 import { nextInt, seedRng, shuffle } from './random.js';
 import { CARD_COLORS, type Card, type GameConfig, type GameState, type Hand, type PlayerState, type RulesConfig, type TicketId } from './types.js';
 
-const MIN_PLAYERS = 2;
-const MAX_PLAYERS = 4;
+const MIN_PLAYERS = FIXED_RULES.minPlayers;
+const MAX_PLAYERS = FIXED_RULES.maxPlayers;
 
 export function setupGame(config: GameConfig): GameState {
   const rules = clone({ ...DEFAULT_RULES, ...config.rules });

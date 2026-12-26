@@ -66,6 +66,12 @@ equal length, and Props come from a data-driven Kit. It runs on React Three
 Fiber (ADR-0006). The starting point is `prototypes/claytable/`. Every word
 on screen comes from one message table, and every Card colour has a symbol.
 
+Until the Rooms server lands, the client speaks the online stop-gap Room Lobby
+protocol (`apps/hotseat/online/protocol.ts`, issues #42 and #58), the same as
+the 2D Room page. Both the Node server and the Cloudflare Worker serve the 3D
+Board at `/r/<Room code>` by default, with `/r2d/<Room code>` as a 2D fallback
+sharing the same Guest token.
+
 ## Tests
 
 - A test for every rule, written first (`tdd` skill), through the Rules
