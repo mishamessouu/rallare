@@ -1,7 +1,7 @@
 /* The front page, and what it shares with the Lobby: the live Board behind the words, and the clay button. */
 .backdrop { position: absolute; inset: 0; opacity: 0; transition: opacity 1.1s ease-out; pointer-events: none; }
 .backdrop.shown { opacity: 1; }
-.wordmark { display: block; width: 100%; height: auto; overflow: visible; }
+:where(.wordmark) { display: block; width: 100%; height: auto; overflow: visible; }
 
 .clay-button {
   border: 0; border-radius: 16px; padding: 15px 22px 18px; font: inherit; font-size: 19px; font-weight: 800; line-height: 1.1;

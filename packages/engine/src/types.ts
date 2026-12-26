@@ -167,7 +167,6 @@ export type RuleErrorCode =
   | 'invalidAction'
   | 'notYourTurn'
   | 'wrongPhase'
-  | 'notBuiltYet'
   // Destination tickets (issue #5)
   | 'ticketsPending'
   | 'noPendingTickets'

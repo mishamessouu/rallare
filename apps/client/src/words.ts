@@ -9,7 +9,6 @@ export const RULE_ERRORS: Record<RuleErrorCode, string> = {
   gameEnded: 'The Game is over.',
   notYourTurn: 'It is not your Turn.',
   wrongPhase: 'First, every Player chooses their starting Destination tickets.',
-  notBuiltYet: 'That part of the rules is not built yet.',
   ticketsPending: 'Choose which Destination tickets to keep first.',
   noPendingTickets: 'You have no drawn Destination tickets to keep.',
   ticketNotPending: 'You can only keep the Destination tickets you just drew.',

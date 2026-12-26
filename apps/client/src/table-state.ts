@@ -34,8 +34,6 @@ export interface LegalNow {
 /** The table as one Player sees it. */
 export interface SeatState {
   you: PlayerId;
-  /** Only once the Game has ended. */
-  seed?: number;
   view: PlayerView;
   /** Seat order, public facts only. */
   seats: { id: PlayerId; name: string; color: string; connected: boolean }[];

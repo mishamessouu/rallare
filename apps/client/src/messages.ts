@@ -301,8 +301,7 @@ export const en = {
   factRoutes: (n: number) => plural(n, 'Route', 'Routes'),
   winner: (name: string) => `${name} wins!`,
   sharedWin: (names: string[]) => `Shared win: ${names.join(' and ')}`,
-  endFacts: (turns: number, seed?: number) =>
-    seed !== undefined ? `${plural(turns, 'Turn', 'Turns')} · Seed ${seed}` : `${plural(turns, 'Turn', 'Turns')}`,
+  endFacts: (turns: number) => plural(turns, 'Turn', 'Turns'),
   colRank: 'Rank',
   colRoutes: 'Routes',
   colTicketPoints: 'Destination tickets',
@@ -338,7 +337,6 @@ export const en = {
     invalidAction: 'The Game did not understand that. Try again.',
     notYourTurn: 'It is not your Turn.',
     wrongPhase: 'First, every Player chooses their starting Destination tickets.',
-    notBuiltYet: 'That part of the rules is not built yet.',
     ticketsPending: 'Choose which Destination tickets to keep first.',
     noPendingTickets: 'You have no drawn Destination tickets to keep.',
     ticketNotPending: 'You can only keep the Destination tickets you just drew.',

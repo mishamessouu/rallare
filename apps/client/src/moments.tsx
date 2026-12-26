@@ -60,6 +60,13 @@ function useLane(start: (m: Shown) => boolean) {
 
 export function Moments({ s, onJourney }: { s: SeatState; onJourney?: (journey: Journey) => void }) {
   useTurnSignal(s);
+
+  // The music gets tense in the Final round.
+  const tense = s.view.phase === 'finalRound';
+  useEffect(() => {
+    sound.setTension(tense);
+    return () => sound.setTension(false);
+  }, [tense]);
   const before = useRef(s);
   const latest = useRef({ s, onJourney });
   latest.current = { s, onJourney };

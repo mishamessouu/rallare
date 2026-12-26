@@ -4,7 +4,7 @@
 // decides (ADR-0001).
 import { score, type Action, type GameMap, type PlayerId, type SeatConfig } from '@rallare/engine';
 import type { LegalNow, Payment, RoomLink, RoomSnapshot, SeatProblem, SeatState } from '../table-state.js';
-import { autoAction } from './autoplay.js';
+import { autoAction, chooseTickets } from './autoplay.js';
 import type { Host } from './host.js';
 import { bestTry, paymentOptions } from './payment.js';
 
@@ -132,7 +132,7 @@ export function nextAuto(host: Host, you: PlayerId | null): { player: PlayerId; 
   if (state.phase === 'ended') return null;
   if (state.phase === 'choosingTickets') {
     const other = state.players.find((p) => p.id !== you && p.pendingTickets.length > 0);
-    return other ? { player: other.id, action: { type: 'keepTickets', ticketIds: other.pendingTickets.slice(0, state.rules.startingTickets.keepAtLeast) } } : null;
+    return other ? { player: other.id, action: { type: 'keepTickets', ticketIds: chooseTickets(state, other.id) } } : null;
   }
   const next = autoAction(state);
   return next && next.player !== you ? next : null;
