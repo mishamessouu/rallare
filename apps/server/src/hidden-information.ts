@@ -30,6 +30,8 @@ export function publicEvents(events: GameEvent[]): PublicEvents {
         return [{ type: event.type, player: event.player, count: event.count }];
       case 'finalRoundStarted':
         return [{ type: event.type, by: event.by }];
+      case 'turnSkipped':
+        return [{ type: event.type, player: event.player }];
       case 'marketReset':
       case 'gameEnded':
         return [{ type: event.type }];
