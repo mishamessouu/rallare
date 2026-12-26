@@ -6,10 +6,10 @@
 import { describe, expect, it } from 'vitest';
 import { CARD_COLORS, DEFAULT_RULES, FIXED_RULES, type RulesConfig } from '@rallare/engine';
 import { US_MAP } from '@rallare/maps';
-import { POINTS_TABLE, pointsRows, rulesCard, TUTORIAL_TEXT, type RulesNumbers, type TutorialFacts, type TutorialText } from '../src/messages.js';
-import { TUTORIAL } from '../src/tutorial/script.js';
-import { rulesNumbers } from '../src/rules-card.js';
-import { TutorialRun } from '../src/tutorial/run.js';
+import { POINTS_TABLE, pointsRows, rulesCard, TUTORIAL_TEXT, type RulesNumbers, type TutorialFacts, type TutorialText } from '../../client/src/words.js';
+import { TUTORIAL } from '../../client/src/tutorial/script.js';
+import { rulesNumbers } from '../../client/src/words.js';
+import { TutorialRun } from '../../client/src/tutorial/run.js';
 
 /** Made-up rules: every number distinct, and all of them 100 or more. */
 const MADE_UP: RulesNumbers = {

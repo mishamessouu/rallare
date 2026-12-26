@@ -4,8 +4,8 @@
 // the Join link to send. Delete it when the Rooms server (apps/server) lands.
 import { escapeXml as esc } from '@rallare/maps';
 import type { Created } from '../online/protocol.js';
-import { HELP, LOBBY, LOBBY_ERRORS } from './messages.js';
-import { NAME_MAX, ROOM_CODE_LENGTH, roomPath, saveToken } from './room-link.js';
+import { HELP, LOBBY, LOBBY_ERRORS } from '../../client/src/words.js';
+import { NAME_MAX, ROOM_CODE_LENGTH, roomPath, saveToken } from '../../client/src/room-link.js';
 import './style.css';
 import './online.css';
 

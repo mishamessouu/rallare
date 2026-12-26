@@ -3,34 +3,22 @@
 // server and the Cloudflare Worker. The Board holds no rules: it renders what
 // the server sends and sends Lobby requests or Actions back.
 import { useSyncExternalStore } from 'react';
-import type { Action, RuleErrorCode } from '@rallare/engine';
-import type { ClientMessage, Gone, LobbyErrorCode, LobbyState, SeatState, ServerMessage } from '../../hotseat/online/protocol.js';
-import { forgetToken, loadToken, saveToken, tokenFromHash } from '../../hotseat/src/room-link.js';
+import type { Action } from '@rallare/engine';
+import type { ClientMessage, ServerMessage } from '../../hotseat/online/protocol.js';
+import type { LobbyRequest, RoomLink, RoomSnapshot as Snapshot, SeatProblem } from './table-state.js';
+import { forgetToken, loadToken, saveToken, tokenFromHash } from './room-link.js';
 
 const BACKOFF_MS = [500, 1000, 2000, 4000, 8000, 10000];
 /** Keeps an idle WebSocket open through proxies. The Worker answers "pong"; the Node server ignores it. */
 const PING_MS = 30_000;
 
-export type SeatProblem = RuleErrorCode | 'badMessage' | 'noSeat' | 'notConnected';
-
-export interface RoomSnapshot {
-  code: string | null;
+interface RoomSnapshot extends Snapshot {
   token: string | null;
-  lobby: LobbyState | null;
-  lobbyError: LobbyErrorCode | null;
-  gone: Gone['reason'] | null;
   /** True while the End screen shows, so Play again stays under this Guest's control. */
   atEnd: boolean;
-  state: SeatState | null;
-  online: boolean;
-  attempts: number;
-  /** The last Game refusal, until the next Action or the next Turn. */
-  problem: SeatProblem | null;
-  /** Counts server messages, so a test can wait for the answer to a click. */
-  version: number;
 }
 
-export class RoomClient {
+export class RoomClient implements RoomLink {
   private snapshot: RoomSnapshot;
   private socket: WebSocket | null = null;
   private readonly listeners = new Set<() => void>();
@@ -169,7 +157,7 @@ export class RoomClient {
     if (this.snapshot.problem) this.set({ problem: null });
   }
 
-  sendLobby(message: ClientMessage): void {
+  sendLobby(message: LobbyRequest): void {
     if (this.snapshot.lobbyError) this.set({ lobbyError: null });
     this.sendRaw(message);
   }
@@ -189,6 +177,6 @@ export class RoomClient {
   }
 }
 
-export function useRoom(room: RoomClient): RoomSnapshot {
+export function useRoom(room: RoomLink): Snapshot {
   return useSyncExternalStore(room.subscribe, () => room.current);
 }

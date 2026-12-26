@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { CARD_COLORS, type GameMap, type GameState, type Hand } from '@rallare/engine';
 import { US_MAP } from '@rallare/maps';
 import { renderBoard } from '../src/board.js';
-import { Host } from '../src/host.js';
-import { bestTry, paymentOptions } from '../src/payment.js';
+import { Host } from '../../client/src/local/host.js';
+import { bestTry, paymentOptions } from '../../client/src/local/payment.js';
 
 const SEATS = [
   { id: 'p1', name: 'Ada', color: '#0f9d9a' },

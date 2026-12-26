@@ -5,9 +5,8 @@
 import { forwardRef, useState } from 'react';
 import { CARD_COLORS, DEFAULT_RULES, type Action, type Card, type Hand, type RouteId, type TicketId } from '@rallare/engine';
 import { US_MAP } from '@rallare/maps';
-import type { SeatState } from '../../hotseat/online/protocol.js';
-import type { Payment } from '../../hotseat/src/payment.js';
-import { room2dPath } from '../../hotseat/src/room-link.js';
+import type { Payment, SeatState } from './table-state.js';
+import { room2dPath } from './room-link.js';
 import { VIEW_ORDER, VIEWS, type ViewId } from './board/views.js';
 import { waitingFor, type Mode } from './mode.js';
 import { t } from './messages.js';
@@ -24,7 +23,7 @@ const routeName = (id: RouteId) => {
   const r = routeOf(id);
   return r ? t.routeName(cityName(r.a), cityName(r.b)) : id;
 };
-const nameOf = (s: SeatState, id: string) => s.seats.find((p) => p.id === id)?.name ?? id;
+export const nameOf = (s: SeatState, id: string) => s.seats.find((p) => p.id === id)?.name ?? id;
 
 export function Logo() {
   return (
@@ -300,7 +299,7 @@ export function Scoreboard({ s }: { s: SeatState }) {
   );
 }
 
-function TicketLine({ id }: { id: TicketId }) {
+export function TicketLine({ id }: { id: TicketId }) {
   const tk = ticketOf(id);
   if (!tk) return <span>{id}</span>;
   return (
@@ -682,68 +681,6 @@ export function MobileDock({
           ) : null}
         </div>
       )}
-    </div>
-  );
-}
-
-export function EndScreen({
-  s,
-  lobbyReady,
-  onHide,
-  onPlayAgain,
-  onBackToLobby,
-}: {
-  s: SeatState;
-  lobbyReady: boolean;
-  onHide: () => void;
-  onPlayAgain: () => void;
-  onBackToLobby: () => void;
-}) {
-  const scores = (s.final ?? []).slice().sort((a, b) => a.rank - b.rank);
-  const winners = scores.filter((x) => x.rank === 1).map((x) => nameOf(s, x.player));
-  return (
-    <div className="end" role="dialog" aria-label={t.tabEnded}>
-      <div className="panel end-card">
-        <h1>{winners.length > 1 ? t.sharedWin(winners) : t.winner(winners[0] ?? '')}</h1>
-        <p className="facts">{t.endFacts(s.turns, s.seed)}</p>
-        <table className="scores">
-          <thead>
-            <tr><th>{t.colRank}</th><th>{t.colPlayer}</th><th>{t.colRoutes}</th><th>{t.colTicketPoints}</th><th>{t.colLongest}</th><th>{t.colTotal}</th></tr>
-          </thead>
-          <tbody>
-            {scores.map((x) => {
-              const p = s.seats.find((q) => q.id === x.player);
-              return (
-                <tr key={x.player} data-rank={x.rank} className={x.rank === 1 ? 'first' : ''}>
-                  <td className="rank">{x.rank}</td>
-                  <td className="player"><span className="dot" style={{ background: p?.color }} />{p?.name}</td>
-                  <td>{x.routePoints}</td>
-                  <td>
-                    {x.ticketPoints > 0 ? `+${x.ticketPoints}` : x.ticketPoints}
-                    <ul className="ticket-results">
-                      {x.ticketsCompleted.map((id) => <li key={id} className="done">✓ <TicketLine id={id} /></li>)}
-                      {x.ticketsFailed.map((id) => <li key={id} className="failed">✗ <TicketLine id={id} /></li>)}
-                    </ul>
-                  </td>
-                  <td>{x.longestLine}{x.longestLineBonus ? <strong> +{x.longestLineBonus}</strong> : null}</td>
-                  <td className="total">{x.total}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        <div className="end-actions">
-          <button type="button" className="ghost" onClick={onHide}>{t.showBoard}</button>
-          <button
-            type="button"
-            className="primary"
-            data-action="again"
-            onClick={lobbyReady ? onBackToLobby : onPlayAgain}
-          >
-            {lobbyReady ? t.backToLobby : t.playAgain}
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

@@ -4,8 +4,9 @@
 // view (ADR-0001). The Lobby around it is in `rooms.ts`. Delete this folder
 // when the Rooms server (apps/server, #8 #20 #21) lands.
 import { CARD_COLORS, REPLAYABLE_RULES_VERSIONS, RULES_VERSION, score, type Card, type Action, type GameConfig, type GameMap, type PlayerId, type RouteId, type RuleErrorCode, type SeatConfig } from '@rallare/engine';
-import { Host } from '../src/host.js';
-import { bestTry, paymentOptions, type Payment } from '../src/payment.js';
+import { Host } from '../../client/src/local/host.js';
+import { bestTry, paymentOptions } from '../../client/src/local/payment.js';
+import type { Payment } from '../../client/src/table-state.js';
 import type { LegalNow, SeatError, SeatState } from './protocol.js';
 
 export const MAX_MESSAGE = 16 * 1024;

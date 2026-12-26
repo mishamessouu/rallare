@@ -5,11 +5,11 @@
 import { CARD_COLORS, type Action, type Card, type RouteId, type TicketId } from '@rallare/engine';
 import { escapeXml as esc, US_MAP } from '@rallare/maps';
 import { renderBoard } from '../board.js';
-import { CARD_NAMES, POINTS_TABLE, pointsRows, TUTORIAL_UI, type TutorialFacts } from '../messages.js';
+import { CARD_NAMES, POINTS_TABLE, pointsRows, TUTORIAL_UI, type TutorialFacts } from '../../../client/src/words.js';
 import { installRulesCard } from '../rules-card.js';
-import { TUTORIAL } from './script.js';
-import { TutorialBroken, TutorialRun } from './run.js';
-import type { Highlight } from './script.js';
+import { TUTORIAL } from '../../../client/src/tutorial/script.js';
+import { TutorialBroken, TutorialRun } from '../../../client/src/tutorial/run.js';
+import type { Highlight } from '../../../client/src/tutorial/script.js';
 import '../style.css';
 import './tutorial.css';
 

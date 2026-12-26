@@ -1,13 +1,8 @@
 // The Rules card: every rule on one screen, over any page. Its words come from
 // the Message table and its numbers from the rules config (issue #41).
-import { CARD_COLORS, DEFAULT_RULES, FIXED_RULES, type RulesConfig } from '@rallare/engine';
+import { DEFAULT_RULES, type RulesConfig } from '@rallare/engine';
 import { escapeXml as esc } from '@rallare/maps';
-import { HELP, POINTS_TABLE, pointsRows, rulesCard, type RulesNumbers } from './messages.js';
-
-/** The rules numbers that the tutorial and Rules card words read, from the engine at run time. */
-export function rulesNumbers(rules: RulesConfig = DEFAULT_RULES): RulesNumbers {
-  return { rules, fixed: FIXED_RULES, colours: CARD_COLORS.length };
-}
+import { HELP, POINTS_TABLE, pointsRows, rulesCard, rulesNumbers } from '../../client/src/words.js';
 
 const ID = 'rules-card';
 

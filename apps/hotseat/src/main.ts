@@ -4,9 +4,10 @@
 import { CARD_COLORS, score, type Action, type Card, type Hand, type PlayerId, type PlayerView, type RouteId, type SeatConfig, type TicketId } from '@rallare/engine';
 import { escapeXml as esc, US_MAP } from '@rallare/maps';
 import { renderBoard } from './board.js';
-import { Host } from './host.js';
-import { CARD_NAMES, HELP, RULE_ERRORS } from './messages.js';
-import { bestTry, paymentOptions, type Payment } from './payment.js';
+import { Host } from '../../client/src/local/host.js';
+import { CARD_NAMES, HELP, RULE_ERRORS } from '../../client/src/words.js';
+import { bestTry, paymentOptions } from '../../client/src/local/payment.js';
+import type { Payment } from '../../client/src/table-state.js';
 import { helpLinks, installRulesCard } from './rules-card.js';
 import './style.css';
 

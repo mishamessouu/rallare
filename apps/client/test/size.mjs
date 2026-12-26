@@ -1,6 +1,6 @@
 // Pillar 2: the first download of the 3D Board stays under 1 MB gzip, 3D
 // engine included. Sums the gzip size of every file the built page loads
-// (board.html and board-assets/), and fails above the budget.
+// (index.html and assets/), and fails above the budget.
 // Run after `npm run build -w apps/client`: npm run size -w apps/client
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,7 +19,7 @@ function files(dir) {
 
 let list;
 try {
-  list = ['board.html', ...files(join(dist, 'board-assets')).map((f) => f.slice(dist.length))];
+  list = ['index.html', ...files(join(dist, 'assets')).map((f) => f.slice(dist.length))];
 } catch {
   console.error(`No build in ${dist}. Run: npm run build -w apps/client`);
   process.exit(1);

@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { codeFromPath } from '../../hotseat/src/room-link.js';
+import { codeFromPath } from './room-link.js';
 import { App } from './App.js';
 import { RoomClient } from './room.js';
 import './style.css';

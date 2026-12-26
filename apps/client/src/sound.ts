@@ -1,77 +1,58 @@
-// Subtle synthesized clay/marimba cues using Web Audio (0 external audio files,
-// pillar 2 & pillar 5: "A sound and the browser tab title tell a Player when it
-// is their Turn"). Silently no-ops when muted or when audio is unavailable.
+// Every sound of the game, made in the browser with Web Audio: no audio files.
+// Screens name what happened (`sound.play('claim')`), never how it sounds.
+
+export type SoundName =
+  | 'click' | 'error' | 'join' | 'start'
+  | 'card' | 'deck' | 'wild'
+  | 'claim' | 'wagon' | 'points' | 'whistle'
+  | 'turn' | 'ticket' | 'final'
+  | 'reveal' | 'fail' | 'win';
 
 const MUTE_KEY = 'rallare:muted';
-
+const listeners = new Set<() => void>();
+let muted = load();
 let ctx: AudioContext | null = null;
 
-function audioContext(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctor) return null;
-  if (!ctx) {
-    try { ctx = new Ctor(); } catch { return null; }
-  }
-  if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
-  return ctx;
-}
-
-export function loadMuted(): boolean {
+function load(): boolean {
   try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; }
 }
 
-export function saveMuted(muted: boolean): void {
-  try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch { /* ignore */ }
-}
+const NOTES: Partial<Record<SoundName, number[]>> = {
+  turn: [523.25, 659.25],
+  ticket: [523.25, 659.25, 783.99],
+  final: [440, 587.33],
+};
 
-function playNotes(notes: readonly { freq: number; delay: number; duration: number; gain: number }[]): void {
-  const c = audioContext();
-  if (!c) return;
-  const base = c.currentTime;
-  for (const n of notes) {
-    try {
-      const osc = c.createOscillator();
-      const g = c.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(n.freq, base + n.delay);
-      g.gain.setValueAtTime(0.0001, base + n.delay);
-      g.gain.exponentialRampToValueAtTime(n.gain, base + n.delay + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, base + n.delay + n.duration);
-      osc.connect(g);
-      g.connect(c.destination);
-      osc.start(base + n.delay);
-      osc.stop(base + n.delay + n.duration + 0.02);
-    } catch {
-      /* ignore restricted audio contexts */
-    }
-  }
-}
-
-/** Gentle two-note chime when it becomes this Player's Turn. */
-export function playTurnChime(muted: boolean): void {
-  if (muted) return;
-  playNotes([
-    { freq: 523.25, delay: 0, duration: 0.22, gain: 0.09 },
-    { freq: 659.25, delay: 0.11, duration: 0.32, gain: 0.1 },
-  ]);
-}
-
-/** Warm three-note triad when a Destination ticket is completed. */
-export function playTicketChime(muted: boolean): void {
-  if (muted) return;
-  playNotes([
-    { freq: 523.25, delay: 0, duration: 0.2, gain: 0.09 },
-    { freq: 659.25, delay: 0.09, duration: 0.22, gain: 0.09 },
-    { freq: 783.99, delay: 0.18, duration: 0.36, gain: 0.11 },
-  ]);
-}
-
-/** Soft low bell when the Final round begins. */
-export function playFinalChime(muted: boolean): void {
-  if (muted) return;
-  playNotes([
-    { freq: 440, delay: 0, duration: 0.35, gain: 0.09 },
-    { freq: 587.33, delay: 0.16, duration: 0.42, gain: 0.1 },
-  ]);
-}
+export const sound = {
+  get muted(): boolean { return muted; },
+  setMuted(next: boolean): void {
+    muted = next;
+    try { localStorage.setItem(MUTE_KEY, next ? '1' : '0'); } catch { /* no storage: this page only */ }
+    for (const listener of listeners) listener();
+  },
+  /** For useSyncExternalStore. */
+  subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
+  /** Plays a sound now, or after `delay` milliseconds. Does nothing when muted or without audio. */
+  play(name: SoundName, delay = 0): void {
+    const notes = NOTES[name];
+    if (muted || !notes || typeof AudioContext === 'undefined') return;
+    ctx ??= new AudioContext();
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    notes.forEach((frequency, i) => {
+      const at = ctx!.currentTime + delay / 1000 + i * 0.1;
+      const tone = ctx!.createOscillator();
+      const gain = ctx!.createGain();
+      tone.type = 'triangle';
+      tone.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(0.1, at + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.34);
+      tone.connect(gain).connect(ctx!.destination);
+      tone.start(at);
+      tone.stop(at + 0.36);
+    });
+  },
+};

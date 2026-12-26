@@ -2,7 +2,7 @@
 // Components never hold text of their own; they call into this table.
 // English first. A Swedish table goes next to `en` with the same shape.
 import type { Card, RouteColor, RuleErrorCode } from '@rallare/engine';
-import type { Gone, LobbyErrorCode } from '../../hotseat/online/protocol.js';
+import type { GoneReason, LobbyErrorCode } from './table-state.js';
 import type { ViewId } from './board/views.js';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -77,13 +77,13 @@ export const en = {
     playing: 'Game already in progress',
     removed: 'Removed from Room',
     left: 'You left the Room',
-  } satisfies Record<Gone['reason'], string>,
+  } satisfies Record<GoneReason, string>,
   goneBody: {
     noRoom: 'No Room matches this code. Ask the Host for the Join link again.',
     playing: 'A Game is already running in this Room and you do not hold a Seat in it.',
     removed: 'The Host removed your Seat from the Lobby.',
     left: 'You left this Room. Open the Join link again if you want to return.',
-  } satisfies Record<Gone['reason'], string>,
+  } satisfies Record<GoneReason, string>,
 
   // Lobby errors
   lobbyErrors: {

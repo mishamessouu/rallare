@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { replay } from '../online/games.js';
 import { cleanName, CODE_LENGTH, MAX_SEATS, NAME_MAX, newRoomCode, parseRoomCode, PLAYER_COLORS, Rooms, type NodeConnection, type RoomRecord } from '../online/rooms.js';
 import type { LobbyState, SeatState, ServerMessage } from '../online/protocol.js';
-import { COLOR_NAMES } from '../src/messages.js';
-import { codeFromPath, NAME_MAX as PAGE_NAME_MAX, ROOM_CODE_LENGTH } from '../src/room-link.js';
+import { COLOR_NAMES } from '../../client/src/words.js';
+import { codeFromPath, NAME_MAX as PAGE_NAME_MAX, ROOM_CODE_LENGTH } from '../../client/src/room-link.js';
 import { CODE, conn, last, lastLobby, lastState, leaks, MemoryStore, SEED, Table, type Conn } from './room-harness.js';
 
 /** A Room with a Host and two friends in the Lobby. */

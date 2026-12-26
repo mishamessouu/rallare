@@ -2,8 +2,8 @@
 // shows. One English entry for each Rule error code, and the log lines.
 // The online pages add the words of the Room: the front page, the Lobby, and
 // the Lobby errors (pillar 6).
-import type { Card, FixedRules, RouteColor, RuleErrorCode, RulesConfig } from '@rallare/engine';
-import type { Gone, LobbyErrorCode } from '../online/protocol.js';
+import { CARD_COLORS, DEFAULT_RULES, FIXED_RULES, type Card, type FixedRules, type RouteColor, type RuleErrorCode, type RulesConfig } from '@rallare/engine';
+import type { GoneReason, LobbyErrorCode } from './table-state.js';
 
 /** A plain message for each Rule error. The type makes a missing code a compile error. */
 export const RULE_ERRORS: Record<RuleErrorCode, string> = {
@@ -399,7 +399,7 @@ export const LOBBY_ERRORS: Record<LobbyErrorCode | 'roomExists' | 'tooManyRooms'
 };
 
 /** What the Guest reads when the Room closes their Connection. */
-export const GONE: Record<Gone['reason'], { title: string; text: string }> = {
+export const GONE: Record<GoneReason, { title: string; text: string }> = {
   playing: { title: 'Game in progress', text: 'A Game runs in this Room now, and nobody new can join it. When it ends and the Players go back to the Lobby, open the Join link again.' },
   noRoom: { title: 'No such Room', text: 'No Room has this Room code. Check the Join link, or create a new Room.' },
   removed: { title: 'You left the Room', text: 'The Host removed your Seat. Open the Join link again to take a free Seat.' },
@@ -459,3 +459,8 @@ export const LOBBY = {
   backInLobby: 'The others went back to the Lobby of this Room.',
   newRoom: 'Create a new Room',
 };
+
+/** The rules numbers that the tutorial and Rules card words read, from the engine at run time. */
+export function rulesNumbers(rules: RulesConfig = DEFAULT_RULES): RulesNumbers {
+  return { rules, fixed: FIXED_RULES, colours: CARD_COLORS.length };
+}

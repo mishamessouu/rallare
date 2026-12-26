@@ -14,6 +14,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p packages/maps/scripts/tsconfig.json && tsc -p apps/hotseat/tsconfig.json && tsc -p apps/hotseat/online/tsconfig.json && tsc -p apps/hotseat/worker/tsconfig.json && tsc -p apps/client/tsconfig.json && npm run typecheck -w @rallare/server"
   },
   "devDependencies": {
+    "gltfpack": "^1.3.0",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   }

@@ -3,12 +3,8 @@
 // Here the browser plays the part of the Room server, for local playtests
 // (issue #26). The online Board never calls `apply` (ADR-0001).
 import { apply, setup, view, type Action, type GameEvent, type GameMap, type GameState, type PlayerId, type PlayerView, type RuleError, type SeatConfig } from '@rallare/engine';
-import { LOG } from './messages.js';
-
-export interface LogLine {
-  player: PlayerId | null;
-  text: string;
-}
+import type { LogLine } from '../table-state.js';
+import { LOG } from '../words.js';
 
 export type ActResult =
   | { ok: true; turnOver: boolean; events: GameEvent[] }

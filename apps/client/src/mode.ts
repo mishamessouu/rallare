@@ -1,6 +1,6 @@
 // What the Seat page is doing now, from the state the server sent.
 import type { RouteId } from '@rallare/engine';
-import type { SeatState } from '../../hotseat/online/protocol.js';
+import type { SeatState } from './table-state.js';
 import { t } from './messages.js';
 
 export type Mode = 'tickets' | 'turn' | 'second' | 'claim' | 'wait' | 'ended';

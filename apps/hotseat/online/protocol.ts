@@ -2,8 +2,8 @@
 // Delete this folder when the Rooms server (apps/server, #8 #20 #21) lands;
 // its own protocol goes in apps/server/PROTOCOL.md.
 import type { Action, FinalScore, PlayerId, PlayerView, RouteId, RuleErrorCode, TicketId } from '@rallare/engine';
-import type { LogLine } from '../src/host.js';
-import type { Payment } from '../src/payment.js';
+import type { LogLine } from '../../client/src/table-state.js';
+import type { Payment } from '../../client/src/table-state.js';
 
 /** What the Board may do now. Every entry is one `apply` accepted on the server. Null when it is not this Player's Turn. */
 export interface LegalNow {

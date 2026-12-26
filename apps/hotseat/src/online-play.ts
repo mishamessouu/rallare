@@ -9,10 +9,10 @@ import { CARD_COLORS, DEFAULT_RULES, type Action, type Card, type Hand, type Pla
 import { escapeXml as esc, US_MAP } from '@rallare/maps';
 import type { ClientMessage, Gone, LobbyErrorCode, LobbyState, SeatState, ServerMessage } from '../online/protocol.js';
 import { renderBoard } from './board.js';
-import { CARD_NAMES, COLOR_NAMES, GONE, HELP, LOBBY, LOBBY_ERRORS, RULE_ERRORS } from './messages.js';
+import { CARD_NAMES, COLOR_NAMES, GONE, HELP, LOBBY, LOBBY_ERRORS, RULE_ERRORS } from '../../client/src/words.js';
 import { helpLinks, installRulesCard } from './rules-card.js';
-import { codeFromPath, forgetToken, joinLink, loadToken, NAME_MAX, saveToken, tokenFromHash } from './room-link.js';
-import type { Payment } from './payment.js';
+import { codeFromPath, forgetToken, joinLink, loadToken, NAME_MAX, saveToken, tokenFromHash } from '../../client/src/room-link.js';
+import type { Payment } from '../../client/src/table-state.js';
 import './style.css';
 import './online.css';
 

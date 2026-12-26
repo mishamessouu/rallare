@@ -1,22 +1,22 @@
 // The 3D Claytable Room page. One browser follows one Room from Join -> Lobby
 // -> 3D Game table -> End screen -> Play again. It draws what the server sends
 // and sends Lobby requests or Game Actions back; it decides no rule.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { ACESFilmicToneMapping } from 'three';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CityId, Hand, PlayerId, RouteId, TicketId } from '@rallare/engine';
 import { US_MAP } from '@rallare/maps';
-import type { SeatState } from '../../hotseat/online/protocol.js';
-import { Board, type Rect, type TicketMark } from './board/Board.js';
+import type { RoomLink, SeatProblem, SeatState } from './table-state.js';
+import type { Rect, TicketMark } from './board/Board.js';
+import { Stage } from './board/Stage.js';
 import { viewByKey, type ViewId } from './board/views.js';
-import { buildWorld } from './board/world.js';
-import { ClaimPanel, EndScreen, Header, HandTray, LogPanel, MobileDock, Scoreboard, TicketChoice, TicketPanel, Tooltip, ViewBar, type MobileTab } from './hud.js';
+import { EndScreen } from './end-screen.js';
+import { ClaimPanel, Header, HandTray, LogPanel, MobileDock, Scoreboard, TicketChoice, TicketPanel, Tooltip, ViewBar, type MobileTab } from './hud.js';
 import { GoneScreen, JoinScreen, LobbyScreen } from './lobby.js';
 import { t } from './messages.js';
 import { modeOf, waitingFor } from './mode.js';
-import { useRoom, type RoomClient, type SeatProblem } from './room.js';
+import { useRoom } from './room.js';
 import { RulesModal } from './rules-modal.js';
-import { loadMuted, playFinalChime, playTicketChime, playTurnChime, saveMuted } from './sound.js';
+import { Moments } from './moments.js';
+import { sound } from './sound.js';
 import { ticketPath } from './ticket-path.js';
 
 const MAP = US_MAP;
@@ -34,7 +34,7 @@ function useCompactLayout(): boolean {
   return compact;
 }
 
-export function App({ room }: { room: RoomClient }) {
+export function App({ room }: { room: RoomLink }) {
   const snap = useRoom(room);
   const [rulesOpen, setRulesOpen] = useState(false);
 
@@ -111,7 +111,7 @@ function Table({
   lobbyReady,
   onOpenRules,
 }: {
-  room: RoomClient;
+  room: RoomLink;
   roomCode: string;
   s: SeatState;
   online: boolean;
@@ -119,7 +119,6 @@ function Table({
   lobbyReady: boolean;
   onOpenRules: () => void;
 }) {
-  const world = useMemo(() => buildWorld(MAP), []);
   const compact = useCompactLayout();
   const [selected, setSelected] = useState<RouteId | null>(null);
   const [choice, setChoice] = useState(0);
@@ -135,8 +134,7 @@ function Table({
   const [mobileTab, setMobileTab] = useState<MobileTab>('play');
   const [mobileCollapsed, setMobileCollapsed] = useState(false);
   const [showScores, setShowScores] = useState(true);
-  const [muted, setMuted] = useState(() => loadMuted());
-  const [toast, setToast] = useState<string | null>(null);
+  const muted = useSyncExternalStore(sound.subscribe, () => sound.muted);
 
   /** Routes the server once said are closed (a Double route shut by its twin). Closed stays closed. */
   const closed = useRef(new Set<RouteId>());
@@ -147,9 +145,6 @@ function Table({
   const before = useRef<SeatState | null>(null);
   const prevClaims = useRef<Record<RouteId, PlayerId>>(s.view.claims);
   const [lastClaim, setLastClaim] = useState<RouteId | null>(null);
-  const prevCompleted = useRef<Set<TicketId>>(new Set(s.completed));
-  const prevPhase = useRef(s.view.phase);
-  const prevMyTurn = useRef(s.legal !== null);
 
   const me = s.view.me;
   const pendingKey = me.pendingTickets.join(',');
@@ -168,37 +163,6 @@ function Table({
     }
     prevClaims.current = s.view.claims;
   }, [s.view.claims]);
-
-  // Chime & toast cues: Your Turn, newly connected Destination ticket, and Final round!
-  useEffect(() => {
-    const nowMyTurn = s.legal !== null && s.view.phase !== 'ended';
-    if (nowMyTurn && !prevMyTurn.current) playTurnChime(muted);
-    prevMyTurn.current = nowMyTurn;
-
-    const newlyDone = s.completed.filter((id) => !prevCompleted.current.has(id));
-    if (newlyDone.length > 0) {
-      playTicketChime(muted);
-      const tk = MAP.tickets.find((x) => x.id === newlyDone[0]);
-      if (tk) {
-        const a = MAP.cities.find((c) => c.id === tk.a)?.name ?? tk.a;
-        const b = MAP.cities.find((c) => c.id === tk.b)?.name ?? tk.b;
-        setToast(t.toastTicketDone(a, b, tk.points));
-      }
-    }
-    prevCompleted.current = new Set(s.completed);
-
-    if (s.view.phase === 'finalRound' && prevPhase.current !== 'finalRound') {
-      playFinalChime(muted);
-      setToast(t.toastFinalRound);
-    }
-    prevPhase.current = s.view.phase;
-  }, [s, muted]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 4200);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   // Keyboard shortcuts: 1-5 for fixed views, L for label density.
   useEffect(() => {
@@ -329,13 +293,7 @@ function Table({
     if (selected && option) room.send({ type: 'claimRoute', routeId: selected, cards: option.cards });
   };
 
-  const toggleMute = () => {
-    setMuted((m) => {
-      const next = !m;
-      saveMuted(next);
-      return next;
-    });
-  };
+  const toggleMute = () => sound.setMuted(!muted);
 
   const error = problem
     ? (problem in t.ruleErrors ? t.ruleErrors[problem as keyof typeof t.ruleErrors] : problem === 'notConnected' ? t.notConnected : problem === 'noSeat' ? t.noSeatError : t.badMessage)
@@ -348,36 +306,27 @@ function Table({
   return (
     <div className={`table${compact ? ' mobile' : ''}${compactLabels ? ' compact-labels' : ''}`} data-mode={mode} data-me={s.you} data-view={viewId} style={{ ['--player' as string]: me.color }}>
       <div className="scene">
-        <Canvas
-          frameloop={showStats ? 'always' : 'demand'}
-          shadows="percentage"
-          orthographic
-          dpr={[1, 1.6]}
-          camera={{ position: [0, 48, 32], near: 0.1, far: 300 }}
-          gl={{ antialias: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 0.95 }}
-        >
-          <Board
-            world={world}
-            claims={s.view.claims}
-            colors={colors}
-            lit={lit}
-            selected={stillLegal ? selected : null}
-            externalHover={hudHover}
-            path={pathRoutes}
-            focusCities={focusCities}
-            lastClaim={lastClaim}
-            marks={marks}
-            labels={labels}
-            freeRect={freeRect}
-            viewId={viewId}
-            resetKey={resetKey}
-            layoutKey={layoutKey}
-            stats={stats}
-            statsText={t.stats}
-            onRoute={onRoute}
-            onHover={onHover}
-          />
-        </Canvas>
+        <Stage
+        claims={s.view.claims}
+        colors={colors}
+        lit={lit}
+        selected={stillLegal ? selected : null}
+        externalHover={hudHover}
+        path={pathRoutes}
+        focusCities={focusCities}
+        lastClaim={lastClaim}
+        marks={marks}
+        labels={labels}
+        freeRect={freeRect}
+        viewId={viewId}
+        resetKey={resetKey}
+        layoutKey={layoutKey}
+        stats={stats}
+        statsText={t.stats}
+        alwaysDraw={showStats}
+        onRoute={onRoute}
+        onHover={onHover}
+      />
       </div>
       <div className="labels" aria-hidden="true">
         {MAP.cities.map((c) => (
@@ -392,7 +341,7 @@ function Table({
         ))}
       </div>
       <Tooltip ref={tooltip} route={hovered} s={s} lit={lit} />
-      {toast ? <div className="toast" role="status" data-toast>{toast}</div> : null}
+      <Moments s={s} />
       {!online ? <div className="offline" data-offline>{t.reconnecting}</div> : null}
       <Header
         s={s}

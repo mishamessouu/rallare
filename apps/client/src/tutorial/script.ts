@@ -16,7 +16,7 @@
 // one finished and one unfinished Destination ticket. Eight Seeds below 230
 // fit (2026-11-30); 183 is the one where the learner starts the Final round.
 import type { Action, Card, Phase, PlayerId, RouteId, RuleErrorCode, TicketId } from '@rallare/engine';
-import type { TUTORIAL_TEXT } from '../messages.js';
+import type { TUTORIAL_TEXT } from '../words.js';
 
 export type TutorialStepId = keyof typeof TUTORIAL_TEXT;
 

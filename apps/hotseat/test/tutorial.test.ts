@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { apply, type Action } from '@rallare/engine';
 import { US_MAP } from '@rallare/maps';
-import { TUTORIAL } from '../src/tutorial/script.js';
-import { TutorialRun } from '../src/tutorial/run.js';
+import { TUTORIAL } from '../../client/src/tutorial/script.js';
+import { TutorialRun } from '../../client/src/tutorial/run.js';
 
 /** Plays every step the way a learner does. Returns the run at its last step. */
 function walk(): { run: TutorialRun; visited: string[] } {

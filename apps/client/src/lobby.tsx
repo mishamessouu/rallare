@@ -2,14 +2,13 @@
 // opening the single Join link), the Lobby (copy link, pick name & colour,
 // Ready, quick-start rules & 5-min tutorial, Host starts), and the Gone screen.
 import { useEffect, useState } from 'react';
-import type { Gone, LobbyErrorCode, LobbyState } from '../../hotseat/online/protocol.js';
-import { joinLink, NAME_MAX, room2dPath } from '../../hotseat/src/room-link.js';
+import type { GoneReason, LobbyErrorCode, LobbyState, RoomLink } from './table-state.js';
+import { joinLink, NAME_MAX, room2dPath } from './room-link.js';
 import { Logo } from './hud.js';
 import { t } from './messages.js';
-import type { RoomClient } from './room.js';
 
 export function JoinScreen({ room, lobby, error, onOpenRules }: {
-  room: RoomClient;
+  room: RoomLink;
   lobby: LobbyState;
   error: LobbyErrorCode | null;
   onOpenRules: () => void;
@@ -82,7 +81,7 @@ export function JoinScreen({ room, lobby, error, onOpenRules }: {
 }
 
 export function LobbyScreen({ room, lobby, error, onOpenRules }: {
-  room: RoomClient;
+  room: RoomLink;
   lobby: LobbyState;
   error: LobbyErrorCode | null;
   onOpenRules: () => void;
@@ -270,7 +269,7 @@ export function LobbyScreen({ room, lobby, error, onOpenRules }: {
   );
 }
 
-export function GoneScreen({ reason }: { reason: Gone['reason'] }) {
+export function GoneScreen({ reason }: { reason: GoneReason }) {
   useEffect(() => {
     document.body.dataset.screen = 'gone';
     document.title = t.tab(t.goneTitle[reason], t.game);

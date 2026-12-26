@@ -3,8 +3,8 @@
 // never drift from the actual Rules engine.
 import { useEffect } from 'react';
 import { DEFAULT_RULES } from '@rallare/engine';
-import { POINTS_TABLE, pointsRows, rulesCard } from '../../hotseat/src/messages.js';
-import { rulesNumbers } from '../../hotseat/src/rules-card.js';
+import { POINTS_TABLE, pointsRows, rulesCard } from './words.js';
+import { rulesNumbers } from './words.js';
 import { t } from './messages.js';
 
 export function RulesModal({ onClose }: { onClose: () => void }) {

@@ -2,10 +2,10 @@
 // the hot-seat Host, and every Action goes through `apply`. It knows nothing
 // of the screen: the tutorial page and the tests drive it the same way.
 import { apply, CARD_COLORS, score, type Action, type Card, type FinalScore, type GameMap, type GameState, type PlayerId } from '@rallare/engine';
-import { rulesNumbers } from '../rules-card.js';
-import { Host, type LogLine } from '../host.js';
-import { TUTORIAL_NAMES, TUTORIAL_TEXT, type RulesNumbers, type TutorialFacts, type TutorialText } from '../messages.js';
-import { autoAction, canClaimAnyRoute } from './autoplay.js';
+import { Host } from '../local/host.js';
+import type { LogLine } from '../table-state.js';
+import { rulesNumbers, TUTORIAL_NAMES, TUTORIAL_TEXT, type RulesNumbers, type TutorialFacts, type TutorialText } from '../words.js';
+import { autoAction, canClaimAnyRoute } from '../local/autoplay.js';
 import type { Check, Then, TutorialScript, TutorialStep } from './script.js';
 
 const SEAT_COLORS = ['#0f9d9a', '#e0569b', '#8b5a2b', '#8cc63f'];

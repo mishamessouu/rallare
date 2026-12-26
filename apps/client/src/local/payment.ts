@@ -1,14 +1,7 @@
 // The cards the Board proposes for a Claim. The Board holds no rules: every
 // payment here is one that `apply` accepted on the current Game state.
 import { apply, CARD_COLORS, type CardColor, type GameState, type Hand, type PlayerId, type Route } from '@rallare/engine';
-
-export interface Payment {
-  /** The one colour paid, or null for a payment of Wild cards only. */
-  color: CardColor | null;
-  colorCount: number;
-  wild: number;
-  cards: Partial<Hand>;
-}
+import type { Payment } from '../table-state.js';
 
 /**
  * Every payment for this Route that `apply` accepts now, best first: the

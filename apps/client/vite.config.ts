@@ -1,17 +1,12 @@
-// The 3D Board. It builds one page, board.html, with its files in
-// board-assets/, so it can sit next to the 2D pages on the same server
-// without a name clash. The online server serves it at /board.
+// The game's one web page. The Room server (apps/server) serves the build and
+// answers every page address with index.html. During development Vite serves
+// the page and passes /rooms on to a Room server on port 8787.
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  base: './',
+  base: '/',
   plugins: [react()],
-  build: {
-    assetsDir: 'board-assets',
-    rollupOptions: { input: { board: 'board.html' } },
-    // One chunk is fine: the whole Board is the first download, checked by test/size.mjs.
-    chunkSizeWarningLimit: 1500,
-  },
-  server: { open: false },
+  build: { chunkSizeWarningLimit: 1500 },
+  server: { open: false, proxy: { '/rooms': { target: 'http://127.0.0.1:8787', ws: true } } },
 });

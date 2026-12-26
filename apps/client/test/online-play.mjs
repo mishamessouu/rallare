@@ -66,8 +66,8 @@ function check(ok, what) {
 }
 const notes = [];
 
-// Software WebGL, as on a machine without a GPU.
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+// Software WebGL, as on a machine without a GPU. GPU=1 uses the real one: much faster.
+const browser = await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const problems = [];
 const seats = []; // { name, context, page }
 
