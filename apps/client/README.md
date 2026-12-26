@@ -3,36 +3,29 @@
 The Board context: the 3D table and Room Lobby a Player plays on, on React Three
 Fiber (ADR-0006) in the Claytable Look (ADR-0004). Read `GLOSSARY.md` first.
 
-For now it speaks the online stop-gap Room Lobby protocol
-(`apps/hotseat/online/protocol.ts`, issues #42 and #58), the same as the 2D Room
-page (`apps/hotseat/play.html`), so it runs against both the Node server and the
-Cloudflare Worker with no server change. The Board holds no rules: it draws what
-the server sends and sends Lobby requests or Game Actions back.
+It holds no rules: it draws what the Room server sends and sends Lobby requests
+or Actions back (`apps/server/PROTOCOL.md`).
 
 ![The 3D Board in a test Game](shot.png)
 
 ## Run it
 
-From the repo root. Build the 3D Board:
+From the repo root:
 
-    npm run build -w apps/client
+    npm run dev                     # the whole game at http://localhost:8787
+    npm run dev -w apps/client      # in a second terminal: the client at http://127.0.0.1:8141, reloading as you type
 
-Build and start the online server. It serves the front page at `/`, the 3D Room
-Lobby and Board at `/r/<Room code>`, the 2D fallback at `/r2d/<Room code>`, and
-the 5-minute interactive tutorial at `/tutorial`:
+`/sandbox.html` on the second address is the table with a local Game and no
+server. To look at the Board while you work:
 
-    npm run build:online -w apps/hotseat
-    PORT=8140 npm run online -w apps/hotseat
-
-Open `http://127.0.0.1:8140/`, create a Room, and send the single Join link
-(`/r/<Room code>`) to your friends.
+    GPU=1 node apps/client/test/shot.mjs /tmp/x.png "seed=7&turns=60&pace=0"
 
 ## Check it
 
     npm test                              # Slot lengths, views, land, and the rest
     npm run typecheck
     npm run size -w apps/client           # first download under 1 MB gzip (after a build)
-    npm run test:online -w apps/client    # a full 3-Player Game in headless Chromium
+    GPU=1 npm run test:online -w apps/client    # a full Game in headless Chromium, needs a graphics card; PLAYERS=2..4, MAX_TURNS=n
 
 Add `?stats=1` to a Room link to see frames per second and draw calls. With it,
 the Board draws every frame. Without it, the Board draws only when something
@@ -42,19 +35,16 @@ changes.
 
 | Path | What |
 |------|------|
-| `src/board/tracks.ts` | The projection and the Tracks: Slots of one length, bent where needed. Pure |
-| `src/board/views.ts` | Five fixed camera views (Full Map, West, Central, East, Top-Down). Pure |
-| `src/board/world.ts` | Builds the table, land, Props, Stations, Slots, glowing halos/beacons, and Wagons, all instanced |
-| `src/board/Board.tsx` | The R3F scene: camera presets, picking, Lit routes, Ticket path beacons, Claim animation, labels |
-| `src/board/labels.ts` | Places City labels so none covers another |
-| `src/board/kit.ts`, `content.ts`, `land.json` | The Kit and the content. See `CONTENT.md` |
-| `src/ticket-path.ts` | The Ticket path: the cheapest way along the Tracks for a Destination ticket. Pure |
-| `src/room.ts` | The WebSocket Connection to one Room (Lobby + Game + Play again) |
-| `src/lobby.tsx` | Claytable Join screen, Room Lobby (invite link, colours, Ready, Quick Start), and Gone screen |
-| `src/rules-modal.tsx` | In-Lobby and in-Game Rules card modal, reading live numbers from `@rallare/engine` |
-| `src/sound.ts` | Synthesized Web Audio cues (Your Turn, Ticket connected, Final round) |
-| `src/App.tsx`, `src/hud.tsx` | The screens around the table, Colour symbols, Claimable quick-picker, ViewBar |
-| `src/messages.ts` | The Message table: every word on screen |
+| `src/main.tsx` | The way in: the address decides the page |
+| `src/table-state.ts` | What every screen reads, and what it can ask for |
+| `src/room.ts` | The Connection to one Room, and the only file that knows the server's messages |
+| `src/local/` | A whole Game in this browser behind the same interface, for the tutorial and the sandbox |
+| `src/home.tsx`, `src/lobby.tsx` | The front page, the Join screen and the Lobby |
+| `src/App.tsx`, `src/hud.tsx` | The table and everything around it |
+| `src/moments.tsx`, `src/end-screen.tsx` | What happens on screen when something happens, and the end |
+| `src/board/` | The 3D Board. `Stage.tsx` is its interface |
+| `src/tutorial/` | The tutorial at `/tutorial` |
+| `src/messages.ts` | Every word on screen |
 
 ## Driving the Board from a script
 

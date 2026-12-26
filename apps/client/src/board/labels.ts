@@ -21,31 +21,30 @@ export interface Placed<E> extends LabelBox<E> {
   side: Side;
 }
 
-const GAP = 7;
+const GAP = 4;
 /** Space kept free around each label. */
 const PAD = 2;
-/** Half the size of a Station on screen, kept free of labels. */
-const STATION = 7;
 
-export function placeLabels<E>(boxes: LabelBox<E>[], bounds?: { left: number; top: number; right: number; bottom: number }): Placed<E>[] {
+/** `station` is half the size of a Station on screen, kept free of labels. */
+export function placeLabels<E>(boxes: LabelBox<E>[], bounds?: { left: number; top: number; right: number; bottom: number }, station = 7): Placed<E>[] {
   // What is already on screen: Stations first, then each placed label. Covering a label is worst.
-  const taken: { l: number; t: number; r: number; b: number; weight: number }[] = boxes.map((b) => ({ l: b.x - STATION, t: b.y - STATION, r: b.x + STATION, b: b.y + STATION, weight: 30 }));
+  const taken: { l: number; t: number; r: number; b: number; weight: number }[] = boxes.map((b) => ({ l: b.x - station, t: b.y - station, r: b.x + station, b: b.y + station, weight: 30 }));
   const placed: Placed<E>[] = [];
   // Place the most crowded labels first, so they get the best places.
   const crowd = (b: LabelBox<E>) => boxes.filter((o) => o !== b && Math.abs(o.x - b.x) < 120 && Math.abs(o.y - b.y) < 50).length;
   const order = [...boxes].sort((a, b) => crowd(b) - crowd(a) || a.x - b.x);
   for (const b of order) {
-    const up = b.y - GAP - STATION - b.h;
-    const down = b.y + GAP + STATION - 2;
+    const up = b.y - GAP - station - b.h;
+    const down = b.y + GAP + station - 2;
     const near: [Side, number, number][] = [
       ['above', b.x - b.w / 2, up],
       ['below', b.x - b.w / 2, down],
-      ['right', b.x + STATION + GAP, b.y - b.h / 2],
-      ['left', b.x - STATION - GAP - b.w, b.y - b.h / 2],
-      ['above-right', b.x - STATION, up],
-      ['above-left', b.x + STATION - b.w, up],
-      ['below-right', b.x - STATION, down],
-      ['below-left', b.x + STATION - b.w, down],
+      ['right', b.x + station + GAP, b.y - b.h / 2],
+      ['left', b.x - station - GAP - b.w, b.y - b.h / 2],
+      ['above-right', b.x - station, up],
+      ['above-left', b.x + station - b.w, up],
+      ['below-right', b.x - station, down],
+      ['below-left', b.x + station - b.w, down],
     ];
     // A second ring, one label height further out, before accepting any overlap.
     const far = near.map(([side, l, t]): [Side, number, number] => {

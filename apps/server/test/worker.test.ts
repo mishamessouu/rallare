@@ -1,352 +1,147 @@
-// Runs the real Worker and RoomObject in local workerd (through wrangler) and
-// talks to them over HTTP and real WebSocket Connections, the way a client does.
-
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { unstable_startWorker } from 'wrangler';
+// The Worker and the Durable Object in local workerd: what only a real
+// server can show. The rules of a Room are in room.test.ts, whole Games in
+// full-game.test.ts.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ServerMessage } from '../src/protocol.js';
+import type { Created, ServerMessage } from '../src/protocol.js';
+import { LocalServer } from './local-server.js';
 
-type Worker = Awaited<ReturnType<typeof unstable_startWorker>>;
-type Message<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>;
+vi.setConfig({ testTimeout: 20_000, hookTimeout: 30_000 });
 
-const CONFIG = join(import.meta.dirname, '..', 'wrangler.jsonc');
-/** Per-message wait. Generous for slow CI machines; it costs time only when a test fails. */
-const WAIT_MS = 10_000;
-// A test must outlast one message wait, so a missing message fails with its own clear error.
-vi.setConfig({ testTimeout: 3 * WAIT_MS });
+const server = new LocalServer();
+beforeAll(() => server.start());
+afterAll(() => server.remove());
 
-let stateDir: string;
-let worker: Worker;
-let base: URL;
-
-async function startWorker(): Promise<void> {
-  worker = await unstable_startWorker({
-    config: CONFIG,
-    dev: { persist: stateDir, server: { hostname: '127.0.0.1', port: 0 }, inspector: false, logLevel: 'error' },
-  });
-  base = await worker.url;
-}
-
-beforeAll(async () => {
-  stateDir = await mkdtemp(join(tmpdir(), 'rallare-worker-test-'));
-  await startWorker();
-}, 30_000);
-
-afterAll(async () => {
-  await worker?.dispose();
-  await rm(stateDir, { recursive: true, force: true });
-});
-
-const http = (path: string, init: { method?: string } = {}) => worker.fetch(new URL(path, base).href, init);
-
-async function newRoom(): Promise<string> {
-  const response = await http('/rooms', { method: 'POST' });
+async function newRoom(on = server): Promise<Created> {
+  const response = await on.createRoom({ name: 'Ada' }, `10.1.0.${Math.floor(Math.random() * 250)}`);
   expect(response.status).toBe(201);
-  const { code } = (await response.json()) as { code: string };
-  return code;
+  return await response.json() as Created;
 }
 
-/** One client Connection. `next` waits for the next message of a type and skips the ones before it. */
+/** One raw Connection. */
 class Client {
-  readonly received: ServerMessage[] = [];
-  private read = 0;
-  private wake: (() => void) | null = null;
-  private closed = false;
-  /** Resolves when this Connection has closed. */
-  readonly gone: Promise<void>;
+  readonly got: ServerMessage[] = [];
+  readonly raw: string[] = [];
+  closed = false;
+  readonly ws: WebSocket;
 
-  private constructor(readonly ws: WebSocket) {
-    this.gone = new Promise((resolve) => ws.addEventListener('close', () => resolve(), { once: true }));
-    ws.addEventListener('message', (event) => {
-      this.received.push(JSON.parse(String(event.data)) as ServerMessage);
-      this.wake?.();
-    });
-    ws.addEventListener('close', () => {
-      this.closed = true;
-      this.wake?.();
-    });
-    ws.addEventListener('error', () => {});
+  constructor(code: string, on = server) {
+    this.ws = new WebSocket(`${on.base.replace('http', 'ws')}/rooms/${code}/connection`);
+    this.ws.onmessage = (e) => {
+      this.raw.push(String(e.data));
+      this.got.push(JSON.parse(String(e.data)) as ServerMessage);
+    };
+    this.ws.onclose = () => { this.closed = true; };
+    this.ws.onerror = () => {};
   }
 
-  static async open(code: string): Promise<Client> {
-    const url = new URL(`/rooms/${code}/connection`, base);
-    url.protocol = 'ws:';
-    const ws = new WebSocket(url);
-    await new Promise<void>((resolve, reject) => {
-      ws.addEventListener('open', () => resolve(), { once: true });
-      ws.addEventListener('error', () => reject(new Error(`Could not open a Connection to ${code}.`)), { once: true });
-    });
-    return new Client(ws);
+  async say(message: unknown): Promise<this> {
+    await vi.waitUntil(() => this.ws.readyState === WebSocket.OPEN, 5000);
+    this.ws.send(typeof message === 'string' ? message : JSON.stringify(message));
+    return this;
   }
 
-  /** Opens a Connection and says hello; resolves with the welcome. */
-  static async join(code: string, name: string, token?: string): Promise<[Client, Message<'welcome'>]> {
-    const client = await Client.open(code);
-    client.send(token === undefined ? { type: 'hello', name } : { type: 'hello', name, token });
-    return [client, await client.next('welcome')];
-  }
-
-  send(message: unknown): void {
-    this.ws.send(JSON.stringify(message));
-  }
-
-  async next<T extends ServerMessage['type']>(type: T, wanted: (m: Message<T>) => boolean = () => true): Promise<Message<T>> {
-    const deadline = Date.now() + WAIT_MS;
-    for (;;) {
-      while (this.read < this.received.length) {
-        const message = this.received[this.read++] as ServerMessage;
-        if (message.type === type && wanted(message as Message<T>)) return message as Message<T>;
-      }
-      if (this.closed) throw new Error(`Connection closed while waiting for ${type}.`);
-      const left = deadline - Date.now();
-      if (left <= 0) throw new Error(`No ${type} within ${WAIT_MS} ms. Got: ${JSON.stringify(this.received.map((m) => m.type))}`);
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, left);
-        this.wake = () => {
-          clearTimeout(timer);
-          resolve();
-        };
-      });
-      this.wake = null;
-    }
-  }
-
-  close(): void {
-    this.ws.close();
+  /** Waits until some message received so far has these fields. */
+  async sees(message: object): Promise<void> {
+    await vi.waitFor(() => expect(this.got).toContainEqual(expect.objectContaining(message)), 5000);
   }
 }
 
-describe('HTTP routes', () => {
-  it('POST /rooms makes a Room whose code works in GET /rooms/{code}', async () => {
-    // The code's format is checked in room-code.test.ts; here it only has to round-trip.
-    const code = await newRoom();
-    const response = await http(`/rooms/${code}`);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ code, status: 'waiting' });
-  });
-
-  it('accepts a room code in lower case', async () => {
-    const code = await newRoom();
-    const response = await http(`/rooms/${code.toLowerCase()}`);
-    expect(await response.json()).toEqual({ code, status: 'waiting' });
-    const client = await Client.open(code.toLowerCase());
-    client.close();
-  });
-
-  it.each(['/rooms/ABCDE', '/rooms/ABCDE/connection'])('answers 404 for %s, a room that does not exist', async (path) => {
-    const response = await http(path);
-    expect(response.status).toBe(404);
-  });
-
-  it.each(['/', '/rooms/ABCDI', '/rooms/ABCD', '/rooms/ABCDE/other'])('answers 404 JSON for %s', async (path) => {
-    const response = await http(path);
-    expect(response.status).toBe(404);
-    expect(response.headers.get('Content-Type')).toContain('application/json');
-  });
-
-  it('answers 426 to a Connection request without a WebSocket upgrade', async () => {
-    const code = await newRoom();
-    expect((await http(`/rooms/${code}/connection`)).status).toBe(426);
-  });
-
-  it('allows any origin and answers a preflight with 204', async () => {
-    expect((await http('/rooms', { method: 'POST' })).headers.get('Access-Control-Allow-Origin')).toBe('*');
-    expect((await http('/nowhere')).headers.get('Access-Control-Allow-Origin')).toBe('*');
-    const preflight = await http('/rooms', { method: 'OPTIONS' });
-    expect(preflight.status).toBe(204);
-    expect(preflight.headers.get('Access-Control-Allow-Origin')).toBe('*');
+describe('pages', () => {
+  it.each(['/', '/r/KXMRT', '/tutorial'])('serves the client at %s with security headers', async (path) => {
+    const response = await fetch(server.base + path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
+    expect(await response.text()).toContain('<title>rallare</title>');
+    expect(response.headers.get('Content-Security-Policy')).toContain("default-src 'self'");
+    expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
   });
 });
 
-describe('Connection errors', () => {
-  it('answers helloFirst to a message before hello', async () => {
-    const client = await Client.open(await newRoom());
-    client.send({ type: 'sit', seat: 0, ref: 'r1' });
-    expect(await client.next('error')).toMatchObject({ code: 'helloFirst', ref: 'r1' });
-    client.close();
+describe('Rooms', () => {
+  it('makes a Room and knows its Host by the Guest token', async () => {
+    const { code, token } = await newRoom();
+    const host = await new Client(code.toLowerCase()).say({ type: 'hello', token });
+    await host.sees({ type: 'lobby', code, seats: [expect.objectContaining({ name: 'Ada', connected: true })] });
   });
 
-  it('answers badMessage to a message that is too large or binary', async () => {
-    const [client] = await Client.join(await newRoom(), 'Ada');
-    client.ws.send(JSON.stringify({ type: 'sit', seat: 0, pad: 'x'.repeat(16 * 1024) }));
-    expect(await client.next('error')).toMatchObject({ code: 'badMessage' });
-    client.ws.send(new TextEncoder().encode(JSON.stringify({ type: 'leaveSeat' })));
-    expect(await client.next('error')).toMatchObject({ code: 'badMessage' });
-    client.close();
+  it.each([{}, { name: 7 }, { name: '  ' }, { name: 'x'.repeat(2000) }, null])('refuses a Room for a bad name (%#)', async (body) => {
+    const response = await server.createRoom(body, '10.2.0.1');
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'badName' });
   });
 
-  it('accepts an empty ref and echoes it on an error', async () => {
-    const [client] = await Client.join(await newRoom(), 'Ada');
-    client.send({ type: 'leaveSeat', ref: '' });
-    expect(await client.next('error')).toMatchObject({ code: 'notSeated', ref: '' });
-    client.close();
+  it('limits how many Rooms one address can make', async () => {
+    const statuses = [];
+    for (let i = 0; i < 25; i++) statuses.push((await server.createRoom({ name: 'Ada' }, '10.3.0.1')).status);
+    expect(statuses.slice(0, 20)).toEqual(Array(20).fill(201));
+    expect(statuses).toContain(429);
   });
 
-  it('answers badMessage to a second hello', async () => {
-    const [client] = await Client.join(await newRoom(), 'Ada');
-    client.send({ type: 'hello', name: 'Ada' });
-    expect(await client.next('error')).toMatchObject({ code: 'badMessage' });
-    client.close();
-  });
-});
-
-describe('guests', () => {
-  it('welcomes with protocol 1 and the map', async () => {
-    const [client, welcome] = await Client.join(await newRoom(), 'Ada');
-    expect(welcome.protocol).toBe(1);
-    expect(welcome.map.id).toBe('stub');
-    client.close();
+  it.each(['ABCDE', 'nonsense'])('says noRoom for %s and closes', async (code) => {
+    const client = new Client(code);
+    await client.sees({ type: 'gone', reason: 'noRoom' });
+    await vi.waitUntil(() => client.closed, 5000);
   });
 
-  it('answers a ping with a pong, before and after hello', async () => {
-    const code = await newRoom();
-    const client = await Client.open(code);
-    client.ws.send('{"type":"ping"}');
-    await client.next('pong');
-    client.send({ type: 'hello', name: 'Ada' });
-    await client.next('welcome');
-    client.ws.send('{"type":"ping"}');
-    await client.next('pong');
-    client.close();
-  });
-
-  it("sends a hello's room change to all of the Guest's Connections, the new one too", async () => {
-    const code = await newRoom();
-    const [first, welcome] = await Client.join(code, 'Ada');
-    first.send({ type: 'sit', seat: 0 });
-    await first.next('room', (m) => m.room.seats[0]?.guestId !== null);
-    const [second] = await Client.join(code, 'Ada L', welcome.token);
-    expect((await first.next('room')).room.guests[0]?.name).toBe('Ada L');
-    expect((await second.next('room')).room.guests[0]?.name).toBe('Ada L');
-    first.close();
-    second.close();
-  });
-
-  it('keeps a Guest connected while one of their Connections is open', async () => {
-    const code = await newRoom();
-    const [bo] = await Client.join(code, 'Bo');
-    const [first, welcome] = await Client.join(code, 'Ada');
-    const ada = welcome.guestId;
-    const [second] = await Client.join(code, 'Ada', welcome.token);
-    const adaConnected = (m: Message<'room'>) => m.room.guests.find((guest) => guest.id === ada)?.connected;
-
-    first.close();
-    await first.gone;
-    // A request that makes a room message for everybody: anything the close caused comes before it.
-    second.send({ type: 'sit', seat: 2 });
-    const afterOne = await bo.next('room', (m) => m.room.seats[2]?.guestId !== null);
-    expect(adaConnected(afterOne)).toBe(true);
-    expect(bo.received.filter((m) => m.type === 'room').every((m) => adaConnected(m) !== false)).toBe(true);
-
-    second.close();
-    expect(adaConnected(await bo.next('room', (m) => adaConnected(m) === false))).toBe(false);
-    bo.close();
-  });
-
-  it('removes a Guest without a Seat whose Connection closes; their old Guest token makes a new Guest', async () => {
-    const code = await newRoom();
-    const [ada, adaWelcome] = await Client.join(code, 'Ada');
-    const [cy, cyWelcome] = await Client.join(code, 'Cy');
-    await ada.next('room', (m) => m.room.guests.length === 2);
-    cy.close();
-    const room = await ada.next('room', (m) => m.room.guests.length === 1);
-    expect(room.room.guests.map((guest) => guest.id)).toEqual([adaWelcome.guestId]);
-    const [cy2, welcome] = await Client.join(code, 'Cy', cyWelcome.token);
-    expect(welcome.guestId).not.toBe(cyWelcome.guestId);
-    expect(welcome.token).not.toBe(cyWelcome.token);
-    ada.close();
-    cy2.close();
+  it('answers other requests under /rooms with 404', async () => {
+    for (const path of ['/rooms', '/rooms/ABCDE', '/rooms/ABCDE/connection']) expect((await fetch(server.base + path)).status).toBe(404);
   });
 });
 
-it('keeps the Game through a restart and sends each Player their own updates through the Final scores', async ({ onTestFinished }) => {
-  const code = await newRoom();
-  const joinGuest = async (name: string, token?: string) => {
-    const joined = await Client.join(code, name, token);
-    onTestFinished(() => joined[0].close());
-    return joined;
-  };
-  const [ada, adaWelcome] = await joinGuest('Ada');
-  const [bo, boWelcome] = await joinGuest('Bo');
-  expect(boWelcome.room.guests.map((guest) => guest.name)).toEqual(['Ada', 'Bo']);
-  expect(boWelcome.room.hostId).toBe(adaWelcome.guestId);
+describe('Connections', () => {
+  it('wants hello first and only once, and answers a ping at any time', async () => {
+    const { code } = await newRoom();
+    const client = await new Client(code).say('{"type":"ping"}');
+    await vi.waitFor(() => expect(client.raw).toEqual(['{"type":"pong"}']), 5000);
+    await client.say({ type: 'join', name: 'Bo' });
+    await client.sees({ type: 'error', code: 'badMessage' });
+    await client.say({ type: 'hello' });
+    await client.sees({ type: 'lobby', you: null });
+    await client.say({ type: 'hello' });
+    await vi.waitFor(() => expect(client.got.filter((m) => m.type === 'error')).toHaveLength(2), 5000);
+  });
 
-  ada.send({ type: 'sit', seat: 0 });
-  await bo.next('room', (m) => m.room.seats[0]?.guestId === adaWelcome.guestId);
-  bo.send({ type: 'sit', seat: 1 });
-  await ada.next('room', (m) => m.room.seats[1]?.guestId === boWelcome.guestId);
-  ada.send({ type: 'start' });
+  it('keeps a Guest connected while one of their two tabs is open', async () => {
+    const { code, token } = await newRoom();
+    const [one, two] = [await new Client(code).say({ type: 'hello', token }), await new Client(code).say({ type: 'hello', token })];
+    const friend = await new Client(code).say({ type: 'hello' });
+    const connected = () => friend.got.flatMap((m) => (m.type === 'lobby' ? [m.seats[0]!.connected] : [])).at(-1);
+    await vi.waitUntil(() => connected() === true && two.got.length > 1, 5000);
+    one.ws.close();
+    await two.say({ type: 'name', name: 'Ada L' });
+    await friend.sees({ seats: [expect.objectContaining({ name: 'Ada L', connected: true })] });
+    two.ws.close();
+    await vi.waitUntil(() => connected() === false, 5000);
+  });
 
-  for (const client of [ada, bo]) await client.next('room', (m) => m.room.status === 'playing');
-  const draw = { type: 'drawDeck' } as const;
-  expect(await ada.next('update')).toMatchObject({ events: [], view: { me: { id: 's0' } }, legal: [draw] });
-  expect(await bo.next('update')).toMatchObject({ events: [], view: { me: { id: 's1' } }, legal: [] });
+  it('closes the Connection of a removed Guest', async () => {
+    const { code, token } = await newRoom();
+    const host = await new Client(code).say({ type: 'hello', token });
+    const bo = await (await new Client(code).say({ type: 'hello' })).say({ type: 'join', name: 'Bo' });
+    await vi.waitUntil(() => host.got.some((m) => m.type === 'lobby' && m.seats.length === 2), 5000);
+    const lobby = host.got.at(-1) as Extract<ServerMessage, { type: 'lobby' }>;
+    await host.say({ type: 'remove', seat: lobby.seats[1]!.id });
+    await bo.sees({ type: 'gone', reason: 'removed' });
+    await vi.waitUntil(() => bo.closed, 5000);
+  });
 
-  bo.send({ type: 'action', action: draw, ref: 'bo-1' });
-  expect(await bo.next('error')).toMatchObject({ code: 'illegalAction', ref: 'bo-1', rule: 'notYourTurn' });
+  it('closes a Connection that floods the Room, and caps the Connections of one Room', async () => {
+    const { code } = await newRoom();
+    const flood = await new Client(code).say({ type: 'hello' });
+    for (let i = 0; i < 350; i++) flood.ws.send('{}');
+    await vi.waitUntil(() => flood.closed, 5000);
+    const many = Array.from({ length: 26 }, () => new Client(code));
+    await vi.waitUntil(() => many.every((c) => c.closed || c.ws.readyState === WebSocket.OPEN), 5000);
+    expect(many.filter((c) => c.closed).length).toBeGreaterThanOrEqual(2);
+    for (const c of many) c.ws.close();
+  });
+});
 
-  ada.send({ type: 'action', action: draw });
-  const adaDraw = await ada.next('update');
-  const boDraw = await bo.next('update');
-  expect(ada.received.some((m) => m.type === 'error')).toBe(false);
-  const firstDraw = [{ type: 'cardDrawn', player: 's0', card: 'hidden' }];
-  expect(adaDraw).toMatchObject({ events: firstDraw, view: { me: { id: 's0' }, currentPlayer: 's1' }, legal: [] });
-  expect(boDraw).toMatchObject({ events: firstDraw, view: { me: { id: 's1' }, currentPlayer: 's1' }, legal: [draw] });
-  expect(Object.values(adaDraw.view?.me.hand ?? {}).reduce((sum, n) => sum + n, 0)).toBe(1);
-
-  bo.close();
-  const room = await ada.next('room', (m) => m.room.guests.some((guest) => guest.id === boWelcome.guestId && !guest.connected));
-  expect(room.room.seats[1]?.guestId).toBe(boWelcome.guestId);
-  expect(room.room.guests.find((guest) => guest.id === boWelcome.guestId)).toMatchObject({ name: 'Bo', seat: 1 });
-  ada.send({ type: 'action', action: draw, ref: 'ada-wait' });
-  expect(await ada.next('error', (m) => m.ref === 'ada-wait')).toMatchObject({ code: 'illegalAction', rule: 'notYourTurn' });
-
-  ada.close();
-  await worker.dispose();
-  await startWorker();
-
-  const [boBack, welcome] = await joinGuest('Bo', boWelcome.token);
-  expect(welcome.guestId).toBe(boWelcome.guestId);
-  expect(welcome.room.status).toBe('playing');
-  expect(welcome.room.guests.find((guest) => guest.id === welcome.guestId)?.seat).toBe(1);
-  const [adaBack, adaBackWelcome] = await joinGuest('Ada', adaWelcome.token);
-  expect(adaBackWelcome.guestId).toBe(adaWelcome.guestId);
-  const reconnected = [[adaBack, 's0'], [boBack, 's1']] as const;
-  const remaining = 11;
-  for (const [client, player] of reconnected) {
-    expect(await client.next('update')).toMatchObject({
-      events: [], view: { me: { id: player }, currentPlayer: 's1', deckSize: remaining }, legal: player === 's1' ? [draw] : [],
-    });
-  }
-
-  for (let cards = remaining; cards > 0; cards--) {
-    const boTurn = cards % 2 === 1;
-    const drawer = boTurn ? 's1' : 's0';
-    (boTurn ? boBack : adaBack).send({ type: 'action', action: draw });
-    const ended = cards === 1;
-    const events = [{ type: 'cardDrawn', player: drawer, card: 'hidden' }, ...(ended ? [{ type: 'gameEnded' }] : [])];
-    for (const [client, player] of reconnected) {
-      expect(await client.next('update')).toMatchObject({
-        events, view: { me: { id: player }, deckSize: cards - 1, phase: ended ? 'ended' : 'playing' },
-        legal: !ended && player !== drawer ? [draw] : [],
-      });
-    }
-  }
-
-  for (const client of [adaBack, boBack]) {
-    expect((await client.next('room')).room).toMatchObject({
-      status: 'ended', scores: [{ player: 's0', total: 6 }, { player: 's1', total: 6 }],
-    });
-  }
-
-  const connections = [
-    [ada, 's0', 2], [bo, 's1', 2],
-    [adaBack, 's0', 1 + remaining], [boBack, 's1', 1 + remaining],
-  ] as const;
-  for (const [client, player, count] of connections) {
-    const recipients = client.received.flatMap((m) => m.type === 'update' ? [m.view?.me.id] : []);
-    expect(recipients).toEqual(Array(count).fill(player));
-  }
+it('deletes a Room when nothing has happened in it for its whole life', async ({ onTestFinished }) => {
+  const shortLived = new LocalServer({ ROOM_LIFE_MS: '1500' });
+  onTestFinished(() => shortLived.remove());
+  await shortLived.start();
+  const { code, token } = await newRoom(shortLived);
+  const host = await new Client(code, shortLived).say({ type: 'hello', token });
+  await host.sees({ type: 'lobby' });
+  await host.sees({ type: 'gone', reason: 'noRoom' });
+  await new Client(code, shortLived).sees({ type: 'gone', reason: 'noRoom' });
 });

@@ -5,29 +5,35 @@ to the Board's code (docs/pillars.md, pillar 7).
 
 ## Add a Prop
 
-1. Add a named recipe to `kit` in `src/board/kit.ts`. Each call to `p`
-   places one rounded block, bean, or peak.
-2. Give each part local x, y, z, three sizes, and a colour. Blocks use full
-   sizes. Beans use radii. Peaks use horizontal radii and full height. Scale
-   the parts with the recipe's size argument.
-3. Use it: as the `prop` of a Terrain region kind in `dressing`, or as a
-   landmark (below). Both are in `src/board/content.ts`.
+1. Make the model with Blender (`art/README.md`). The packed file goes to
+   `public/models/<name>.glb`. A part named `tint` gets its colour from the
+   Board; a part named `clay` keeps its own.
+2. Use its name in `src/board/content.ts`: in `growth` (what grows in a kind
+   of Terrain region), `landmarks`, `boats`, `clouds`, or `tableProps`.
+
+The Board loads every model that the data names, once. It draws a model with
+many copies with one draw call, and bakes the rest into one mesh. When a file
+is missing, the Board leaves that Prop out.
 
 ## Add a landmark
 
-Add a row to `landmarks` in `src/board/content.ts`: the recipe name, the
-City id from the Map, x and z offsets from the Station, the surface height
-(`LAND_TOP` for land, `SEA` for the sea), and a size.
+Add a row to `landmarks` in `src/board/content.ts`: the model, the City id
+from the Map, and the x and z offset from the Station (x east, z south). On
+land it moves to the nearest place that is free of Tracks. With `sea: true`
+it stands in the sea, exactly there. `tall` is its height, so it never hides
+a Track behind it.
 
 ## Add a Terrain region
 
 1. Add a record to `regions` in `src/board/land.json`: a name, a kind, and a
    polygon of longitude-latitude pairs inside the land outline.
-2. Use a kind that `dressing` in `src/board/content.ts` knows, or add one:
-   a ground colour, a Prop, a target count, and tints. Leave out the Prop for
-   bare ground.
-3. The seeded scatter keeps Props off Stations and Slots, so a small region
-   may get fewer Props than its count.
+2. Use a kind that `growth` in `src/board/content.ts` knows, or add one: how
+   many tries the scatter makes, and the plants with their share, sizes,
+   radius, height and tints.
+3. The ground colours are soft blots in `PAINTED` in `src/board/relief.ts`.
+
+The scatter is seeded, so every Player sees the same board. It keeps Props off
+Slots, Stations, rivers and the coast, so a small region may get few of them.
 
 ## Cities and Routes
 
@@ -36,8 +42,21 @@ here. The Board lays a Track for every Route with Slots of one length
 (`src/board/tracks.ts`). `test/land.test.ts` fails if a City of the Map is
 outside the land outline.
 
+## Where things are
+
+| File in `src/board/` | What |
+|------|------|
+| `Stage.tsx` | The canvas. The only file a screen imports |
+| `Board.tsx` | Joins everything: pointer, labels, camera, frames |
+| `world.ts`, `relief.ts`, `sea.ts`, `table.ts` | What stands still, and the sea |
+| `railway.ts`, `tracks.ts` | Tracks, Colour symbols, glows, trains and the Claim animation |
+| `life.ts` | Smoke, boats, windmills, and the train of a finished Destination ticket |
+| `beacons.ts` | Ticket flags and the light on the two Cities of a ticket |
+| `camera.ts`, `views.ts` | The five views and the flight on the front page |
+
 ## Check the result
 
-Build and run the online server as `README.md` says, open a Seat link, and
-compare the board with `shot.png`. `npm run test:online -w apps/client`
-plays a full Game and saves screenshots in `test/shots/`.
+    GPU=1 node apps/client/test/shot.mjs /tmp/x.png "seed=7&turns=60&pace=0"
+
+draws the real table on a local Game and saves a picture. Look at the start
+(`turns=0`), the middle, the end (`turns=999`), and all five views (keys 1-5).

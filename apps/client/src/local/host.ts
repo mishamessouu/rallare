@@ -2,7 +2,7 @@
 // `setup` and `apply`. Everything on screen is a Player view or a public fact.
 // Here the browser plays the part of the Room server, for local playtests
 // (issue #26). The online Board never calls `apply` (ADR-0001).
-import { apply, setup, view, type Action, type GameEvent, type GameMap, type GameState, type PlayerId, type PlayerView, type RuleError, type SeatConfig } from '@rallare/engine';
+import { apply, setup, view, type Action, type GameEvent, type GameMap, type GameState, type PlayerId, type PlayerView, type RuleError, type SeatConfig, type Seed } from '@rallare/engine';
 import type { LogLine } from '../table-state.js';
 import { LOG } from '../words.js';
 
@@ -19,7 +19,7 @@ export class Host {
    */
   turns = 0;
 
-  constructor(map: GameMap, seats: SeatConfig[], seed: number) {
+  constructor(map: GameMap, seats: SeatConfig[], seed: Seed) {
     this.state = setup({ seed, map, seats });
   }
 
@@ -77,7 +77,7 @@ export class Host {
     const line = (player: PlayerId | null, text: string) => this.log.push({ player, text });
     switch (e.type) {
       case 'cardDrawn':
-        line(e.player, e.card === 'hidden' || e.from === 'deck' ? LOG.deckCard(this.name(e.player)) : LOG.marketCard(this.name(e.player), e.card));
+        line(e.player, e.from === 'deck' ? LOG.deckCard(this.name(e.player)) : LOG.marketCard(this.name(e.player), e.card));
         break;
       case 'marketReset': line(null, LOG.marketReset(this.state.rules.marketWildLimit)); break;
       case 'routeClaimed': line(e.player, LOG.claimed(this.name(e.player), this.routeName(e.routeId), e.points)); break;

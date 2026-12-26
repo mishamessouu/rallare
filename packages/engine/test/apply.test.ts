@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/index.js';
-import type { ApplyResult, GameState } from '../src/index.js';
+import type { Action, ApplyResult, GameState } from '../src/index.js';
 import { DEFAULT_RULES, RULES_VERSION } from '../src/rules.js';
+import { testState } from './fixtures.js';
 
 // A minimal Game state for the checks `apply` makes before any Action rule.
 // Issue tests use the richer fixtures in fixtures.ts.
@@ -52,6 +53,22 @@ describe('apply', () => {
         expect(errorCode(apply(choosing, player, action))).toBe('wrongPhase');
       }
     }
+  });
+
+  it.each([
+    'null', '7', '"drawDeck"', '[]', '{}', '{"type":"stealCards"}', '{"type":"toString"}',
+    '{"type":"keepTickets"}', '{"type":"keepTickets","ticketIds":"t1"}', '{"type":"keepTickets","ticketIds":[null]}',
+    '{"type":"drawMarket"}', '{"type":"drawMarket","index":"0"}', '{"type":"claimRoute","routeId":{},"cards":{}}',
+  ])('refuses the malformed Action %s without a crash', json => {
+    for (const phase of ['choosingTickets', 'playing', 'finalRound'] as const) {
+      expect(errorCode(apply(state({ phase }), 'p1', JSON.parse(json) as Action))).toBe('invalidAction');
+    }
+  });
+
+  it.each(['{"type":"claimRoute","routeId":"AB"}', '{"type":"claimRoute","routeId":"AB","cards":null}',
+    '{"type":"claimRoute","routeId":"AB","cards":[3]}', '{"type":"claimRoute","routeId":"AB","cards":{"__proto__":3}}',
+    '{"type":"claimRoute","routeId":"AB","cards":{"red":"3"}}'])('refuses the malformed payment in %s', json => {
+    expect(errorCode(apply(testState(), 'p1', JSON.parse(json) as Action))).toBe('invalidCards');
   });
 
   it('does not mutate the Game state it is given', () => {

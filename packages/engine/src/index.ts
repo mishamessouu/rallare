@@ -1,4 +1,4 @@
-// The Rules interface and its types. Nothing else is exported.
+// The Rules interface, its types, and the rules numbers and versions. Nothing else is exported.
 export { setup, apply, view, legalActions, score } from './game.js';
 export * from './types.js';
 export type { FixedRules } from './rules.js';

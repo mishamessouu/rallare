@@ -6,10 +6,33 @@
     <meta name="referrer" content="no-referrer">
     <!-- The Room page is served at /r/<Room code>: its assets live at the site root. -->
     <base href="/">
-    <title>Railyroad</title>
+    <title>rallare: build railways with friends</title>
+    <meta name="description" content="Race your friends to build railways across a little clay America. A free browser game for 2 to 4 players: no account, just send a link.">
+    <meta name="theme-color" content="#3a2114">
+    <link rel="icon" type="image/png" href="/icon.png">
+    <link rel="apple-touch-icon" href="/icon.png">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="rallare">
+    <meta property="og:title" content="rallare: build railways with friends">
+    <meta property="og:description" content="Claim routes across a little clay America, connect your secret cities, and cut your friends off. Free, for 2 to 4 players.">
+    <meta property="og:image" content="/social.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Clay trains on a 3D map of the United States">
+    <meta name="twitter:card" content="summary_large_image">
+    <style>
+      html { background: #3a2114; }
+      #boot { position: fixed; inset: 0; display: grid; place-content: center; background: radial-gradient(circle at 50% 40%, #6d452e, #3a2114 75%); transition: opacity .45s; }
+      #boot.gone { opacity: 0; }
+      #boot i { display: block; width: 180px; height: 26px; border-radius: 4px; background: linear-gradient(#e9dfca, #e9dfca) 0 5px / 100% 4px no-repeat, linear-gradient(#e9dfca, #e9dfca) 0 17px / 100% 4px no-repeat, repeating-linear-gradient(90deg, #b9743f 0 9px, #0000 9px 24px); animation: boot .7s linear infinite; }
+      @keyframes boot { to { background-position: 0 5px, 0 17px, 24px 0; } }
+      @media (prefers-reduced-motion: reduce) { #boot i { animation: none; } }
+    </style>
   </head>
   <body>
+    <div id="boot" aria-hidden="true"><i></i></div>
     <div id="root"></div>
+    <noscript>rallare needs JavaScript to draw the board.</noscript>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>

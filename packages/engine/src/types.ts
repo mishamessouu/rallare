@@ -74,8 +74,19 @@ export interface SeatConfig {
   color: string;
 }
 
+/**
+ * What starts a Game's randomness. A real Game takes 128 random bits from a
+ * cryptographic source, written as 32 lowercase hex digits, so nobody can
+ * work the Seed out from their own cards. A whole number is for tests, the
+ * tutorial and old Game records only: a Player could try them all.
+ */
+export type Seed = string | number;
+
+/** State of the seeded random generator: four 32-bit words, or one word for a number Seed. */
+export type RngState = number | [number, number, number, number];
+
 export interface GameConfig {
-  seed: number;
+  seed: Seed;
   map: GameMap;
   seats: SeatConfig[];
   rules?: Partial<RulesConfig>;
@@ -105,7 +116,7 @@ export interface GameState {
   map: GameMap;
   rules: RulesConfig;
   /** State of the seeded random generator. The only source of randomness. */
-  rng: number;
+  rng: RngState;
   phase: Phase;
   players: PlayerState[];
   /** Index into players of whose turn it is. */
@@ -132,8 +143,10 @@ export type Action =
   | { type: 'claimRoute'; routeId: RouteId; cards: Partial<Hand> }
   | { type: 'drawTickets' };
 
+/** What just happened. Every Player sees every Game event, so none holds hidden information. */
 export type GameEvent =
-  | { type: 'cardDrawn'; player: PlayerId; card: Card | 'hidden'; from: 'market' | 'deck' }
+  | { type: 'cardDrawn'; player: PlayerId; card: Card; from: 'market' }
+  | { type: 'cardDrawn'; player: PlayerId; card: 'hidden'; from: 'deck' }
   | { type: 'marketReset' }
   | { type: 'routeClaimed'; player: PlayerId; routeId: RouteId; points: number }
   | { type: 'ticketsDrawn'; player: PlayerId; count: number }
@@ -151,6 +164,7 @@ export type GameEvent =
 export type RuleErrorCode =
   | 'unknownPlayer'
   | 'gameEnded'
+  | 'invalidAction'
   | 'notYourTurn'
   | 'wrongPhase'
   | 'notBuiltYet'
@@ -210,6 +224,14 @@ export interface PlayerView {
   ticketPileSize: number;
   claims: Record<RouteId, PlayerId>;
   finalTurnsLeft: number | null;
+  /** The Longest line of every Player so far, in Route length. Public: it follows from the Claimed routes. */
+  longestLines: Record<PlayerId, number>;
+  /** This Player's own Destination tickets that are connected now. Never another Player's. */
+  ticketsCompleted: TicketId[];
+  /** How many of this Player's pending Destination tickets they must keep. 0 when none are pending. */
+  keepAtLeast: number;
+  /** Train cards the current Player has drawn this Turn: 0, or 1 while the second draw waits. */
+  drawsThisTurn: number;
 }
 
 export interface FinalScore {

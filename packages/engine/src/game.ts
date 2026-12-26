@@ -21,11 +21,13 @@ export function setup(config: GameConfig): GameState {
 /**
  * Apply one Player's Action. Never mutates `state`. Returns the new Game
  * state and the Game events, or an error that says why the Action is illegal.
+ * A malformed Action gets `invalidAction`; it never throws.
  */
 export function apply(state: GameState, player: PlayerId, action: Action): ApplyResult {
   const index = state.players.findIndex(p => p.id === player);
   if (index < 0) return fail('unknownPlayer', `no such Player: ${player}`);
   if (state.phase === 'ended') return fail('gameEnded', 'the Game has ended');
+  if (!isAction(action)) return fail('invalidAction', 'this is not an Action');
   // While Players choose their starting Destination tickets, everyone acts
   // at once, and keeping tickets is the only legal Action.
   if (state.phase === 'choosingTickets') {
@@ -36,7 +38,8 @@ export function apply(state: GameState, player: PlayerId, action: Action): Apply
     return fail('notYourTurn', `not your Turn: it is ${state.players[state.current]?.id}'s Turn`);
   } else if (state.players[index]!.pendingTickets.length > 0 && action.type !== 'keepTickets') {
     // A Player who drew Destination tickets must keep some before anything else.
-    return fail('ticketsPending', 'keep Destination tickets first');  } else if (state.drawsThisTurn > 0 && action.type !== 'drawMarket' && action.type !== 'drawDeck') {
+    return fail('ticketsPending', 'keep Destination tickets first');
+  } else if (state.drawsThisTurn > 0 && action.type !== 'drawMarket' && action.type !== 'drawDeck') {
     // A Player who took one Train card must take the second before anything else.
     return fail('drawInProgress', 'draw a second Train card first');
   }
@@ -46,6 +49,20 @@ export function apply(state: GameState, player: PlayerId, action: Action): Apply
     case 'claimRoute': return claimRoute(state, index, action);
     case 'drawTickets': return drawTickets(state, index, action);
     case 'keepTickets': return keepTickets(state, index, action);
+    default: return action satisfies never;
+  }
+}
+
+/** Actions arrive as JSON from the network, so check the shape. The cards of a Claim have their own check. */
+function isAction(value: unknown): value is Action {
+  if (typeof value !== 'object' || value === null) return false;
+  const action = value as Record<string, unknown>;
+  switch (action.type) {
+    case 'drawDeck': case 'drawTickets': return true;
+    case 'drawMarket': return typeof action.index === 'number';
+    case 'claimRoute': return typeof action.routeId === 'string';
+    case 'keepTickets': return Array.isArray(action.ticketIds) && action.ticketIds.every(id => typeof id === 'string');
+    default: return false;
   }
 }
 

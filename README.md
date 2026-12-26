@@ -9,9 +9,42 @@ The name comes from the Swedish word for the workers who built the railways.
 
 ## Status
 
-Day one. The rules, the architecture, and the first tasks are written down.
-The 3D Look is Claytable (ADR-0004), on React Three Fiber (ADR-0006).
-Rules, Map data, Rooms, and the Board can all start now.
+The game is playable from start to end. Two to four friends meet in a Room
+through one link, choose names and colours, and play the full rules on a 3D
+clay map of the United States, each in their own browser. A reload, a lost
+Connection or a server restart does not lose the Game. There is a tutorial at
+`/tutorial`. No accounts, no Bots, and no Turn timer: the Game waits for a
+Player who is away.
+
+## Play on your own machine
+
+You need Node 24 or newer.
+
+    npm install
+    npm run dev
+
+Open the address it prints, http://localhost:8787. To play against yourself,
+open the Join link in a private window or another browser: two tabs of the
+same browser are the same Guest.
+
+## Put it online
+
+The whole game is one Cloudflare Worker: the pages as static files, and one
+Durable Object for each Room.
+
+1. Make a free account at https://dash.cloudflare.com and run
+   `npx wrangler login` in `apps/server`.
+2. Run `npm run deploy` in this folder.
+3. Open the `workers.dev` address it prints, create a Room, and send the Join
+   link to your friends.
+
+What the free plan gives you: the pages and models are free without a limit.
+The Rooms share 100,000 saved changes and about 28 hours of awake time each
+day, all Rooms together. One Game saves about 250 changes, so that is plenty
+for friends and not for a crowd. When a daily limit is reached, Rooms stop
+until 00:00 UTC; the Games are still there after it. Anyone with the address
+can create a Room, up to 20 a minute from one IP address. A Room is deleted 7
+days after the last thing that happened in it.
 
 ## Start here
 
@@ -29,134 +62,19 @@ Read these files, in this order:
 Decisions that are hard to reverse are in [`docs/adr/`](docs/adr/).
 The scope and the plan are in [`docs/roadmap.md`](docs/roadmap.md).
 
-## Run it
+## Work on it
 
-Install the dependencies once:
+| Command | What it does |
+|---------|--------------|
+| `npm test` | Every test, whole Games against the real server too |
+| `npm run typecheck` | Checks the types |
+| `npm run build` | Builds the client into `apps/client/dist` |
+| `npm run dev -w apps/client` | The client alone on port 8141, reloading as you type. It uses the server from `npm run dev` |
+| `npm run size -w apps/client` | Checks that the first download stays under 1 MB gzip |
+| `GPU=1 npm run test:online -w apps/client` | A whole Game in headless browsers. Needs a graphics card |
+| `npm run dev -w apps/hotseat` | The flat hot-seat table on port 8120: one screen that you pass around |
 
-    npm install
-
-Run every test:
-
-    npm test
-
-Check the types:
-
-    npm run typecheck
-
-Start the Room server on your machine (no Cloudflare account needed):
-
-    npm run dev -w @rallare/server
-
-How a client talks to it: [`apps/server/PROTOCOL.md`](apps/server/PROTOCOL.md).
-
-## Play at one computer
-
-The hot-seat table (`apps/hotseat`) plays a full Game of the real rules on the
-US Map, with two to four people passing one screen. Start it:
-
-    npm run dev -w apps/hotseat
-
-Then open http://127.0.0.1:8120 in the browser.
-
-Play a whole Game headless and save screenshots to `apps/hotseat/test/shots/`:
-
-    npm run test:play -w apps/hotseat
-
-### Online play (stop-gap)
-
-A stop-gap online mode lets each Player play from their own browser (#42).
-It is not the Rooms server: `apps/hotseat/online/` is deleted when
-`apps/server` lands. One Node process runs the Rules engine, holds every Room
-and its Game state, and serves the pages and a WebSocket on the same port.
-Each browser gets only its own Player view.
-
-How a Game starts (#58):
-
-1. One person opens the front page, types their name, and creates a Room.
-   They are the Host. The Room page, `/r/<Room code>`, shows the Lobby and
-   the one Join link to copy.
-2. Each friend opens the same Join link, types their own name, and chooses a
-   free colour. The Lobby shows every Seat (n/4), who is Ready, and who is
-   connected. The Host can remove a Seat before the start.
-3. When 2 to 4 Guests sit and every Guest is Ready, the Host starts the Game.
-   After the start nobody new can join: the Join link says "Game in
-   progress".
-4. Each browser keeps its own secret Guest token, so a reload or a lost
-   Connection returns to the same Seat. The token goes to the server in the
-   first WebSocket message, never in an address.
-5. After the end screen, "Play again" brings the same Guests back to the
-   Lobby of the same Room.
-
-Build the pages and the server once after each pull:
-
-    npm run build:online -w apps/hotseat
-
-Start the server. It listens on 127.0.0.1:8122:
-
-    npm run online -w apps/hotseat
-
-Environment variables:
-
-- `PORT`: the port, default `8122`.
-- `HOST`: the address to bind, default `127.0.0.1`.
-- `DATA_DIR`: where each Room record (its Guests and its Game record) is
-  saved as JSON after every change, default
-  `~/.local/share/rallare-online/rooms`. A Room comes back from its record
-  when somebody opens its Join link after a restart, so Rooms, Games, and
-  Guest tokens survive it.
-
-To play over the internet, put an HTTPS tunnel in front of the port, for
-example Tailscale Funnel or Cloudflare Tunnel. Open the front page through
-the tunnel address, so the Join link carries that address. Anyone who can
-reach the page can create a Room. At most 50 Rooms stay in memory; a Room
-that nobody is connected to leaves memory first and comes back from its
-record. Anyone with a Join link can take a free Seat before the Game starts.
-
-Test the Room logic, then play a whole 3-Player Game through the Lobby and
-the server in a headless browser (it builds first, and saves screenshots to
-`apps/hotseat/test/shots/`). `PORT` chooses the port the test starts the
-server on:
-
-    npx vitest run apps/hotseat/test/online.test.ts
-    npm run test:online -w apps/hotseat
-
-#### On Cloudflare Workers
-
-The same online mode also runs on Cloudflare Workers, Free plan, at a public
-`workers.dev` address, so no home machine has to stay on. It is the same
-stop-gap: `apps/hotseat/worker/` is deleted with `apps/hotseat/online/`.
-Static Assets serve the pages. Each Room is one Durable Object, named by its
-Room code. It stores the Room record in its SQLite storage: one row for the
-Room after every Lobby change, and one row for each accepted Action. It
-replays the Game when it wakes. The Guests' WebSockets use the Hibernation
-API, and the runtime answers the page's keep-alive ping without waking the
-Room.
-
-Build the pages and run the Worker on your machine at
-http://127.0.0.1:8787. No Cloudflare account is needed:
-
-    npm run dev:cf -w apps/hotseat
-
-Play a whole Game against it in a browser. This starts its own
-`wrangler dev` on a free port (or `PORT` and `INSPECTOR_PORT`) and restarts it
-mid-game:
-
-    npm run test:online:cf -w apps/hotseat
-
-To test a server that runs already, give its address. The test then skips
-the restart check:
-
-    BASE_URL=http://127.0.0.1:8787 node apps/hotseat/test/online-play.mjs
-
-Deploy with an API token that may edit Workers. If the token reaches more
-than one account, also set `CLOUDFLARE_ACCOUNT_ID`:
-
-    CLOUDFLARE_API_TOKEN=... npm run deploy:cf -w apps/hotseat
-
-Anyone who can reach the address can create a Room, and each Room is one
-Durable Object. The Free plan allows 100,000 requests a day for the Worker
-and for Durable Objects, so a stranger who floods it stops play until the
-next day (00:00 UTC).
+How the client talks to the server: [`apps/server/PROTOCOL.md`](apps/server/PROTOCOL.md).
 
 ## Take a task
 

@@ -1,14 +1,14 @@
 // Fill the Market from the Deck, with the Wild card reset from docs/rules.md.
 // Implementation, not interface: setup and the card draws use it.
 import { shuffle } from './random.js';
-import type { Card, RulesConfig } from './types.js';
+import type { Card, RngState, RulesConfig } from './types.js';
 
 /** The parts of the Game state that filling the Market reads and changes. */
 export interface CardPiles {
   deck: Card[];
   discard: Card[];
   market: Card[];
-  rng: number;
+  rng: RngState;
 }
 
 /**

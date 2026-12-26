@@ -16,26 +16,29 @@ Each milestone ends with something we can run. Issues carry the detail.
 - v1 keeps every pillar in `pillars.md` possible, even the ones it does not
   build yet (Turn timer, translations, spectators).
 
-## M1: The rules run (no graphics)
+## M1: The rules run (no graphics): done
 
-- Rules: setup, the three Turn Actions, the Final round, scoring.
+- Rules: setup, the three Turn choices, the Final round, scoring.
 - The US Map with about 30 Cities, its Routes, and its Destination tickets.
 - A random-play test in CI.
 - Done when: the random-play test finishes 1,000 seeded Games with no
   illegal Action and no crash, every Game record replays exactly, and we
   know the median Game length in Turns.
+- Result: it does, in CI. The numbers are in `packages/maps/DESIGN.md`.
 
-## M2: Play online with a plain board
+## M2: Play online
 
 - Room server with Rooms, Seats, and Join links.
-- A plain 2D client that shows the Player view and sends Actions.
-- Done when: four people finish one game online in four browsers.
+- The plain 2D client and its stop-gap server were a step on the way. The 3D
+  table and `apps/server` replace them.
+- Done when: four people finish one Game online in four browsers.
 
 ## M3: The 3D Board
 
-- Claytable on the chosen engine, with the full US Map.
-- Claim animations, hover, camera, and the hand of Train cards.
-- Done when: the M2 game plays on the 3D board at 60 fps on a normal laptop.
+- Claytable on React Three Fiber, with the full US Map and our own clay models.
+- Claim animations, Journeys, camera, and the hand of Train cards.
+- The front page, the Lobby, and the Tutorial.
+- Done when: a full online Game plays on the 3D table at 60 fps on a normal laptop.
 
 ## M4: v1
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { createOceanTextures } from './materials.js';
+import { SEA, TABLE_TOP } from './content.js';
+import { makeSea, SEA_SIZE } from './sea.js';
 
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -92,49 +93,39 @@ export function makeTable() {
     }),
   );
   surface.rotation.x = -Math.PI / 2;
-  surface.position.y = -3.34;
+  surface.position.y = TABLE_TOP;
   surface.receiveShadow = true;
   table.add(surface);
 
   const frameWood = woodTexture({ base: '#9e6b48', dark: '#623a22', light: '#d6a476', planks: 2, seed: 23, knots: 0 });
   frameWood.repeat.set(2, 1);
 
-  function slab(width: number, depth: number, height: number, y: number, mat: THREE.Material, radius: number) {
-    const mesh = new THREE.Mesh(new RoundedBoxGeometry(width, height, depth, 3, radius), mat);
-    mesh.position.set(0, y, 1);
+  /** One layer of the wooden board, `over` wider than the sea on every side. */
+  function slab(over: number, height: number, y: number, mat: THREE.Material, radius: number) {
+    const mesh = new THREE.Mesh(new RoundedBoxGeometry(SEA_SIZE.width + 2 * over, height, SEA_SIZE.depth + 2 * over, 3, radius), mat);
+    mesh.position.set(SEA_SIZE.x, y, SEA_SIZE.z);
     mesh.castShadow = mesh.receiveShadow = true;
     table.add(mesh);
   }
+  slab(1.35, 1.88, -2.38, new THREE.MeshStandardMaterial({ color: '#6b3d28', roughness: 0.55 }), 0.48);
+  slab(1.2, 0.20, -1.55, new THREE.MeshStandardMaterial({ color: '#e5b45f', roughness: 0.32, metalness: 0.6 }), 0.08);
 
-  // Deep walnut plinth + brass inlay band + carved oak rim + cream inner lip
-  slab(65.4, 37.2, 1.88, -2.38, new THREE.MeshStandardMaterial({ color: '#5f3726', roughness: 0.62 }), 0.48);
-  slab(65.1, 36.9, 0.20, -1.82, new THREE.MeshStandardMaterial({ color: '#dfb163', roughness: 0.30, metalness: 0.68 }), 0.08);
-  slab(65.0, 36.8, 0.54, -1.51, new THREE.MeshStandardMaterial({ map: frameWood, bumpMap: frameWood, bumpScale: 0.03, roughness: 0.58 }), 0.24);
-  slab(63.8, 35.6, 0.26, -1.32, new THREE.MeshStandardMaterial({ color: '#e6be83', roughness: 0.42, metalness: 0.32 }), 0.11);
-
-  // Decorative brushed-brass corner brackets on the wooden frame
-  const brassMat = new THREE.MeshStandardMaterial({ color: '#dfb264', roughness: 0.28, metalness: 0.72 });
-  const cornerGeo = new RoundedBoxGeometry(1.5, 0.32, 1.5, 2, 0.08);
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const cap = new THREE.Mesh(cornerGeo, brassMat);
-      cap.position.set(sx * 32.0, -1.25, 1 + sz * 17.9);
-      cap.castShadow = cap.receiveShadow = true;
-      table.add(cap);
-    }
+  // The frame stands above the sea, so the board is a tray with water in it.
+  const wood = new THREE.MeshStandardMaterial({ map: frameWood, bumpMap: frameWood, bumpScale: 0.03, roughness: 0.5 });
+  const wide = 1.05;
+  const { width, depth, x, z } = SEA_SIZE;
+  const rails: [number, number, number, number][] = [
+    [width + 2 * wide, wide, x, z - depth / 2 - wide / 2],
+    [width + 2 * wide, wide, x, z + depth / 2 + wide / 2],
+    [wide, depth, x - width / 2 - wide / 2, z],
+    [wide, depth, x + width / 2 + wide / 2, z],
+  ];
+  for (const [w, d, px, pz] of rails) {
+    const rail = new THREE.Mesh(new RoundedBoxGeometry(w, 0.95, d, 3, 0.2), wood);
+    rail.position.set(px, -1.1, pz);
+    rail.castShadow = rail.receiveShadow = true;
+    table.add(rail);
   }
-
-  // Sunlit glossy bathymetric ocean slab
-  const ocean = createOceanTextures();
-  const seaMat = new THREE.MeshStandardMaterial({
-    map: ocean.map,
-    bumpMap: ocean.bump,
-    bumpScale: 0.04,
-    roughness: 0.19,
-    metalness: 0.12,
-    envMapIntensity: 1.15,
-  });
-  slab(63.45, 35.25, 0.27, -1.29, seaMat, 0.13);
-
+  table.add(makeSea(SEA));
   return table;
 }

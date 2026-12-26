@@ -41,19 +41,28 @@ score(state: GameState): FinalScore[]
 
 ## The Room server (Rooms context)
 
-One Cloudflare Durable Object per Room (ADR-0005). It holds the game state in memory and
-in Durable Object storage, so a room survives a restart.
+One Cloudflare Durable Object per Room (ADR-0005). It holds the Game state in
+memory and in Durable Object storage, so a Room survives a restart.
 
-1. The Host creates a Room and gets a Room code and a Join link.
-2. Each Guest opens the Join link, picks a Seat and a name. No accounts in v1.
+1. The Host creates a Room with their name, and gets a Room code and a Join link.
+2. Each Guest opens the Join link and types a name. They get the next free
+   Seat and a free colour, and say when they are Ready. No accounts in v1.
 3. The Host starts the Game. Each Seat becomes a Player. The server calls `setup`.
 4. A client sends `{ type: "action", action }` over a WebSocket.
-5. The server calls `apply`. On success it sends each Guest one `update`:
-   the Game events they may see, and for a Guest in a Seat their own `view`
-   and their `legalActions`. On error it sends the Rule error only to the
+5. The server calls `apply`. On success it saves the Room, and sends each
+   Player their whole picture: their own `view`, their `legalActions`, and
+   the last public Game events. On error it sends the Rule error only to the
    sender. It adds each accepted Action to the Game record.
-6. A Guest who reconnects gets their Player view again. Until then the Game
+6. A Guest who reconnects gets the same picture again. Until then the Game
    waits for them. No Bot plays in their place.
+7. After the end, Play again brings the same Guests back to the Lobby.
+
+Every message holds the whole picture, never a change to add up. That costs a
+few kilobytes for each Action and makes a lost message harmless.
+
+`src/room.ts` is the Room itself, pure and tested without a server.
+`src/room-object.ts` stores it and moves the messages. `src/worker.ts` answers
+the two HTTP routes.
 
 The full message protocol is in `apps/server/PROTOCOL.md`.
 
@@ -66,11 +75,9 @@ equal length, and Props come from a data-driven Kit. It runs on React Three
 Fiber (ADR-0006). The starting point is `prototypes/claytable/`. Every word
 on screen comes from one message table, and every Card colour has a symbol.
 
-Until the Rooms server lands, the client speaks the online stop-gap Room Lobby
-protocol (`apps/hotseat/online/protocol.ts`, issues #42 and #58), the same as
-the 2D Room page. Both the Node server and the Cloudflare Worker serve the 3D
-Board at `/r/<Room code>` by default, with `/r2d/<Room code>` as a 2D fallback
-sharing the same Guest token.
+Every screen reads the shapes in `apps/client/src/table-state.ts`. They come
+from the Room server through `src/room.ts`, or from a Game inside the browser
+through `src/local/local-room.ts`, which the tutorial and the sandbox use.
 
 ## Tests
 
@@ -80,8 +87,14 @@ sharing the same Guest token.
   through many seeded Games. Every Game must end, every Action must be
   legal, and the scores must add up. It is a test, not a Bot.
   This runs in CI on every pull request.
+- Whole Games of 2, 3 and 4 Players through the real client code and real
+  WebSockets against the server in local workerd, with a lost Connection and
+  a server restart (`apps/server/test/full-game.test.ts`). In CI too.
+- A whole Game in headless browsers (`GPU=1 npm run test:online -w apps/client`).
+  It needs a graphics card, so it is not in CI. Run it by hand after a change to the screens.
 
 ## Hosting
 
-Static client on Cloudflare Pages, room server on Cloudflare Workers with
-Durable Objects. Both fit the free tier for a game among friends.
+One Cloudflare Worker serves everything from one address: the built client as
+static files, and the Rooms under `/rooms`. It fits the free plan for games
+among friends; `README.md` has the numbers.

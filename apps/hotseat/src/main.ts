@@ -5,7 +5,7 @@ import { CARD_COLORS, score, type Action, type Card, type Hand, type PlayerId, t
 import { escapeXml as esc, US_MAP } from '@rallare/maps';
 import { renderBoard } from './board.js';
 import { Host } from '../../client/src/local/host.js';
-import { CARD_NAMES, HELP, RULE_ERRORS } from '../../client/src/words.js';
+import { CARD_NAMES, RULE_ERRORS } from '../../client/src/words.js';
 import { bestTry, paymentOptions } from '../../client/src/local/payment.js';
 import type { Payment } from '../../client/src/table-state.js';
 import { helpLinks, installRulesCard } from './rules-card.js';
@@ -88,7 +88,6 @@ function startScreen(): string {
   return `<div class="start">
     <h1>Rallare: hot seat</h1>
     <p>Two to four Players share this screen. The ${esc(US_MAP.name)} Map, the real rules.</p>
-    <a class="learn-link" href="tutorial.html" data-learn>${esc(HELP.learn)}</a>
     <div class="seats">${rows}</div>
     <div class="seed-row">
       <label>Seed <input type="number" data-seed value="${ui.seed}"></label>

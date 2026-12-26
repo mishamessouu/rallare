@@ -38,8 +38,7 @@ export function installRulesCard(rules: RulesConfig = DEFAULT_RULES): void {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
 }
 
-/** The two help links for a game page header: the tutorial in a new tab, and the Rules card. */
+/** The Rules card button for a game page header. */
 export function helpLinks(): string {
-  return `<span class="help-links"><a href="tutorial.html" target="_blank" rel="noopener" data-how-to-play>${esc(HELP.howToPlay)}</a>
-    <button data-rules-card>${esc(HELP.rulesCard)}</button></span>`;
+  return `<span class="help-links"><button data-rules-card>${esc(HELP.rulesCard)}</button></span>`;
 }

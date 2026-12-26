@@ -22,3 +22,11 @@ export function waitingFor(s: SeatState): string {
   }
   return s.seats.find((p) => p.id === s.view.currentPlayer)?.name ?? '';
 }
+
+/** The Player everybody waits for because their Connection is lost, or null. */
+export function awayPlayer(s: SeatState): string | null {
+  if (s.view.phase === 'ended') return null;
+  const choosing = new Set(s.view.opponents.filter((o) => o.pendingTicketCount > 0).map((o) => o.id));
+  const mayAct = (id: string) => (s.view.phase === 'choosingTickets' ? choosing.has(id) : id === s.view.currentPlayer);
+  return s.seats.find((p) => !p.connected && p.id !== s.you && mayAct(p.id))?.name ?? null;
+}

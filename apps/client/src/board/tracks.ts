@@ -28,18 +28,26 @@ export const TRACK = {
   /** The length of every Slot on the Map. */
   slotLength: 1.1,
   slotWidth: 0.5,
+  /** The width of a Track as drawn, with its ballast. */
+  trackWidth: 0.72,
   /** Space between two Slots of one Track: at least `minGap`, at most `maxGap`. */
   minGap: 0.12,
-  maxGap: 0.42,
+  maxGap: 0.24,
   /** No Slot comes closer than this to its own Stations, measured along the Track. */
   clearance: 0.62,
   /** How far each Track of a Double route sits from the line between the two Cities. */
-  doubleOffset: 0.34,
+  doubleOffset: 0.39,
 } as const;
 
-/** The projection the Claytable Look uses, the same as the prototype's land data. */
+/**
+ * One degree of latitude on the board plane. Stretched a little, so the Map
+ * has its true shape from the default view, where the camera leans.
+ */
+export const LAT_SCALE = 1.4;
+
+/** The projection the Claytable Look uses. */
 export function project(lon: number, lat: number): Point {
-  return { x: lon + 96, z: -(lat - 38) * 1.25 };
+  return { x: lon + 96, z: -(lat - 38) * LAT_SCALE };
 }
 
 export function cityPoint(city: City): Point {
@@ -67,7 +75,65 @@ export function layTracks(map: GameMap): Map<RouteId, Track> {
       tracks.set(route.id, layOne(route, a, b, 0, side));
     }
   }
+  makeRoom([...tracks.values()], points);
   return tracks;
+}
+
+/** How deep two Slots cover each other, 0 when they do not. */
+export function overlap(a: Slot, b: Slot): number {
+  if (Math.hypot(a.x - b.x, a.z - b.z) > TRACK.slotLength + TRACK.slotWidth) return 0;
+  let depth = Infinity;
+  for (const axis of [a.heading, a.heading + Math.PI / 2, b.heading, b.heading + Math.PI / 2]) {
+    const c = Math.cos(axis);
+    const s = Math.sin(axis);
+    const half = (q: Slot) => (TRACK.slotLength / 2) * Math.abs(Math.cos(q.heading - axis)) + (TRACK.trackWidth / 2) * Math.abs(Math.sin(q.heading - axis));
+    depth = Math.min(depth, half(a) + half(b) - Math.abs((a.x - b.x) * c + (a.z - b.z) * s));
+  }
+  return Math.max(0, depth);
+}
+
+/**
+ * Where many Tracks meet in one City, slides each along its own line until no
+ * Slot covers another. A single Track that still has no room bows out a little.
+ */
+function makeRoom(tracks: Track[], points: Map<CityId, Point>): void {
+  const crowd = (own: Track, slots: Slot[]) => {
+    let sum = 0;
+    for (const other of tracks) if (other !== own) for (const s of slots) for (const o of other.slots) sum += overlap(s, o);
+    return sum;
+  };
+  for (let pass = 0; pass < 3; pass++) {
+    for (const track of tracks) {
+      if (track.bend > 0) continue;
+      const a = points.get(track.route.a)!;
+      const b = points.get(track.route.b)!;
+      const first = track.slots[0]!;
+      const last = track.slots[track.slots.length - 1]!;
+      const spare = (Math.hypot(b.x - a.x, b.z - a.z) - 2 * TRACK.clearance - TRACK.slotLength - Math.hypot(last.x - first.x, last.z - first.z)) / 2;
+      if (spare < 0.02 || crowd(track, track.slots) === 0) continue;
+      const middle = { x: (a.x + b.x) / 2 - (first.x + last.x) / 2, z: (a.z + b.z) / 2 - (first.z + last.z) / 2 };
+      const c = Math.cos(first.heading);
+      const s = Math.sin(first.heading);
+      const back = middle.x * c + middle.z * s;
+      let best = track.slots;
+      let least = Infinity;
+      for (const step of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]) {
+        const slide = back + (spare * step) / 6;
+        const slots = track.slots.map((q) => ({ ...q, x: q.x + c * slide, z: q.z + s * slide }));
+        const covered = crowd(track, slots);
+        if (covered < least - 0.005) { least = covered; best = slots; }
+      }
+      track.slots = best;
+      if (pass === 0 || least === 0 || track.route.parallel) continue;
+      for (const theta of [0.1, 0.16, 0.22, 0.28]) {
+        for (const side of [1, -1] as const) {
+          const slots = onArc(a, b, theta, side, track.route.length, TRACK.minGap);
+          const covered = crowd(track, slots);
+          if (covered < least - 0.005) { least = covered; track.slots = slots; track.bend = theta; }
+        }
+      }
+    }
+  }
 }
 
 /** The arc length a Track needs for its Slots, with the smallest gaps. */
@@ -97,9 +163,16 @@ function layOne(route: Route, from: Point, to: Point, offset: number, side: 1 | 
     });
     return { route, slots, bend: 0 };
   }
-  // Bend: find the arc from a to b whose length is the Slots plus both clearances.
-  const total = needed(L) + 2 * TRACK.clearance;
-  const theta = solveHalfAngle(chord / total);
+  // Bend: the arc from a to b whose length is the Slots plus both clearances.
+  const bend = solveHalfAngle(chord / (needed(L) + 2 * TRACK.clearance));
+  return { route, slots: onArc(a, b, bend, side, L, TRACK.minGap), bend };
+}
+
+/** `count` Slots in the middle of the arc from a to b with half-angle `theta`, which bulges to `side`. */
+function onArc(a: Point, b: Point, theta: number, side: 1 | -1, count: number, gap: number): Slot[] {
+  const chord = Math.hypot(b.x - a.x, b.z - a.z);
+  const nx = -(b.z - a.z) / chord;
+  const nz = (b.x - a.x) / chord;
   const radius = chord / (2 * Math.sin(theta));
   // The arc's centre sits on the far side of the chord from its bulge.
   const mx = (a.x + b.x) / 2;
@@ -115,8 +188,9 @@ function layOne(route: Route, from: Point, to: Point, offset: number, side: 1 | 
   while (sweep < -Math.PI) sweep += 2 * Math.PI;
   if (Math.abs(Math.abs(sweep) - 2 * theta) > 1e-6) sweep = sweep > 0 ? sweep - 2 * Math.PI : sweep + 2 * Math.PI;
   const dir = Math.sign(sweep);
-  const slots = Array.from({ length: L }, (_, i) => {
-    const s = TRACK.clearance + i * (TRACK.slotLength + TRACK.minGap) + TRACK.slotLength / 2;
+  const lead = (2 * theta * radius - count * TRACK.slotLength - (count - 1) * gap) / 2;
+  return Array.from({ length: count }, (_, i) => {
+    const s = lead + i * (TRACK.slotLength + gap) + TRACK.slotLength / 2;
     const angle = start + dir * (s / radius);
     const x = cx + radius * Math.cos(angle);
     const z = cz + radius * Math.sin(angle);
@@ -124,7 +198,6 @@ function layOne(route: Route, from: Point, to: Point, offset: number, side: 1 | 
     const heading = Math.atan2(dir * Math.cos(angle), -dir * Math.sin(angle));
     return { x, z, heading };
   });
-  return { route, slots, bend: theta };
 }
 
 /** Solve sin(t) / t = ratio for t in (0, pi). ratio is chord / arc length, below 1. */
@@ -158,4 +231,32 @@ export function slotEnds(slot: Slot): [Point, Point] {
   const hx = (Math.cos(slot.heading) * TRACK.slotLength) / 2;
   const hz = (Math.sin(slot.heading) * TRACK.slotLength) / 2;
   return [{ x: slot.x - hx, z: slot.z - hz }, { x: slot.x + hx, z: slot.z + hz }];
+}
+
+/** The line of a Track from end to end, reaching `reach` past its first and last Slot. */
+export function alongTrack(track: Track, reach: number): Point[] {
+  const { slots } = track;
+  const out = TRACK.slotLength / 2 + reach;
+  const first = slots[0]!;
+  const last = slots[slots.length - 1]!;
+  // A bent Track keeps bending past its last Slot.
+  const step = slots.length > 1 ? turn(slots[1]!.heading - first.heading) / Math.hypot(slots[1]!.x - first.x, slots[1]!.z - first.z) : 0;
+  const line: Point[] = [];
+  const add = (s: Slot, along: number) => {
+    const heading = s.heading + (step * along) / 2;
+    line.push({ x: s.x + Math.cos(heading) * along, z: s.z + Math.sin(heading) * along });
+  };
+  add(first, -out);
+  slots.forEach((s, i) => {
+    if (i === 0) add(s, -TRACK.slotLength / 4);
+    line.push({ x: s.x, z: s.z });
+    if (i < slots.length - 1) add(s, Math.hypot(slots[i + 1]!.x - s.x, slots[i + 1]!.z - s.z) / 2);
+    else add(s, TRACK.slotLength / 4);
+  });
+  add(last, out);
+  return line;
+}
+
+function turn(angle: number): number {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
 }

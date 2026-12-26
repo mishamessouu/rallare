@@ -2,7 +2,7 @@
 // a straight line between two Stations has no room for them.
 import { describe, expect, it } from 'vitest';
 import { US_MAP } from '@rallare/maps';
-import { cityPoint, layTracks, slotEnds, TRACK, type Point } from '../src/board/tracks.js';
+import { cityPoint, layTracks, overlap, slotEnds, TRACK, type Point } from '../src/board/tracks.js';
 
 const tracks = layTracks(US_MAP);
 const all = [...tracks.values()];
@@ -41,13 +41,24 @@ describe('Tracks of the US Map', () => {
     }
   });
 
-  it('bend only the Tracks whose Slots do not fit on the straight line', () => {
+  it('bend only the Tracks whose Slots do not fit on the straight line, or that need room next to another', () => {
+    let bowed = 0;
     for (const t of all) {
       const room = dist(city(t.route.a), city(t.route.b)) - 2 * TRACK.clearance;
       const need = t.route.length * TRACK.slotLength + (t.route.length - 1) * TRACK.minGap;
       // A Double route's Tracks sit off the line, so allow a little either way.
-      if (need < room - 0.05) expect(t.bend, t.route.id).toBe(0);
+      if (need < room - 0.05 && t.bend > 0) { bowed++; expect(t.bend, t.route.id).toBeLessThan(0.3); }
       if (need > room + 0.05) expect(t.bend, t.route.id).toBeGreaterThan(0);
+    }
+    expect(bowed).toBeLessThanOrEqual(3);
+  });
+
+  it('never lets the Tracks of two Routes cover each other', () => {
+    for (const t of all) for (const o of all) {
+      if (t.route.id >= o.route.id) continue;
+      for (const [i, a] of t.slots.entries()) for (const [j, b] of o.slots.entries()) {
+        expect(overlap(a, b), `${t.route.id} Slot ${i} and ${o.route.id} Slot ${j}`).toBeLessThan(0.1);
+      }
     }
   });
 

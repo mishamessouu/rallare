@@ -94,6 +94,61 @@ class Model:
         bmesh.ops.translate(bm, vec=(0, depth, 0), verts=[v for v in back['geom'] if isinstance(v, bmesh.types.BMVert)])
         return self._add(bm, colour, bevel, True, self.place(at, rot), 1)
 
+    def lathe(self, profile, colour, at=(0, 0, 0), rot=(0, 0, 0), sides=16):
+        """A turned shape: `profile` is [(radius, z), ...] from the bottom up. Good for domes, bells and balloons."""
+        bm = bmesh.new()
+        rings = []
+        for r, z in profile:
+            if r <= 0.0001:
+                rings.append([bm.verts.new((0, 0, z))])
+            else:
+                rings.append([bm.verts.new((r * math.cos(math.tau * i / sides), r * math.sin(math.tau * i / sides), z)) for i in range(sides)])
+        for low, high in zip(rings, rings[1:]):
+            for i in range(sides):
+                j = (i + 1) % sides
+                corners = [low[i % len(low)], low[j % len(low)], high[j % len(high)], high[i % len(high)]]
+                bm.faces.new(list(dict.fromkeys(corners)))
+        for ring in (rings[0], rings[-1]):
+            if len(ring) > 1:
+                bm.faces.new(ring)
+        return self._add(bm, colour, 0, True, self.place(at, rot))
+
+    def tube(self, points, radius, colour, sides=6, closed=False):
+        """A round bar through `points`. `radius` is one number, or one for each point."""
+        bm = bmesh.new()
+        path = [Vector(p) for p in points]
+        n = len(path)
+        radii = radius if isinstance(radius, (list, tuple)) else [radius] * n
+        span = [max(p[i] for p in path) - min(p[i] for p in path) for i in range(3)]
+        across = Vector([1.0 if i == span.index(min(span)) else 0.0 for i in range(3)])
+        rings = []
+        for i, p in enumerate(path):
+            before = path[(i - 1) % n] if closed or i > 0 else p
+            after = path[(i + 1) % n] if closed or i < n - 1 else p
+            along = (after - before).normalized()
+            side = along.cross(across).normalized()
+            up = side.cross(along)
+            rings.append([bm.verts.new(p + (side * math.cos(a) + up * math.sin(a)) * radii[i])
+                          for a in (math.tau * (k + 0.5) / sides for k in range(sides))])
+        for i in range(n if closed else n - 1):
+            low, high = rings[i], rings[(i + 1) % n]
+            for k in range(sides):
+                bm.faces.new((low[k], low[(k + 1) % sides], high[(k + 1) % sides], high[k]))
+        if not closed:
+            bm.faces.new(rings[0])
+            bm.faces.new(rings[-1])
+        return self._add(bm, colour, 0, True, Matrix.Identity(4))
+
+    @staticmethod
+    def paint(mesh, colour_at):
+        """Colour a shape face by face: `colour_at(centre)` gives a hex colour, or None to keep the old one."""
+        layer = mesh.color_attributes['Color']
+        for poly in mesh.polygons:
+            colour = colour_at(poly.center)
+            if colour:
+                for i in poly.loop_indices:
+                    layer.data[i].color = rgb(colour)
+
     def mesh(self, bm, colour, bevel=0.0, smooth=True, at=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1)):
         """Any bmesh you built yourself."""
         return self._add(bm, colour, bevel, smooth, self.place(at, rot, scale))
@@ -124,6 +179,8 @@ class Model:
             colour = nodes.new('ShaderNodeVertexColor')
             colour.layer_name = 'Color'
             links.new(colour.outputs['Color'], shader.inputs['Base Color'])
+            # Without an active colour the exporter puts a white COLOR_0 first, and three.js reads only that one.
+            ob.data.color_attributes.active_color_index = ob.data.color_attributes.render_color_index = 0
             ob.data.materials.clear()
             ob.data.materials.append(mat)
             for poly in ob.data.polygons:

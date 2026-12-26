@@ -1,16 +1,13 @@
 // Runs the tutorial script on a real Game. It holds the one Game state, like
 // the hot-seat Host, and every Action goes through `apply`. It knows nothing
 // of the screen: the tutorial page and the tests drive it the same way.
-import { apply, CARD_COLORS, score, type Action, type Card, type FinalScore, type GameMap, type GameState, type PlayerId } from '@rallare/engine';
+import { apply, CARD_COLORS, score, type Action, type Card, type GameMap, type GameState, type PlayerId, type TicketId } from '@rallare/engine';
 import { Host } from '../local/host.js';
 import type { LogLine } from '../table-state.js';
 import { rulesNumbers, TUTORIAL_NAMES, TUTORIAL_TEXT, type RulesNumbers, type TutorialFacts, type TutorialText } from '../words.js';
-import { autoAction, canClaimAnyRoute } from '../local/autoplay.js';
-import type { Check, Then, TutorialScript, TutorialStep } from './script.js';
+import type { Check, TutorialScript, TutorialStep } from './script.js';
 
 const SEAT_COLORS = ['#0f9d9a', '#e0569b', '#8b5a2b', '#8cc63f'];
-/** The most Actions `othersPlay` may take, so a wrong script cannot loop for ever. */
-const MAX_OTHER_ACTIONS = 50;
 
 export type Attempt =
   | { ok: true }
@@ -24,6 +21,7 @@ export class TutorialRun {
   readonly host: Host;
   index = 0;
   private before: GameState;
+  private pending: Generator<void, void> | null = null;
 
   constructor(readonly script: TutorialScript, map: GameMap) {
     const seats = script.seats.map((id, i) => ({ id, name: TUTORIAL_NAMES[id as keyof typeof TUTORIAL_NAMES] ?? id, color: SEAT_COLORS[i]! }));
@@ -37,8 +35,6 @@ export class TutorialRun {
   get learner(): PlayerId { return this.script.learner; }
   get step(): TutorialStep { return this.script.steps[this.index]!; }
   get atEnd(): boolean { return this.index === this.script.steps.length - 1; }
-  /** The score of the Game as it stands, or the Final score once it has ended. */
-  scores(): FinalScore[] { return score(this.state); }
 
   /** The words of the current step. */
   text(numbers: RulesNumbers = rulesNumbers(this.state.rules)): TutorialText {
@@ -46,36 +42,29 @@ export class TutorialRun {
   }
 
   /** The Game facts the current step's words need, from the Game state and the Map. */
-  facts(step: TutorialStep = this.step): TutorialFacts {
-    const s = this.state;
-    const facts: TutorialFacts = {};
+  facts(): TutorialFacts {
+    const { state: s, step } = this;
+    const me = s.players.find((p) => p.id === this.learner)!;
+    const other = s.players.find((p) => p.id !== this.learner)!;
+    const ticket = (id: TicketId) => {
+      const t = s.map.tickets.find((x) => x.id === id)!;
+      return { name: `${this.host.cityName(t.a)} to ${this.host.cityName(t.b)}`, points: t.points };
+    };
+    const mine = score(s).find((x) => x.player === this.learner)!;
+    const facts: TutorialFacts = { piecesLeft: me.trainPieces, line: mine.longestLine, behind: other.routeScore - me.routeScore };
+    if (step.ticket) facts.ticket = ticket(step.ticket);
     const action = step.do.kind === 'act' ? step.do.action : null;
     if (action?.type === 'drawMarket') facts.card = s.market[action.index]!;
-    const routeId = action?.type === 'claimRoute' ? action.routeId : step.highlight?.find((h) => h.kind === 'route')?.route;
-    const route = s.map.routes.find((r) => r.id === routeId);
-    if (route) {
-      facts.route = { name: this.host.routeName(route.id), length: route.length, color: route.color, points: s.rules.routePoints[route.length] ?? 0 };
-    }
     if (action?.type === 'claimRoute') {
+      const route = s.map.routes.find((r) => r.id === action.routeId)!;
       const cards: Card[] = [...CARD_COLORS, 'wild'];
+      facts.route = { name: this.host.routeName(route.id), length: route.length, color: route.color, points: s.rules.routePoints[route.length] ?? 0 };
       facts.payment = cards.filter((c) => (action.cards[c] ?? 0) > 0).map((c) => ({ card: c, n: action.cards[c]! }));
     }
     if (action?.type === 'keepTickets') {
-      const me = s.players.find((p) => p.id === this.learner)!;
-      facts.tickets = me.pendingTickets.map((id) => {
-        const t = s.map.tickets.find((x) => x.id === id)!;
-        return { name: `${this.host.cityName(t.a)} to ${this.host.cityName(t.b)}`, points: t.points, keep: action.ticketIds.includes(id) };
-      });
+      facts.tickets = me.pendingTickets.map((id) => ({ ...ticket(id), keep: action.ticketIds.includes(id) }));
     }
-    if (step.facts?.includes('piecesLeft')) {
-      facts.piecesLeft = s.players.find((p) => p.id === this.learner)!.trainPieces;
-    }
-    if (step.facts?.includes('scores')) {
-      facts.scores = score(s).slice().sort((a, b) => a.rank - b.rank).map((x) => ({
-        name: this.host.name(x.player), routes: x.routePoints, tickets: x.ticketPoints,
-        line: x.longestLine, bonus: x.longestLineBonus, total: x.total, rank: x.rank,
-      }));
-    }
+    if (s.phase === 'ended') facts.totals = { you: mine.total, other: score(s).find((x) => x.player === other.id)!.total };
     return facts;
   }
 
@@ -84,56 +73,53 @@ export class TutorialRun {
     return this.step.do.kind === 'act' && same(sorted(this.step.do.action), sorted(action));
   }
 
-  /** The learner takes an Action. Only the step's own Action goes through. */
+  /** True while the table still plays the Actions that follow the learner's own. */
+  get busy(): boolean { return this.pending !== null; }
+
+  /** The learner takes an Action. Only the step's own Action goes through. Then call `play` until `busy` is false. */
   act(action: Action): Attempt {
     const d = this.step.do;
-    if (d.kind !== 'act' || !this.expects(action)) return { ok: false, reason: 'notThisStep' };
+    if (this.busy || d.kind !== 'act' || !this.expects(action)) return { ok: false, reason: 'notThisStep' };
     // Apply the script's own Action, so the order the learner ticked tickets in cannot change the Game.
     this.apply(this.learner, d.action);
-    this.finish();
+    this.pending = this.rest();
+    this.play();
     return { ok: true };
   }
 
-  /** The learner presses Next on a step that asks for it. */
+  /** The learner presses Next on a step that asks for it. Then call `play` until `busy` is false. */
   next(): void {
-    const d = this.step.do;
-    if (d.kind === 'act') throw new TutorialBroken(`step ${this.step.id} waits for an Action, not Next`);
-    if (d.kind === 'skipAhead') {
-      for (let i = 0; i < d.actions; i++) {
-        const auto = autoAction(this.state);
-        if (!auto) throw new TutorialBroken(`step ${this.step.id}: the Game ended while skipping ahead`);
-        this.apply(auto.player, auto.action);
-      }
-    }
-    if (this.atEnd) return;
-    this.finish();
+    if (this.step.do.kind === 'act') throw new TutorialBroken(`step ${this.step.id} waits for an Action, not Next`);
+    if (this.busy || this.atEnd) return;
+    this.pending = this.rest();
+    this.play();
   }
 
-  private finish(): void {
+  /** The table plays one more Action, or goes to the next step when there are none left. */
+  play(): void {
+    if (this.pending?.next().done) this.pending = null;
+  }
+
+  /** What follows the learner's part of a step. It stops before each Action, so the screen can show them one by one. */
+  private *rest(): Generator<void, void> {
+    const { do: d, then } = this.step;
+    if (d.kind === 'skipAhead') {
+      for (const action of d.actions) { yield; this.apply(this.current, action); }
+    }
     this.verify(this.step.post, 'post');
-    this.playThen(this.step.then);
+    const other = this.state.players.find((p) => p.id !== this.learner)!.id;
+    for (const action of then ?? []) { yield; this.apply(other, action); }
     this.index = Math.min(this.index + 1, this.script.steps.length - 1);
     this.before = this.state;
     this.verify(this.step.pre, 'pre');
   }
 
+  private get current(): PlayerId { return this.state.players[this.state.current]!.id; }
+
   private apply(player: PlayerId, action: Action): void {
     const result = this.host.act(player, action);
     if (!result.ok) {
       throw new TutorialBroken(`step ${this.step.id}: ${player} ${JSON.stringify(action)} was refused: ${result.error.code}`);
-    }
-  }
-
-  private playThen(then: Then | undefined): void {
-    if (!then) return;
-    if (then.kind === 'actions') {
-      for (const a of then.actions) this.apply(a.player, a.action);
-      return;
-    }
-    for (let i = 0; this.state.phase !== 'ended' && this.state.players[this.state.current]!.id !== this.learner; i++) {
-      if (i >= MAX_OTHER_ACTIONS) throw new TutorialBroken(`step ${this.step.id}: the other Players did not finish their Turns`);
-      const auto = autoAction(this.state)!;
-      this.apply(auto.player, auto.action);
     }
   }
 
@@ -187,12 +173,14 @@ function failure(state: GameState, before: GameState, check: Check): string | nu
       const ids = player(check.player).tickets;
       return same(ids, check.ids) ? null : `${check.player} kept ${ids.join(',')}, not ${check.ids.join(',')}`;
     }
+    case 'completed': {
+      const ids = score(state).find((x) => x.player === check.player)!.ticketsCompleted;
+      return same(ids, check.tickets) ? null : `${check.player} completed ${ids.join(',')}, not ${check.tickets.join(',')}`;
+    }
     case 'piecesLeft': {
       const n = player(check.player).trainPieces;
       return n === check.n ? null : `${check.player} has ${n} Train pieces, not ${check.n}`;
     }
-    case 'cannotClaim':
-      return canClaimAnyRoute(state, check.player) ? `${check.player} can claim a Route` : null;
     case 'finalScore': {
       const s = score(state).find((x) => x.player === check.player)!;
       const best = Math.max(...score(state).map((x) => x.longestLine));

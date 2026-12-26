@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p test/tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@rallare/engine": "*"
+    "@rallare/engine": "*",
+    "@rallare/maps": "*"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261129.1",

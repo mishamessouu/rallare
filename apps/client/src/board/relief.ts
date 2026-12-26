@@ -3,10 +3,11 @@
 import * as T from 'three';
 import land from './land.json';
 import { LAND_TOP } from './content.js';
-import { project, type Point } from './tracks.js';
+import { underClouds } from './materials.js';
+import { LAT_SCALE, project, type Point } from './tracks.js';
 
-const width = 64, depth = 36;
-const left = -32, north = -17;
+const width = 64, depth = 39;
+const left = -32, north = -18.5;
 function path(points: number[][], close = false) {
   const p = new Path2D();
   for (const [i, pair] of points.entries()) {
@@ -41,6 +42,24 @@ function ribbon(points: T.Vector2[]) {
   return p;
 }
 
+/** The sand along the coast: the top of the cliff and the edge of the painted land. */
+export const SAND = '#f0bd74';
+const PAINT = { meadow: new T.Color('#a5c973') };
+/** The ground colours of the country, as soft blots round a point. */
+const PAINTED = [
+  { lon: -122, lat: 45.5, wide: 5, high: 5, strength: 1.5, colour: new T.Color('#6fae72') },
+  { lon: -120.5, lat: 37, wide: 3, high: 3.6, strength: 1.3, colour: new T.Color('#d3c67c') },
+  { lon: -112, lat: 42.5, wide: 5.5, high: 4, strength: 1.1, colour: new T.Color('#bcc083') },
+  { lon: -111.5, lat: 34.6, wide: 7, high: 3.7, strength: 2.2, colour: new T.Color('#e8ad70') },
+  { lon: -114.5, lat: 36.8, wide: 2.8, high: 2, strength: 0.9, colour: new T.Color('#e0935f') },
+  { lon: -103, lat: 31, wide: 3.6, high: 2.5, strength: 1.2, colour: new T.Color('#dfb878') },
+  { lon: -100.5, lat: 42.5, wide: 5, high: 7.5, strength: 1.5, colour: new T.Color('#e3d08a') },
+  { lon: -91, lat: 46.5, wide: 5, high: 2.6, strength: 1.1, colour: new T.Color('#7fb873') },
+  { lon: -88, lat: 32.5, wide: 7, high: 3, strength: 1.1, colour: new T.Color('#8cc468') },
+  { lon: -81, lat: 27, wide: 2.5, high: 3, strength: 1.4, colour: new T.Color('#b7d678') },
+  { lon: -72, lat: 44.5, wide: 5, high: 2.8, strength: 1.1, colour: new T.Color('#c4bd74') },
+];
+
 const smooth = (lo: number, hi: number, v: number) => T.MathUtils.smoothstep(v,lo,hi);
 const bell = (v: number) => Math.exp(-v*v);
 
@@ -49,7 +68,8 @@ export function relief(slots: Point[], stations: Point[], bumpMap: T.Texture) {
   const scale = 20;
   cv.width = width*scale;
   cv.height = depth*scale;
-  const g = cv.getContext('2d')!;
+  // Read back below: a canvas in main memory reads the same on every computer.
+  const g = cv.getContext('2d',{willReadFrequently:true})!;
   g.setTransform(scale,0,0,scale,-left*scale,-north*scale);
   const coast = path(land.outline,true);
   g.clip(coast);
@@ -76,19 +96,18 @@ export function relief(slots: Point[], stations: Point[], bumpMap: T.Texture) {
   g.fill(coast);
   g.globalCompositeOperation = 'lighter';
   g.strokeStyle = '#0000ff';
-  g.lineWidth = 1.45;
+  g.lineWidth = 1.9;
   g.stroke(coast);
   g.globalCompositeOperation = 'source-over';
   const mask = g.getImageData(0,0,cv.width,cv.height).data;
-  function ground(x: number,z: number) {
+  // Soft clay hills. The mountains themselves are Props.
+  function ground(x: number, south: number) {
+    const z = (south*1.25)/LAT_SCALE;
     const wave = Math.sin(x*1.72 + Math.sin(z*1.83)) * Math.cos(z*1.31-x*0.53);
     const crest = (axis: number, span: number) => bell((x-axis)/span)*(0.35+0.65*Math.abs(Math.sin(z*0.74+x*0.36)));
-    const rockies = crest(-15+z*0.36+Math.sin(z*0.7),2.6);
-    const pacific = crest(-24.6+z*0.30+Math.sin(z*0.46),1.6);
-    const east = crest(15-z*0.79+Math.sin(z*0.53),1.45);
-    const desert = bell((x+15)/8)*bell((z-4)/4.3);
-    const hills = (rockies*3.1 + pacific*2.7 + east*1.65)*(1+wave*0.36);
-    return { h: 0.09+(wave+1)*0.20+hills+desert*(0.5+0.45*Math.tanh(wave*5)), desert };
+    const hills = crest(-15+z*0.36,3)*1.0 + crest(-24.6+z*0.30,1.8)*0.8 + crest(15-z*0.79,1.8)*0.7;
+    const desert = bell((x+15.5)/7.5)*bell((z-4.4)/3.7);
+    return { h: 0.06+(wave+1)*0.13+hills*(1+wave*0.36)+desert*0.12, wave };
   }
 
   // Local buckets bound the clearance search at each terrain vertex.
@@ -129,7 +148,7 @@ export function relief(slots: Point[], stations: Point[], bumpMap: T.Texture) {
   for(let x=-15;x<10;x+=1.02) for(let z=-20;z<20;z+=0.68) {
     if (rand() < 0.14+0.38*smooth(0,5,Math.abs(x+2))) continue;
     const ink = ['#eac576','#c8ae65','#ded494','#b4bc77','#b3c18e'];
-    g.globalAlpha = 0.52 * bell((x+3)/4.3) * bell((z+2)/12);
+    g.globalAlpha = 0.4 * bell((x+3)/4.3) * bell((z+3)/12);
     g.fillStyle = ink[Math.floor(rand()*ink.length)]!;
     g.fillRect(x,z,0.995,0.65);
     g.strokeStyle = '#ffffff55';
@@ -137,35 +156,35 @@ export function relief(slots: Point[], stations: Point[], bumpMap: T.Texture) {
     for(let k=1;k<6;k++) {g.beginPath();g.moveTo(x+k/6,z);g.lineTo(x+k/6,z+0.65);g.stroke();}
   }
   g.restore();
-  g.strokeStyle='#c8ad76';
-  g.lineWidth=0.48;
-  g.stroke(coast);
-  const geo = new T.PlaneGeometry(width,depth,224,126);
+  const geo = new T.PlaneGeometry(width,depth,256,156);
   geo.rotateX(-Math.PI/2);
   geo.translate(left+width/2,0,north+depth/2);
   const verts = geo.attributes.position!;
   const colors:number[]=[];
   const inland: boolean[] = [];
-  const meadow=new T.Color('#91ac67'), forest=new T.Color('#568058');
-  const sandstone=new T.Color('#d79760'), granite=new T.Color('#746e62');
-  const snow=new T.Color('#e5e6d6'), shoreline=new T.Color('#c5ba88');
-  const base=new T.Color();
+  const base=new T.Color(), shade=new T.Color();
   for(let i=0;i<verts.count;i++) {
     const x=verts.getX(i),z=verts.getZ(i);
-    const {h:elevation,desert}=ground(x,z);
+    const {h:elevation,wave}=ground(x,z);
     const y=height(x,z,elevation);
     verts.setY(i,y);
-    const h=y-LAND_TOP;
-    base.copy(meadow).lerp(forest,(1+Math.sin(x*0.8+Math.cos(z*1.35))*Math.cos(z*0.73))/2);
-    base.lerp(sandstone,Math.min(1,desert*1.45));
-    base.lerp(granite,smooth(0.65,1.7,h));
-    base.lerp(snow,smooth(1.65,2.65,h));
+    // Wandering borders, so no Terrain region has a straight edge.
+    const lon=x-96+0.9*Math.sin(z*0.9+x*0.3)+0.5*wave, lat=38-z/LAT_SCALE+0.7*Math.sin(x*0.8);
+    base.copy(PAINT.meadow);
+    let total=0;
+    for (const p of PAINTED) {
+      const w=bell((lon-p.lon)/p.wide)*bell((lat-p.lat)/p.high)*p.strength;
+      total+=w;
+      if (w>0.01) base.lerp(p.colour,Math.min(1,w/Math.max(1,total)));
+    }
+    // Hand-painted patches: a little lighter, a little darker.
+    const patch=Math.sin(x*2.1+2*Math.sin(z*1.1))*Math.cos(z*1.9+Math.sin(x*1.3));
+    base.offsetHSL(patch*0.008,0,patch*0.022+Math.min(0.05,(y-LAND_TOP)*0.05));
     const pixel = (Math.floor((z-north)*scale)*cv.width+Math.floor((x-left)*scale))*4;
-    const shore = (mask[pixel] ?? 0)/255;
     inland.push((mask[pixel+3] ?? 0) > 250);
-    base.lerp(shoreline, shore);
-    const strata = Math.sin(y*31 + x*0.68 + Math.sin(z*1.5));
-    base.multiplyScalar(1 + strata*(desert*0.05 + smooth(0.5,2,h)*0.07));
+    base.lerp(shade.set('#f0d79a'), ((mask[pixel] ?? 0)/255)*0.45);
+    // The last cells are the sand of the cliff below, so nobody sees where the mesh ends.
+    base.lerp(shade.set(SAND), smooth(0.02,0.6,(mask[pixel+2] ?? 0)/255));
     colors.push(base.r,base.g,base.b);
   }
   // The mesh edge ends inside the sandy extrusion. The shelf hides its last
@@ -182,7 +201,7 @@ export function relief(slots: Point[], stations: Point[], bumpMap: T.Texture) {
   const map=new T.CanvasTexture(cv);
   map.colorSpace=T.SRGBColorSpace;
   map.anisotropy=8;
-  const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({map,vertexColors:true,bumpMap,bumpScale:0.035,roughness:0.91,envMapIntensity:0.28}));
+  const mesh=new T.Mesh(geo,underClouds(new T.MeshStandardMaterial({map,vertexColors:true,bumpMap,bumpScale:0.05,roughness:0.88,envMapIntensity:0.5})));
   mesh.receiveShadow=true;
   const positions: number[] = [], uv: number[] = [];
   function vertex(v: T.Vector2) { positions.push(v.x, LAND_TOP + 0.025, v.y); uv.push(v.x/5,v.y/5); }
@@ -212,9 +231,9 @@ export function relief(slots: Point[], stations: Point[], bumpMap: T.Texture) {
   waterGeo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   waterGeo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   waterGeo.computeVertexNormals();
-  const surface = new T.Mesh(waterGeo,new T.MeshStandardMaterial({
-    color:'#387e93', roughness:0.16, metalness:0.14, bumpMap, bumpScale:0.018, side:T.DoubleSide,
-  }));
+  const surface = new T.Mesh(waterGeo,underClouds(new T.MeshStandardMaterial({
+    color:'#2f9fb3', roughness:0.16, metalness:0.05, bumpMap, bumpScale:0.018, side:T.DoubleSide,
+  })));
   function crossesRiver(slot: Point & {heading:number}, length:number) {
     const dx=Math.cos(slot.heading), dz=Math.sin(slot.heading);
     return channels.some(points => points.some((b,i) => {

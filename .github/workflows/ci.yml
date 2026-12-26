@@ -14,7 +14,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
-      # Pillar 2: the 3D Board's first download stays under 1 MB gzip.
-      - run: npm run build -w apps/client
+      - run: npm run build
+      # Pillar 2: the first download stays under 1 MB gzip.
       - run: npm run size -w apps/client
+      # Includes whole Games of 2, 3 and 4 Players against the real server in local workerd.
+      - run: npm test

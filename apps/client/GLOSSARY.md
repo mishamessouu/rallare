@@ -41,6 +41,11 @@ The 3D piece that fills a Slot when a Route is claimed. Board's picture of a
 Train piece.
 _Avoid_: car, train
 
+**Landmark**:
+The one Prop that makes a City recognisable, such as the lighthouse or the
+Ferris wheel. Most Cities have none.
+_Avoid_: monument, attraction
+
 **Terrain region**:
 A named area of land with its own ground colour and Props, such as the
 Rockies or the plains.
@@ -48,6 +53,11 @@ _Avoid_: biome, zone
 
 **Claim animation**:
 The Wagons dropping into a Track's Slots one by one after a Claim.
+
+**Journey**:
+A train that runs along a Player's Claimed routes to celebrate, for example
+from one City to the other when a Destination ticket is completed.
+_Avoid_: train ride, victory lap
 
 **Colour symbol**:
 The shape that goes with each Card colour, on the Card and on the Track,
@@ -74,18 +84,18 @@ _Avoid_: route line, ticket line
 The one place that holds every word the Board shows, in each language.
 _Avoid_: strings file, copy, translations
 
-**Hot-seat table**:
-A flat 2D Board on one screen that two to four people pass between Turns.
-_Avoid_: local mode, offline mode
-
-**Cover**:
-The screen between Turns that hides the table until the next Player shows
-it. It names the Player who acts next.
-_Avoid_: curtain, lock screen
-
 **Lit route**:
 A Route that the current Player can claim now with the Train cards in hand.
 _Avoid_: legal route, highlighted route
+
+**Plan**:
+The one Route a Player marks to claim next. Only that Player sees it, and
+the table says which Train cards are still missing.
+_Avoid_: goal, bookmark, target
+
+**Sandbox**:
+A development page that shows the real table on a local Game, with no server.
+_Avoid_: demo, playground
 
 **Tutorial**:
 A short Game on the real Rules, from a fixed Seed, that teaches a first-time

@@ -1,6 +1,6 @@
 // Final scoring: the work behind `score` in game.ts. Implementation, not interface.
 // Pure graph code over each Player's own Claimed routes.
-import type { CityId, FinalScore, GameState, PlayerId, Route } from './types.js';
+import type { CityId, FinalScore, GameState, PlayerId, Route, TicketId } from './types.js';
 
 /** A score before ranking. `holdsLongestLine` decides the tie-break even when the bonus is 0. */
 type Unranked = Omit<FinalScore, 'rank'> & { holdsLongestLine: boolean };
@@ -53,6 +53,21 @@ function beats(a: Unranked, b: Unranked): boolean {
   if (a.total !== b.total) return a.total > b.total;
   if (a.ticketsCompleted.length !== b.ticketsCompleted.length) return a.ticketsCompleted.length > b.ticketsCompleted.length;
   return a.holdsLongestLine && !b.holdsLongestLine;
+}
+
+/** The Longest line of one Player so far, in Route length. */
+export function longestLineOf(state: GameState, player: PlayerId): number {
+  return longestLine(ownRoutes(state, player));
+}
+
+/** The kept Destination tickets of one Player that their own Routes connect now. */
+export function completedTickets(state: GameState, player: PlayerId): TicketId[] {
+  const routes = ownRoutes(state, player);
+  const kept = state.players.find(p => p.id === player)?.tickets ?? [];
+  return kept.filter(id => {
+    const ticket = state.map.tickets.find(t => t.id === id);
+    return ticket !== undefined && connected(routes, ticket.a, ticket.b);
+  });
 }
 
 function ownRoutes(state: GameState, player: PlayerId): Route[] {

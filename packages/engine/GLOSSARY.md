@@ -6,7 +6,7 @@ No people, no network, no pictures. Just the game.
 ## The game
 
 **Game**:
-One match from setup to final scoring.
+One play from setup to the Final score.
 _Avoid_: match, session, round
 
 **Player**:
@@ -15,7 +15,7 @@ _Avoid_: user, seat, participant
 
 **Turn**:
 One Player's single choice: draw Train cards, claim a Route, or draw
-Destination tickets.
+Destination tickets. A Turn takes one or more Actions.
 _Avoid_: move, round
 
 **Final round**:
@@ -41,8 +41,9 @@ The part of the Game state that one Player may see.
 _Avoid_: projection, client state
 
 **Seed**:
-The number that starts a Game's randomness. The same Seed and the same
-Actions give the same Game.
+What starts a Game's randomness. The same Seed and the same Actions give the
+same Game. A real Game has a secret Seed of 128 random bits. Tests and the
+Tutorial use a small whole number.
 
 ## The map
 

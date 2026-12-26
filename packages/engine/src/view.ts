@@ -1,6 +1,8 @@
 // What one Player may see: the work behind `view` in game.ts.
 // Implementation, not interface. Pillar 1: a Player view never holds another
 // Player's hand or tickets, the Deck order, or the random generator state.
+import { minimumKept } from './actions/tickets.js';
+import { completedTickets, longestLineOf } from './score.js';
 import type { GameState, OpponentView, PlayerId, PlayerView } from './types.js';
 
 export function playerView(state: GameState, player: PlayerId): PlayerView {
@@ -35,5 +37,9 @@ export function playerView(state: GameState, player: PlayerId): PlayerView {
     ticketPileSize: state.ticketPile.length,
     claims: { ...state.claims },
     finalTurnsLeft: state.finalTurnsLeft,
+    longestLines: Object.fromEntries(state.players.map(p => [p.id, longestLineOf(state, p.id)])),
+    ticketsCompleted: completedTickets(state, player),
+    keepAtLeast: minimumKept(state, me.pendingTickets),
+    drawsThisTurn: state.drawsThisTurn,
   };
 }

@@ -121,13 +121,39 @@ The target is a four-Player Game in 30 minutes or less.
   we first find out where the time goes in our own Games. The screen can
   remove dead time (`docs/pillars.md`, pillar 5) without a rule change.
 
-The random-play test (milestone M1) measures the median Game length in Turns. Until
-then these are estimates.
+## Measured
+
+Two measurements, both on this Map:
+
+- **Random play** (`packages/engine/test/random-play.test.ts`, 1,000 Games of
+  random legal Actions). Median Game length: 110 Turns with 2 Players, 144
+  with 3, 185 with 4. A Player had no Route to claim at the start of 6% of the Turns.
+- **Sensible play** (the fixed policy in `apps/client/src/local/autoplay.ts`,
+  1,500 Games for each number of Players, run once by hand in December 2026).
+  Every Game ended through the Final round.
+
+| Players | Median Turns | Median score | Median winning margin | Routes claimed | Tickets completed | First Player wins or shares |
+|---|---|---|---|---|---|---|
+| 2 | 75 | 101 | 31 | 26 | 86% | 52% |
+| 3 | 111 | 91 | 20 | 39 | 78% | 39% |
+| 4 | 147 | 91 | 14 | 53 | 82% | 28% |
+
+What we read from it, with 200 of those Games for each number of Players:
+
+- **Pacing.** 147 Turns with four Players is close to the estimate of 140.
+- **No dead City.** The quietest one is Tampa: on a Claimed route in 22% of
+  the Games with 2 Players and 67% with 4. The quietest Route, Buffalo to New
+  York, is claimed in 7% and 28%.
+- **Two Players** meet less: 26 Routes of the 59 they can claim. Fewer
+  Destination tickets or pieces would change the rules, so we keep it.
+- **Long tickets are a gamble.** Up to 13 points, 71% or more are completed.
+  From 17 points it is 36% to 83%, and the 22-point ticket fails more often
+  than not. The policy plans simply, so people should do better. We keep the
+  points at the shortest path, and look again after real Games.
+- No number called for a change to `us.json`.
 
 ## Not measured yet
 
-- How it plays. Nobody has played this Map.
+- How it plays with people, and how many minutes a Game takes.
 - Whether Denver is too strong as the crossing.
-- Whether 1.29 units of Route length for each Train piece is too tight for four
-  Players. The random-play test can show how often a Player finds no Route
-  to claim.
+- The first Player wins a little more than an even share with 3 and 4 Players.

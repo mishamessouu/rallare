@@ -52,7 +52,8 @@ function replace(players: PlayerState[], index: number, player: PlayerState): Pl
   return players.map((p, i) => (i === index ? player : p));
 }
 
-function minimumKept(state: GameState, pending: TicketId[]): number {
+/** How many of these pending tickets must be kept: never more than there are. */
+export function minimumKept(state: GameState, pending: TicketId[]): number {
   const rules = state.phase === 'choosingTickets' ? state.rules.startingTickets : state.rules.ticketDraw;
   return Math.min(rules.keepAtLeast, pending.length);
 }

@@ -5,33 +5,20 @@
 // it through the real Rules, so the script cannot teach a rule the engine does
 // not enforce. The 3D Board can run the same script with its own pictures.
 //
-// The Seed and the Actions belong together. If the rules numbers, the Map, the
-// deal, or the autoplay policy change, the walk test (test/tutorial.test.ts)
-// fails and names the step. To find a new Seed, try Seeds in order with the
-// same plan: the learner goes first, the Market shows a Wild card before and
-// after the first card, a Wild card is there on the second Turn, the learner
-// can then pay for a coloured Route with Wild cards, the other Player can pay
-// for one Route of a Double route, the learner a grey Route; and after
-// skipping ahead, the learner starts the Final round and ends with at least
-// one finished and one unfinished Destination ticket. Eight Seeds below 230
-// fit (2026-11-30); 183 is the one where the learner starts the Final round.
-import type { Action, Card, Phase, PlayerId, RouteId, RuleErrorCode, TicketId } from '@rallare/engine';
+// The Seed and the Actions belong together. If the rules numbers, the Map or
+// the deal change, the walk test (test/tutorial.test.ts) fails and names the
+// step. Then look for a new Seed with the same story: the Market shows a Wild
+// card on both of the first Turns, the first Route takes a Wild card, the second
+// one finishes a Destination ticket, and the very last Claim finishes the
+// other ticket and wins a Game the learner was losing. Of the first 24,000
+// Seeds (2026-12-26) only 11031 tells it.
+import type { Action, Card, Hand, Phase, PlayerId, RouteId, RuleErrorCode, TicketId } from '@rallare/engine';
 import type { TUTORIAL_TEXT } from '../words.js';
 
 export type TutorialStepId = keyof typeof TUTORIAL_TEXT;
 
-/** A part of the table that a step lights up. */
-export type Highlight =
-  | { kind: 'market'; index?: number }
-  | { kind: 'deck' }
-  | { kind: 'hand' }
-  | { kind: 'pieces' }
-  | { kind: 'tickets' }
-  | { kind: 'ticketPile' }
-  | { kind: 'players' }
-  | { kind: 'log' }
-  | { kind: 'route'; route: RouteId }
-  | { kind: 'scores' };
+/** A part of the table that a Next step points at. A step with an Action points at what the Action needs. */
+export type Highlight = 'tickets' | 'players' | 'ticketPile';
 
 /** A fact about the Game state that must hold. "Since the step started" compares with the state before the step. */
 export type Check =
@@ -47,9 +34,9 @@ export type Check =
   | { kind: 'claimScored'; player: PlayerId; route: RouteId }
   | { kind: 'pendingTickets'; player: PlayerId; n: number }
   | { kind: 'keptTickets'; player: PlayerId; ids: TicketId[] }
+  /** The kept Destination tickets the Player has connected so far. */
+  | { kind: 'completed'; player: PlayerId; tickets: TicketId[] }
   | { kind: 'piecesLeft'; player: PlayerId; n: number }
-  /** The Player cannot pay for any Route now. */
-  | { kind: 'cannotClaim'; player: PlayerId }
   /** The Final score: this Player completed and failed these tickets, and holds the Longest line. */
   | { kind: 'finalScore'; player: PlayerId; completed: TicketId[]; failed: TicketId[]; longestLine: boolean; rank: number };
 
@@ -59,26 +46,21 @@ export type StepDo =
   | { kind: 'next' }
   /** The learner takes exactly this Action on the table. */
   | { kind: 'act'; action: Action }
-  /** The table plays this many Actions for both Players with the autoplay policy, on Next. */
-  | { kind: 'skipAhead'; actions: number };
-
-/** Turns of the other Players that follow a step at once. */
-export type Then =
-  /** The other Players play with the autoplay policy until it is the learner's Turn again, or the Game ends. */
-  | { kind: 'othersPlay' }
-  | { kind: 'actions'; actions: { player: PlayerId; action: Action }[] };
+  /** On Next, the table plays the middle of the Game for both Players. */
+  | { kind: 'skipAhead'; actions: Action[] };
 
 export interface TutorialStep {
   id: TutorialStepId;
   do: StepDo;
-  highlight?: Highlight[];
+  highlight?: Highlight;
+  /** The Destination ticket this step talks about. */
+  ticket?: TicketId;
   /** Checks that hold when the step starts. */
   pre?: Check[];
   /** Checks that hold after the step's own Action, before `then`. */
   post?: Check[];
-  then?: Then;
-  /** Game facts the words need beyond the step's own Action and Routes. */
-  facts?: ('piecesLeft' | 'scores')[];
+  /** What the other Player does right after this step. */
+  then?: Action[];
 }
 
 export interface TutorialScript {
@@ -92,122 +74,101 @@ export interface TutorialScript {
 const YOU = 'you';
 const BO = 'bo';
 
+/** The middle of the Game, Turn by Turn for both Players: a recording, so it plays the same for ever. */
+const MIDDLE = `
+  market 1, market 1, deck, deck, deck, deck, r70 2 blue 1 wild, r6 2 purple 1 wild, deck, deck, deck,
+  deck, r66 2 yellow, deck, deck, deck, deck, r11 2 red, deck, deck, r19 2 black, deck, deck, deck,
+  deck, r2 4 blue, deck, deck, deck, deck, r32 2 yellow, deck, deck, deck, deck, r36 2 orange,
+  r20 3 white, deck, deck, deck, deck, r42 2 yellow, r15 4 purple, deck, deck, deck, deck,
+  r12 2 red 1 wild, deck, deck, deck, deck, r40 2 white, deck, deck, deck, deck, r44 2 white,
+  r13 3 green, deck, deck, deck, deck, r34 2 black 1 wild, deck, deck, deck, deck, r29 3 black 1 wild,
+  r47 2 blue 1 wild, deck, deck, deck, deck, deck, deck, deck, deck, r25 3 green 1 wild, r50 2 black,
+  deck, deck, deck, deck, deck, deck, r4 2 yellow 1 wild, r37 2 red 2 wild, deck, deck, deck, deck,
+  r21 3 orange, deck, deck, deck, deck, r51 2 yellow, deck, deck, deck, deck, r54 2 green,
+  r56 2 purple, deck, deck, deck, deck, r48 3 white, r52 2 blue, deck, deck, deck, deck
+`;
+
+/** Reads Actions written short: "deck", "market 2", or "r71 1 red 1 wild" for a Claim and its payment. */
+function moves(text: string): Action[] {
+  return text.trim().split(/,\s*/).map((move) => {
+    const [what = '', ...rest] = move.split(' ');
+    if (what === 'deck') return { type: 'drawDeck' };
+    if (what === 'market') return { type: 'drawMarket', index: Number(rest[0]) };
+    const cards: Partial<Hand> = {};
+    for (let i = 0; i < rest.length; i += 2) cards[rest[i + 1] as Card] = Number(rest[i]);
+    return { type: 'claimRoute', routeId: what, cards };
+  });
+}
+
 export const TUTORIAL: TutorialScript = {
-  seed: 183,
+  seed: 11031,
   seats: [YOU, BO],
   learner: YOU,
   steps: [
     { id: 'welcome', do: { kind: 'next' } },
-    { id: 'goal', do: { kind: 'next' }, highlight: [{ kind: 'players' }] },
-    { id: 'pieces', do: { kind: 'next' }, highlight: [{ kind: 'hand' }, { kind: 'pieces' }] },
-    { id: 'cards', do: { kind: 'next' }, highlight: [{ kind: 'market' }, { kind: 'deck' }] },
     {
-      id: 'startingTickets',
-      do: { kind: 'act', action: { type: 'keepTickets', ticketIds: ['t2', 't18'] } },
-      highlight: [{ kind: 'tickets' }],
+      id: 'keepTickets',
+      do: { kind: 'act', action: { type: 'keepTickets', ticketIds: ['t1', 't17'] } },
       pre: [{ kind: 'phase', is: 'choosingTickets' }, { kind: 'pendingTickets', player: YOU, n: 3 }],
-      post: [{ kind: 'keptTickets', player: YOU, ids: ['t2', 't18'] }],
-      then: { kind: 'actions', actions: [{ player: BO, action: { type: 'keepTickets', ticketIds: ['t4', 't14'] } }] },
-    },
-    {
-      id: 'turn', do: { kind: 'next' },
-      pre: [{ kind: 'phase', is: 'playing' }, { kind: 'turnOf', player: YOU }],
+      post: [{ kind: 'keptTickets', player: YOU, ids: ['t1', 't17'] }],
+      then: [{ type: 'keepTickets', ticketIds: ['t10', 't15'] }],
     },
     {
       id: 'drawMarket',
-      do: { kind: 'act', action: { type: 'drawMarket', index: 0 } },
-      highlight: [{ kind: 'market', index: 0 }],
-      pre: [{ kind: 'marketHas', card: 'wild' }],
-      post: [{ kind: 'handGained', player: YOU, card: 'purple', n: 1 }, { kind: 'marketFull' }, { kind: 'turnOf', player: YOU }],
+      do: { kind: 'act', action: { type: 'drawMarket', index: 2 } },
+      pre: [{ kind: 'phase', is: 'playing' }, { kind: 'turnOf', player: YOU }, { kind: 'marketHas', card: 'red' }],
+      post: [{ kind: 'handGained', player: YOU, card: 'red', n: 1 }, { kind: 'marketFull' }, { kind: 'turnOf', player: YOU }],
     },
     {
       id: 'secondCard',
       do: { kind: 'act', action: { type: 'drawDeck' } },
-      highlight: [{ kind: 'deck' }],
-      pre: [
-        { kind: 'marketHas', card: 'wild' },
-        { kind: 'refuses', player: YOU, action: { type: 'drawMarket', index: 0 }, code: 'wildAsSecondCard' },
-      ],
+      pre: [{ kind: 'refuses', player: YOU, action: { type: 'drawMarket', index: 1 }, code: 'wildAsSecondCard' }],
       post: [{ kind: 'turnOf', player: BO }],
-      then: { kind: 'othersPlay' },
+      then: moves('r1 1 red'),
     },
     {
       id: 'wildCard',
-      do: { kind: 'act', action: { type: 'drawMarket', index: 0 } },
-      highlight: [{ kind: 'market', index: 0 }, { kind: 'log' }],
-      pre: [{ kind: 'turnOf', player: YOU }],
+      do: { kind: 'act', action: { type: 'drawMarket', index: 1 } },
+      pre: [{ kind: 'turnOf', player: YOU }, { kind: 'marketHas', card: 'wild' }],
       post: [{ kind: 'handGained', player: YOU, card: 'wild', n: 1 }, { kind: 'turnOf', player: BO }],
-      then: { kind: 'othersPlay' },
+      then: moves('r9 1 yellow'),
     },
-    { id: 'claimIntro', do: { kind: 'next' }, highlight: [{ kind: 'route', route: 'r37' }, { kind: 'hand' }] },
     {
       id: 'claim',
-      do: { kind: 'act', action: { type: 'claimRoute', routeId: 'r37', cards: { red: 2, wild: 2 } } },
-      highlight: [{ kind: 'route', route: 'r37' }],
-      post: [{ kind: 'claimScored', player: YOU, route: 'r37' }, { kind: 'turnOf', player: BO }],
-      then: { kind: 'actions', actions: [{ player: BO, action: { type: 'claimRoute', routeId: 'r10', cards: { orange: 2 } } }] },
-    },
-    {
-      id: 'doubleRoute', do: { kind: 'next' },
-      highlight: [{ kind: 'route', route: 'r10' }, { kind: 'route', route: 'r11' }],
-      pre: [
-        { kind: 'turnOf', player: YOU },
-        { kind: 'refuses', player: YOU, action: { type: 'claimRoute', routeId: 'r11', cards: { purple: 2 } }, code: 'doubleRouteClosed' },
-      ],
-    },
-    {
-      id: 'greyRoute',
-      do: { kind: 'act', action: { type: 'claimRoute', routeId: 'r19', cards: { purple: 2 } } },
-      highlight: [{ kind: 'route', route: 'r19' }],
-      post: [{ kind: 'claimScored', player: YOU, route: 'r19' }],
-      then: { kind: 'othersPlay' },
-    },
-    {
-      id: 'drawTickets',
-      do: { kind: 'act', action: { type: 'drawTickets' } },
-      highlight: [{ kind: 'ticketPile' }],
+      do: { kind: 'act', action: { type: 'claimRoute', routeId: 'r71', cards: { red: 1, wild: 1 } } },
       pre: [{ kind: 'turnOf', player: YOU }],
-      post: [{ kind: 'pendingTickets', player: YOU, n: 3 }],
+      post: [{ kind: 'claimScored', player: YOU, route: 'r71' }, { kind: 'turnOf', player: BO }],
+      then: moves('market 0, market 0'),
     },
     {
-      id: 'keepTickets',
-      do: { kind: 'act', action: { type: 'keepTickets', ticketIds: ['t12'] } },
-      highlight: [{ kind: 'tickets' }],
-      post: [{ kind: 'keptTickets', player: YOU, ids: ['t2', 't18', 't12'] }, { kind: 'turnOf', player: BO }],
-      then: { kind: 'othersPlay' },
+      id: 'finishTicket',
+      ticket: 't1',
+      do: { kind: 'act', action: { type: 'claimRoute', routeId: 'r74', cards: { green: 2 } } },
+      pre: [{ kind: 'turnOf', player: YOU }, { kind: 'completed', player: YOU, tickets: [] }],
+      post: [{ kind: 'claimScored', player: YOU, route: 'r74' }, { kind: 'completed', player: YOU, tickets: ['t1'] }],
     },
-    { id: 'marketReset', do: { kind: 'next' }, highlight: [{ kind: 'market' }] },
+    { id: 'ticketDone', ticket: 't1', do: { kind: 'next' }, highlight: 'tickets' },
+    { id: 'longestLine', do: { kind: 'next' }, highlight: 'players' },
     {
-      id: 'skipAhead', do: { kind: 'skipAhead', actions: 111 },
+      id: 'skipAhead', do: { kind: 'skipAhead', actions: moves(MIDDLE) }, highlight: 'ticketPile',
       post: [{ kind: 'phase', is: 'playing' }, { kind: 'turnOf', player: YOU }, { kind: 'piecesLeft', player: YOU, n: 4 }],
     },
     {
-      id: 'finalTrigger',
-      facts: ['piecesLeft'],
-      do: { kind: 'act', action: { type: 'claimRoute', routeId: 'r71', cards: { red: 1, wild: 1 } } },
-      highlight: [{ kind: 'route', route: 'r71' }, { kind: 'pieces' }],
+      id: 'finalRound',
+      do: { kind: 'act', action: { type: 'claimRoute', routeId: 'r60', cards: { blue: 2 } } },
       post: [{ kind: 'phase', is: 'finalRound' }, { kind: 'piecesLeft', player: YOU, n: 2 }, { kind: 'turnOf', player: BO }],
-      then: { kind: 'othersPlay' },
+      then: moves('r49 2 black 2 wild'),
     },
     {
       id: 'lastTurn',
-      facts: ['piecesLeft'],
-      do: { kind: 'act', action: { type: 'drawDeck' } },
-      highlight: [{ kind: 'deck' }, { kind: 'log' }],
-      pre: [{ kind: 'phase', is: 'finalRound' }, { kind: 'turnOf', player: YOU }, { kind: 'cannotClaim', player: YOU }],
-    },
-    {
-      id: 'lastCard',
-      do: { kind: 'act', action: { type: 'drawDeck' } },
-      highlight: [{ kind: 'deck' }],
+      ticket: 't17',
+      do: { kind: 'act', action: { type: 'claimRoute', routeId: 'r65', cards: { red: 2 } } },
+      pre: [{ kind: 'phase', is: 'finalRound' }, { kind: 'turnOf', player: YOU }, { kind: 'completed', player: YOU, tickets: ['t1'] }],
       post: [{ kind: 'phase', is: 'ended' }],
     },
     {
-      id: 'scores', do: { kind: 'next' }, facts: ['scores'],
-      highlight: [{ kind: 'scores' }],
-      pre: [{ kind: 'finalScore', player: YOU, completed: ['t2', 't12'], failed: ['t18'], longestLine: true, rank: 1 }],
+      id: 'scores', do: { kind: 'next' },
+      pre: [{ kind: 'finalScore', player: YOU, completed: ['t1', 't17'], failed: [], longestLine: true, rank: 1 }],
     },
-    { id: 'tips', do: { kind: 'next' } },
-    { id: 'done', do: { kind: 'next' } },
   ],
 };

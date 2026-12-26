@@ -16,7 +16,8 @@ thing can have a different word in each context, and that is on purpose.
 
 - **Rooms → Rules**: a Room holds one Game and calls the Rules interface
   (`setup`, `apply`, `view`, `legalActions`, `score`). Rooms never decides a
-  rule. A Seat in Rooms becomes a Player in Rules when the Game starts.
+  rule. `apply` refuses a malformed Action with `invalidAction`, so Rooms may
+  pass an Action through unchecked. A Seat in Rooms becomes a Player in Rules when the Game starts.
 - **Rooms → Board**: Rooms sends each person their own Player view and the
   public Game events. Board sends Actions back. The message shapes are in
   `apps/server/PROTOCOL.md`.

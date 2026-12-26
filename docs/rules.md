@@ -9,7 +9,7 @@ first, learn what is fun, and add our own twists later. Numbers marked
 - Two to four players. Each player gets **45 train pieces** *(tunable)*.
 - The deck has **12 train cards of each of 8 colours** (red, orange, yellow,
   green, blue, purple, black, white) and **14 wild cards** *(tunable)*.
-  Shuffle it with the game's seed.
+  Shuffle it with the Game's secret Seed.
 - Deal **4 train cards** to each player.
 - Turn **5 cards** face up to make the market.
 - Deal **3 destination tickets** to each player. Each player keeps at least

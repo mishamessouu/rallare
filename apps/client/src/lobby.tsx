@@ -1,288 +1,282 @@
-// The Claytable Room screens before the Game starts: Join screen (for friends
-// opening the single Join link), the Lobby (copy link, pick name & colour,
-// Ready, quick-start rules & 5-min tutorial, Host starts), and the Gone screen.
-import { useEffect, useState } from 'react';
-import type { GoneReason, LobbyErrorCode, LobbyState, RoomLink } from './table-state.js';
-import { joinLink, NAME_MAX, room2dPath } from './room-link.js';
-import { Logo } from './hud.js';
+// The Room before its Game: the Join screen for a friend with the link, the
+// Lobby with its four Seats, and the screens for a Room you cannot be in.
+// The live Board stands behind all of them (main.tsx).
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import type { GoneReason, LobbyErrorCode, LobbySeat, LobbyState, RoomLink } from './table-state.js';
+import { TrainIcon, Wordmark } from './brand.js';
+import { joinLink, loadName, NAME_MAX, saveName } from './room-link.js';
 import { t } from './messages.js';
+import { sound } from './sound.js';
+import './home.css';
+import './lobby.css';
 
-export function JoinScreen({ room, lobby, error, onOpenRules }: {
+interface ScreenProps {
   room: RoomLink;
   lobby: LobbyState;
   error: LobbyErrorCode | null;
   onOpenRules: () => void;
-}) {
-  const [name, setName] = useState('');
-  useEffect(() => {
-    document.body.dataset.screen = 'join';
-    document.title = t.tab(t.tabLobby(lobby.code), t.game);
-  }, [lobby.code]);
+}
 
-  const submit = (e: React.FormEvent) => {
+function useScreen(name: string, title: string) {
+  useEffect(() => {
+    document.body.dataset.screen = name;
+    document.title = t.tab(title, t.game);
+  }, [name, title]);
+}
+
+function Learn({ onOpenRules }: { onOpenRules: () => void }) {
+  return (
+    <nav className="lobby-learn">
+      <a href="/tutorial" target="_blank" rel="noopener" data-learn>{t.learnLink}</a>
+      <button type="button" data-action="rules" onClick={onOpenRules}>{t.rulesButton}</button>
+    </nav>
+  );
+}
+
+export function JoinScreen({ room, lobby, error, onOpenRules }: ScreenProps) {
+  const [name, setName] = useState(loadName);
+  const [missing, setMissing] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const host = lobby.seats.find((s) => s.id === lobby.host);
+  const full = lobby.seats.length >= lobby.maxSeats;
+  useScreen('join', t.tabLobby(lobby.code));
+
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
-    room.sendLobby({ type: 'join', name: name.trim() });
+    const clean = name.trim();
+    if (!clean) { setMissing(true); input.current?.focus(); return; }
+    saveName(clean);
+    sound.play('click');
+    room.sendLobby({ type: 'join', name: clean });
   };
 
   return (
-    <div className="lobby-shell">
-      <div className="panel lobby-card">
-        <div className="lobby-brand">
-          <div className="logo"><Logo /></div>
-          <div>
-            <small>{t.look}</small>
-            <h1>{t.roomTitle(lobby.code)}</h1>
-          </div>
-          <span className="seat-pill">{t.seatCount(lobby.seats.length, lobby.maxSeats)}</span>
-        </div>
-
-        <p className="lobby-sub">{t.joinSubtitle}</p>
+    <main className="lobby small">
+      <a className="lobby-mark" href="/"><Wordmark /></a>
+      <section className="lobby-sheet join">
         {lobby.seats.length > 0 ? (
-          <p className="lobby-present">{t.alreadyInRoom(t.and(lobby.seats.map((s) => s.name)))}</p>
+          <div className="join-trains" aria-hidden="true">
+            {lobby.seats.map((s) => <TrainIcon key={s.id} color={s.color} />)}
+          </div>
         ) : null}
-
-        <div className="learn-banner">
-          <div>
-            <strong>{t.learnBannerTitle}</strong>
-            <p>{t.learnBannerBody}</p>
-          </div>
-          <div className="learn-actions">
-            <a className="tutorial-cta" href="tutorial" target="_blank" rel="noopener noreferrer" data-learn>{t.learnButton}</a>
-            <button type="button" className="ghost small" onClick={onOpenRules}>{t.rulesButton}</button>
-          </div>
-        </div>
-
-        <form className="join-form" onSubmit={submit}>
-          <label className="field">
-            <span>{t.yourName}</span>
+        <h1>{full ? t.joinFullTitle : host ? t.joinTitle(host.name) : t.joinTitleEmpty}</h1>
+        {lobby.seats.length > 1 ? <p>{t.alreadyInRoom(t.and(lobby.seats.map((s) => s.name)), true)}</p> : null}
+        {full ? (
+          <>
+            <p>{t.joinFullText}</p>
+            <a className="clay-button" href="/">{t.createRoom}</a>
+          </>
+        ) : (
+          <form onSubmit={submit}>
+            <label htmlFor="join-name">{t.yourName}</label>
             <input
-              type="text"
+              id="join-name"
+              ref={input}
               data-join-name
+              className={missing ? 'wrong' : ''}
               value={name}
               maxLength={NAME_MAX}
               placeholder={t.namePlaceholder}
+              autoComplete="nickname"
+              spellCheck={false}
               autoFocus
-              required
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => { setName(e.target.value); setMissing(false); }}
             />
-          </label>
-          <button type="submit" className="primary big" data-action="join">{t.joinRoom}</button>
-        </form>
+            <button type="submit" className="clay-button" data-action="join">{t.joinRoom}</button>
+            {missing ? <p className="lobby-error" role="alert">{t.needName}</p> : null}
+          </form>
+        )}
+        {error ? <p className="lobby-error" role="alert" data-error>{t.lobbyErrors[error]}</p> : null}
+      </section>
+      <Learn onOpenRules={onOpenRules} />
+    </main>
+  );
+}
 
-        {error ? <p className="alert" role="alert" data-error>{t.lobbyErrors[error]}</p> : null}
+export function LobbyScreen({ room, lobby, error, onOpenRules }: ScreenProps) {
+  const { seats } = lobby;
+  const me = seats.find((s) => s.id === lobby.you);
+  const isHost = lobby.you === lobby.host;
+  const waiting = seats.filter((s) => !s.ready).map((s) => s.name);
+  const enough = seats.length >= lobby.minPlayers;
+  const allReady = enough && waiting.length === 0;
+  useScreen('lobby', t.tabLobby(lobby.code));
 
-        <div className="lobby-links">
-          <a className="subtle-link" href={`/${room2dPath(lobby.code)}`}>{t.board2d}</a>
-        </div>
+  // A friend who sits down is an event: a sound here, and their train rolls in (lobby.css).
+  const taken = useRef(seats.length);
+  useEffect(() => {
+    if (seats.length > taken.current) sound.play('join');
+    taken.current = seats.length;
+  }, [seats.length]);
+
+  const status = !enough ? t.lobbyNeedPlayers
+    : me && !me.ready ? t.lobbyGetReady
+      : waiting.length > 0 ? t.lobbyWaitingReady(t.and(waiting))
+        : isHost ? t.lobbyAllReady
+          : t.lobbyWaitingHost(seats.find((s) => s.id === lobby.host)?.name ?? t.hostBadge);
+  const startLabel = !enough ? t.startNeedPlayers : waiting.length > 0 ? t.startNeedReady(t.and(waiting)) : t.startGame;
+
+  return (
+    <main className="lobby">
+      <header className="lobby-top">
+        <a className="lobby-mark" href="/"><Wordmark /></a>
+        <Learn onOpenRules={onOpenRules} />
+      </header>
+      <section className="lobby-sheet">
+        <Invite code={lobby.code} />
+        <ul className="lobby-seats">
+          {Array.from({ length: lobby.maxSeats }, (_, i) => {
+            const seat = seats[i];
+            return seat
+              ? <Plate key={seat.id} seat={seat} mine={seat.id === lobby.you} host={seat.id === lobby.host} canClear={isHost && seat.id !== lobby.you} room={room} />
+              : <li key={`open-${i}`} className="lobby-seat open"><TrainIcon ghost color="" /><strong>{t.openSeat}</strong></li>;
+          })}
+        </ul>
+        {me ? <Colors lobby={lobby} me={me} room={room} /> : null}
+        {error ? <p className="lobby-error" role="alert" data-error>{t.lobbyErrors[error]}</p> : null}
+        <footer className="lobby-go">
+          <p data-lobby-status aria-live="polite">{status}</p>
+          {isHost ? null : <button type="button" className="clay-button quiet" data-action="leave" onClick={() => room.sendLobby({ type: 'leave' })}>{t.leaveRoom}</button>}
+          {me && !(isHost && me.ready) ? (
+            <button
+              type="button"
+              className={`clay-button ${me.ready ? 'quiet' : 'green'}`}
+              data-action="ready"
+              onClick={() => { sound.play('click'); room.sendLobby({ type: 'ready', ready: !me.ready }); }}
+            >
+              {me.ready ? t.notReadyYet : t.markReady}
+            </button>
+          ) : null}
+          {isHost ? (
+            <button type="button" className={`clay-button start${allReady ? ' go' : ''}`} data-action="start" disabled={!allReady} onClick={() => room.sendLobby({ type: 'start' })}>
+              {startLabel}
+            </button>
+          ) : null}
+        </footer>
+      </section>
+    </main>
+  );
+}
+
+/** The one way to bring friends: the Join link. A phone opens its own share sheet, a computer copies. */
+function Invite({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const link = joinLink(code);
+  const share = typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+    } catch {
+      // No clipboard here: select the link, so the person can copy it.
+      field.current?.select();
+      if (!document.execCommand('copy')) return;
+    }
+    sound.play('click');
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2400);
+  };
+
+  return (
+    <div className="lobby-invite">
+      <div className="lobby-invite-words">
+        <h1>{t.inviteTitle}</h1>
+        <p>{t.inviteHint} <b data-room-code>{code}</b></p>
       </div>
+      <input ref={field} readOnly value={link} data-join-link aria-label={t.inviteTitle} onFocus={(e) => e.currentTarget.select()} />
+      {share ? (
+        <button type="button" className="clay-button" data-action="share" onClick={() => void navigator.share({ title: t.pageTitle, text: t.shareText, url: link }).catch(() => {})}>{t.shareLink}</button>
+      ) : null}
+      <button type="button" className={`clay-button${copied ? ' green' : share ? ' quiet' : ''}`} data-action="copy" onClick={() => void copy()}>
+        {copied ? t.copiedLink : t.copyLink}
+      </button>
     </div>
   );
 }
 
-export function LobbyScreen({ room, lobby, error, onOpenRules }: {
-  room: RoomLink;
-  lobby: LobbyState;
-  error: LobbyErrorCode | null;
-  onOpenRules: () => void;
-}) {
-  const me = lobby.seats.find((s) => s.id === lobby.you);
-  const isHost = lobby.you === lobby.host;
-  const hostSeat = lobby.seats.find((s) => s.id === lobby.host);
-  const [name, setName] = useState(me?.name ?? '');
-  const [copied, setCopied] = useState(false);
-  const link = joinLink(lobby.code);
-
-  useEffect(() => {
-    if (me) setName(me.name);
-  }, [me?.name]);
-
-  useEffect(() => {
-    document.body.dataset.screen = 'lobby';
-    document.title = t.tab(t.tabLobby(lobby.code), t.game);
-  }, [lobby.code]);
-
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(link); } catch { /* clipboard unavailable */ }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2600);
-  };
-
-  const unready = lobby.seats.filter((s) => !s.ready).map((s) => s.name);
-  const canStart = isHost && lobby.seats.length >= lobby.minPlayers && unready.length === 0;
-  const statusLine = lobby.seats.length < lobby.minPlayers
-    ? t.lobbyNeedPlayers(lobby.minPlayers)
-    : !me?.ready
-      ? t.lobbyGetReady
-      : unready.length > 0
-        ? t.lobbyWaitingReady(t.and(unready))
-        : isHost
-          ? t.lobbyAllReady
-          : t.lobbyWaitingHost(hostSeat?.name ?? t.hostBadge);
-
-  const openCount = Math.max(0, lobby.maxSeats - lobby.seats.length);
-
+function Plate({ seat, mine, host, canClear, room }: { seat: LobbySeat; mine: boolean; host: boolean; canClear: boolean; room: RoomLink }) {
+  const state = !seat.connected ? 'away' : seat.ready ? 'ready' : 'waiting';
   return (
-    <div className="lobby-shell" style={{ ['--player' as string]: me?.color ?? '#2f7d73' }}>
-      <div className="panel lobby-card wide">
-        <div className="lobby-brand">
-          <div className="logo"><Logo /></div>
-          <div>
-            <small>{t.look}</small>
-            <h1>{t.roomTitle(lobby.code)}</h1>
-          </div>
-          <span className="seat-pill">{t.seatCount(lobby.seats.length, lobby.maxSeats)}</span>
-          <div className="lobby-head-actions">
-            <button type="button" className="ghost small" data-action="rules" onClick={onOpenRules}>{t.rulesButton}</button>
-            <a className="ghost small link-btn" href="tutorial" target="_blank" rel="noopener noreferrer" data-learn>{t.learnButton}</a>
-          </div>
-        </div>
+    <li className={`lobby-seat ${state}${mine ? ' mine' : ''}`} style={{ '--seat': seat.color } as CSSProperties} data-lobby-seat={seat.id}>
+      {/* A new colour is a new train: it rolls in again. */}
+      <TrainIcon key={seat.color} color={seat.color} />
+      {mine ? <MyName name={seat.name} room={room} /> : <strong className="lobby-seat-name">{seat.name}</strong>}
+      <span className="lobby-seat-tags">
+        {mine ? <span>{t.youBadge}</span> : null}
+        {host ? <span>{t.hostBadge}</span> : null}
+        <span className="lobby-seat-state">{state === 'away' ? t.awayBadge : state === 'ready' ? t.readyBadge : t.notReadyBadge}</span>
+      </span>
+      {canClear ? (
+        <button type="button" className="lobby-seat-clear" data-remove={seat.id} title={t.removeSeat(seat.name)} aria-label={t.removeSeat(seat.name)} onClick={() => room.sendLobby({ type: 'remove', seat: seat.id })}>
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg>
+        </button>
+      ) : null}
+    </li>
+  );
+}
 
-        <div className="invite-box">
-          <div className="invite-row">
-            <input type="text" readOnly value={link} data-join-link onFocus={(e) => e.currentTarget.select()} />
-            <button type="button" className="primary" data-action="copy" onClick={() => void copy()}>
-              {copied ? t.copiedLink : t.copyLink}
-            </button>
-          </div>
-          <p className="hint">{t.inviteHint}</p>
-        </div>
+/** Your own name is a field on your plate: type, then Enter or click away. */
+function MyName({ name, room }: { name: string; room: RoomLink }) {
+  const [draft, setDraft] = useState(name);
+  useEffect(() => setDraft(name), [name]);
+  const save = () => {
+    const clean = draft.trim();
+    if (!clean) { setDraft(name); return; }
+    if (clean === name) return;
+    saveName(clean);
+    room.sendLobby({ type: 'name', name: clean });
+  };
+  return (
+    <form className="lobby-seat-name" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); }}>
+      <input data-my-name aria-label={t.yourName} value={draft} maxLength={NAME_MAX} spellCheck={false} onChange={(e) => setDraft(e.target.value)} onBlur={save} />
+    </form>
+  );
+}
 
-        <div className="lobby-grid">
-          <div className="lobby-col">
-            <ul className="seats-list">
-              {lobby.seats.map((seat) => {
-                const mine = seat.id === lobby.you;
-                return (
-                  <li key={seat.id} className={`seat-row${mine ? ' mine' : ''}${seat.ready ? ' ready' : ''}`} style={{ ['--seat' as string]: seat.color }} data-lobby-seat={seat.id}>
-                    <span className="seat-swatch" style={{ background: seat.color }} />
-                    <span className="seat-name">
-                      {seat.name}
-                      {mine ? <small> ({t.youBadge})</small> : null}
-                    </span>
-                    {seat.id === lobby.host ? <span className="host-tag">{t.hostBadge}</span> : null}
-                    <span className={`online${seat.connected ? ' on' : ''}`} title={seat.connected ? t.connected : t.notConnectedSeat} />
-                    <span className="ready-pill">{seat.ready ? t.readyBadge : t.notReadyBadge}</span>
-                    {isHost && !mine ? (
-                      <button type="button" className="ghost tiny" data-remove={seat.id} onClick={() => room.sendLobby({ type: 'remove', seat: seat.id })}>
-                        {t.removeSeat}
-                      </button>
-                    ) : null}
-                  </li>
-                );
-              })}
-              {Array.from({ length: openCount }, (_, i) => (
-                <li key={`open-${i}`} className="seat-row empty">
-                  <span className="seat-swatch empty" />
-                  <span className="seat-name">{t.openSeat}</span>
-                </li>
-              ))}
-            </ul>
-
-            {me ? (
-              <div className="me-controls">
-                <form className="rename-row" onSubmit={(e) => { e.preventDefault(); if (name.trim() && name.trim() !== me.name) room.sendLobby({ type: 'name', name: name.trim() }); }}>
-                  <label className="field">
-                    <span>{t.yourName}</span>
-                    <input type="text" data-my-name value={name} maxLength={NAME_MAX} onChange={(e) => setName(e.target.value)} />
-                  </label>
-                  <button type="submit" className="ghost" disabled={!name.trim() || name.trim() === me.name}>{t.saveName}</button>
-                </form>
-
-                <div className="color-picker">
-                  <span className="field-label">{t.chooseColor}</span>
-                  <div className="swatches">
-                    {lobby.colors.map((hex) => {
-                      const holder = lobby.seats.find((s) => s.color === hex);
-                      const mine = holder?.id === me.id;
-                      const taken = Boolean(holder && !mine);
-                      return (
-                        <button
-                          key={hex}
-                          type="button"
-                          data-color={hex}
-                          className={`swatch-btn${mine ? ' chosen' : ''}`}
-                          disabled={taken}
-                          title={taken ? t.colorTaken(holder!.name) : t.playerColors[hex] ?? hex}
-                          onClick={() => room.sendLobby({ type: 'color', color: hex })}
-                        >
-                          <span className="swatch-dot" style={{ background: hex }} />
-                          <span>{t.playerColors[hex] ?? hex}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            ) : null}
-          </div>
-
-          <aside className="quick-start">
-            <h2>{t.quickStartTitle}</h2>
-            <ol>
-              {t.quickStartSteps.map((step) => <li key={step}>{step}</li>)}
-            </ol>
-            <div className="quick-start-actions">
-              <a className="tutorial-cta" href="tutorial" target="_blank" rel="noopener noreferrer">{t.learnButton}</a>
-              <button type="button" className="ghost small" onClick={onOpenRules}>{t.rulesButton}</button>
-            </div>
-          </aside>
-        </div>
-
-        {error ? <p className="alert" role="alert" data-error>{t.lobbyErrors[error]}</p> : null}
-
-        <div className="lobby-footer">
-          <p className="lobby-status" data-lobby-status>{statusLine}</p>
-          <div className="lobby-actions">
-            {!isHost ? (
-              <button type="button" className="ghost" data-action="leave" onClick={() => room.sendLobby({ type: 'leave' })}>{t.leaveRoom}</button>
-            ) : null}
-            {me ? (
-              <button
-                type="button"
-                className={me.ready ? 'ghost ready-on' : 'primary'}
-                data-action="ready"
-                onClick={() => room.sendLobby({ type: 'ready', ready: !me.ready })}
-              >
-                {me.ready ? t.readyDone : t.markReady}
-              </button>
-            ) : null}
-            {isHost ? (
-              <button
-                type="button"
-                className="primary start-btn"
-                data-action="start"
-                disabled={!canStart}
-                onClick={() => room.sendLobby({ type: 'start' })}
-              >
-                {t.startGame}
-              </button>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="lobby-links">
-          <a className="subtle-link" href={`/${room2dPath(lobby.code)}`}>{t.board2d}</a>
-        </div>
-      </div>
+function Colors({ lobby, me, room }: { lobby: LobbyState; me: LobbySeat; room: RoomLink }) {
+  return (
+    <div className="lobby-colors">
+      <h2>{t.chooseColor}</h2>
+      {lobby.colors.map((hex) => {
+        const holder = lobby.seats.find((s) => s.color === hex);
+        const mine = holder?.id === me.id;
+        const name = t.playerColors[hex] ?? hex;
+        return (
+          <button
+            key={hex}
+            type="button"
+            data-color={hex}
+            className={mine ? 'chosen' : ''}
+            aria-pressed={mine}
+            disabled={Boolean(holder && !mine)}
+            title={holder && !mine ? t.colorTaken(holder.name) : name}
+            onClick={() => { if (!mine) { sound.play('click'); room.sendLobby({ type: 'color', color: hex }); } }}
+          >
+            <TrainIcon color={hex} />
+            <span>{holder && !mine ? holder.name : name}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
 export function GoneScreen({ reason }: { reason: GoneReason }) {
-  useEffect(() => {
-    document.body.dataset.screen = 'gone';
-    document.title = t.tab(t.goneTitle[reason], t.game);
-  }, [reason]);
-
+  useScreen('gone', t.goneTitle[reason]);
   return (
-    <div className="lobby-shell">
-      <div className="panel lobby-card center">
-        <div className="logo center-logo"><Logo /></div>
+    <main className="lobby small">
+      <a className="lobby-mark" href="/"><Wordmark /></a>
+      <section className="lobby-sheet join">
+        <div className="join-trains leaving" aria-hidden="true"><TrainIcon color="#5b6b8c" /></div>
         <h1>{t.goneTitle[reason]}</h1>
-        <p className="lobby-sub">{t.goneBody[reason]}</p>
-        <a className="primary link-primary" href="/">{t.backHome}</a>
-      </div>
-    </div>
+        <p>{t.goneBody[reason]}</p>
+        <div className="gone-next">
+          {/* A Room in a Game lets this page in by itself when the Game is over. */}
+          {reason === 'playing' ? null : <button type="button" className="clay-button quiet" data-action="retry" onClick={() => location.reload()}>{t.goneRetry[reason]}</button>}
+          <a className="clay-button" href="/">{t.createRoom}</a>
+        </div>
+      </section>
+    </main>
   );
 }

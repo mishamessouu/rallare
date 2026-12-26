@@ -1,15 +1,18 @@
 // The 3D Claytable Room page. One browser follows one Room from Join -> Lobby
 // -> 3D Game table -> End screen -> Play again. It draws what the server sends
 // and sends Lobby requests or Game Actions back; it decides no rule.
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { CityId, Hand, PlayerId, RouteId, TicketId } from '@rallare/engine';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Action, CityId, PlayerId, RouteId, TicketId } from '@rallare/engine';
 import { US_MAP } from '@rallare/maps';
 import type { RoomLink, SeatProblem, SeatState } from './table-state.js';
 import type { Rect, TicketMark } from './board/Board.js';
-import { Stage } from './board/Stage.js';
+import { Stage, type Journey } from './board/Stage.js';
 import { viewByKey, type ViewId } from './board/views.js';
+import { HandFan, MarketPanel } from './cards.js';
 import { EndScreen } from './end-screen.js';
-import { ClaimPanel, Header, HandTray, LogPanel, MobileDock, Scoreboard, TicketChoice, TicketPanel, Tooltip, ViewBar, type MobileTab } from './hud.js';
+import { Wordmark } from './brand.js';
+import { changedPlaces, Flights } from './flights.js';
+import { ClaimPanel, LogLines, nameOf, PlayerPlates, routeName, StatusLine, TableMenu, TicketChoice, TicketRail, Tooltip } from './hud.js';
 import { GoneScreen, JoinScreen, LobbyScreen } from './lobby.js';
 import { t } from './messages.js';
 import { modeOf, waitingFor } from './mode.js';
@@ -20,18 +23,33 @@ import { sound } from './sound.js';
 import { ticketPath } from './ticket-path.js';
 
 const MAP = US_MAP;
+const NOTICE_MS = 7000;
 const showStats = new URLSearchParams(location.search).has('stats');
-const COMPACT_QUERY = '(max-width: 900px), (max-height: 540px)';
 
-function useCompactLayout(): boolean {
-  const [compact, setCompact] = useState(() => typeof window !== 'undefined' && window.matchMedia(COMPACT_QUERY).matches);
+interface Layout { u: number; phone: boolean; handWidth: number; handCard: number; marketCard: number }
+
+/** Sizes that follow the window: `u` is one pixel at 1440 x 860. */
+function layoutNow(): Layout {
+  const { innerWidth: w, innerHeight: h } = window;
+  const phone = w <= 760;
+  const u = phone ? 0.86 : Math.max(0.72, Math.min(1.8, w / 1440, h / 860));
+  return {
+    u,
+    phone,
+    handWidth: phone ? w - 20 : w - 640 * u,
+    handCard: phone ? 66 : 104 * u,
+    marketCard: phone ? Math.min(60, (w - 50) / 6) : 84 * u,
+  };
+}
+
+function useLayout(): Layout {
+  const [layout, setLayout] = useState(layoutNow);
   useEffect(() => {
-    const mq = window.matchMedia(COMPACT_QUERY);
-    const update = () => setCompact(mq.matches);
-    mq.addEventListener('change', update);
-    return () => mq.removeEventListener('change', update);
+    const update = () => setLayout(layoutNow());
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
   }, []);
-  return compact;
+  return layout;
 }
 
 export function App({ room }: { room: RoomLink }) {
@@ -52,7 +70,6 @@ export function App({ room }: { room: RoomLink }) {
       <>
         <Table
           room={room}
-          roomCode={snap.code}
           s={snap.state}
           online={snap.online}
           problem={snap.problem}
@@ -104,7 +121,6 @@ function Notice({ title, text, screen, offline }: { title: string; text: string;
 
 function Table({
   room,
-  roomCode,
   s,
   online,
   problem,
@@ -112,16 +128,18 @@ function Table({
   onOpenRules,
 }: {
   room: RoomLink;
-  roomCode: string;
   s: SeatState;
   online: boolean;
   problem: SeatProblem | null;
   lobbyReady: boolean;
   onOpenRules: () => void;
 }) {
-  const compact = useCompactLayout();
+  const layout = useLayout();
   const [selected, setSelected] = useState<RouteId | null>(null);
   const [choice, setChoice] = useState(0);
+  /** The Route this Player wants to claim on their next Turn. */
+  const [plan, setPlan] = useState<RouteId | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [keep, setKeep] = useState<Set<TicketId>>(() => new Set(s.view.me.pendingTickets));
   const [focus, setFocus] = useState<TicketId | null>(null);
   const [pinned, setPinned] = useState<TicketId | null>(null);
@@ -129,20 +147,18 @@ function Table({
   const [hudHover, setHudHover] = useState<RouteId | null>(null);
   const [viewId, setViewId] = useState<ViewId>('full');
   const [resetKey, setResetKey] = useState(0);
-  const [compactLabels, setCompactLabels] = useState(compact);
-  useEffect(() => setCompactLabels(compact), [compact]);
-  const [mobileTab, setMobileTab] = useState<MobileTab>('play');
-  const [mobileCollapsed, setMobileCollapsed] = useState(false);
+  const [compactLabels, setCompactLabels] = useState(layout.phone);
+  useEffect(() => setCompactLabels(layout.phone), [layout.phone]);
   const [showScores, setShowScores] = useState(true);
-  const muted = useSyncExternalStore(sound.subscribe, () => sound.muted);
+  const [journey, setJourney] = useState<Journey | null>(null);
+  const [highlight, setHighlight] = useState<RouteId[] | null>(null);
 
   /** Routes the server once said are closed (a Double route shut by its twin). Closed stays closed. */
   const closed = useRef(new Set<RouteId>());
   const labels = useRef(new Map<CityId, HTMLElement>());
   const tooltip = useRef<HTMLDivElement | null>(null);
   const stats = useRef<HTMLElement | null>(null);
-  const handAtStart = useRef<Hand | null>(null);
-  const before = useRef<SeatState | null>(null);
+  const lastDraw = useRef<Action | null>(null);
   const prevClaims = useRef<Record<RouteId, PlayerId>>(s.view.claims);
   const [lastClaim, setLastClaim] = useState<RouteId | null>(null);
 
@@ -150,78 +166,71 @@ function Table({
   const pendingKey = me.pendingTickets.join(',');
   useEffect(() => {
     setKeep(new Set(me.pendingTickets));
-    // Auto-focus the first pending ticket so beginners immediately see its glowing path on the 3D map.
-    if (me.pendingTickets.length > 0) setFocus(me.pendingTickets[0]!);
-    else setFocus(null);
+    // Light the first ticket at once, so a new Player sees what a ticket means on the Map.
+    setFocus(me.pendingTickets[0] ?? null);
   }, [pendingKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Track the most recently claimed Route for subtle board feedback.
   useEffect(() => {
-    const beforeClaims = prevClaims.current;
-    for (const id of Object.keys(s.view.claims)) {
-      if (!beforeClaims[id]) setLastClaim(id);
-    }
+    for (const id of Object.keys(s.view.claims)) if (!prevClaims.current[id]) setLastClaim(id);
     prevClaims.current = s.view.claims;
   }, [s.view.claims]);
 
-  // Keyboard shortcuts: 1-5 for fixed views, L for label density.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
-      const preset = viewByKey(e.key);
-      if (preset) {
-        setViewId(preset);
-        setResetKey((k) => k + 1);
-      } else if (e.key === 'l' || e.key === 'L') {
-        setCompactLabels((c) => !c);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  // Mark the Train cards that came in this Turn.
-  const myTurn = s.legal !== null;
-  if (before.current !== s) {
-    if (!myTurn || before.current === null || before.current.legal === null) handAtStart.current = { ...me.hand };
-    before.current = s;
+  // Every new Market card flips in: count what each place has shown.
+  const market = useRef({ cards: s.view.market, fresh: s.view.market.map(() => 0) });
+  if (market.current.cards !== s.view.market) {
+    const changed = new Set(changedPlaces(market.current.cards, s.view.market));
+    // The same colour again looks like no change, but this Player knows which one they took.
+    const drawn = lastDraw.current;
+    if (drawn?.type === 'drawMarket') changed.add(drawn.index);
+    market.current = { cards: s.view.market, fresh: s.view.market.map((_, i) => (market.current.fresh[i] ?? 0) + (changed.has(i) ? 1 : 0)) };
   }
 
-  // A selected Route that is no longer claimable closes the claim panel.
+  // A selected Route that is no longer claimable closes the Claim panel.
   const stillLegal = selected !== null && Boolean(s.legal?.payments[selected]);
   useEffect(() => {
     if (selected !== null && !stillLegal) { setSelected(null); setChoice(0); }
   }, [selected, stillLegal]);
-
   const mode = modeOf(s, stillLegal ? selected : null);
+
+  // The plan: open it when the Turn comes, and say so when somebody took it.
+  const turnKey = s.legal && !s.secondDraw ? s.turns : null;
+  const openedTurn = useRef(turnKey);
   useEffect(() => {
-    if (compact && mode === 'second') {
-      setMobileTab('play');
-      setMobileCollapsed(false);
+    const newTurn = turnKey !== null && turnKey !== openedTurn.current;
+    openedTurn.current = turnKey;
+    if (!plan) return;
+    const holder = s.view.claims[plan];
+    const why = s.legal?.why[plan];
+    if (holder || why === 'doubleRouteClosed' || why === 'doubleRouteOwned') {
+      setPlan(null);
+      if (!holder) setNotice(t.planClosed(routeName(plan)));
+      else if (holder !== s.you) { setNotice(t.planTaken(nameOf(s, holder), routeName(plan))); sound.play('error'); }
+    } else if (newTurn && s.legal?.payments[plan]) {
+      setSelected(plan);
+      setChoice(0);
     }
-  }, [compact, mode]);
+  }, [s, plan, turnKey]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
   useEffect(() => {
     document.body.dataset.screen = mode === 'ended' ? 'end' : 'table';
-    const yours = mode === 'turn' || mode === 'second' || mode === 'claim' || mode === 'tickets';
     document.title = mode === 'ended'
       ? t.tab(t.tabEnded, t.game)
-      : yours
-        ? `● ${t.tab(t.tabYourTurn, t.game)}`
-        : t.tab(t.tabWaiting(waitingFor(s)), t.game);
+      : mode === 'wait'
+        ? t.tab(t.tabWaiting(waitingFor(s)), t.game)
+        : `● ${t.tab(t.tabYourTurn, t.game)}`;
   }, [mode, s]);
 
   const lit = useMemo(() => new Set<RouteId>(mode === 'turn' || mode === 'claim' ? Object.keys(s.legal?.payments ?? {}) : []), [mode, s]);
   const colors = useMemo(() => Object.fromEntries(s.seats.map((p) => [p.id, p.color])) as Record<PlayerId, string>, [s.seats]);
   const ticketsShown = useMemo(() => [...me.tickets, ...me.pendingTickets], [me.tickets, me.pendingTickets]);
-  const marks = useMemo<TicketMark[]>(() => {
-    const cities = new Set<CityId>();
-    for (const id of ticketsShown) {
-      const tk = MAP.tickets.find((x) => x.id === id);
-      if (tk) { cities.add(tk.a); cities.add(tk.b); }
-    }
-    return [...cities].map((city) => ({ city, color: me.color }));
-  }, [ticketsShown, me.color]);
+  const marks = useMemo<TicketMark[]>(() => citiesOf(ticketsShown).map((city) => ({ city, color: me.color })), [ticketsShown, me.color]);
+  const ticketCities = useMemo(() => new Set(marks.map((m) => m.city)), [marks]);
+  const doneCities = useMemo(() => new Set(citiesOf(s.completed)), [s.completed]);
 
   for (const [route, why] of Object.entries(s.legal?.why ?? {})) if (why === 'doubleRouteClosed') closed.current.add(route);
 
@@ -231,102 +240,119 @@ function Table({
     const tk = shownTicket ? MAP.tickets.find((x) => x.id === shownTicket) : undefined;
     return tk ? ticketPath(MAP, s.view.claims, me.id, tk.a, tk.b, closed.current) : null;
   }, [shownTicket, s.view.claims, me.id]);
-  const pathRoutes = useMemo(() => new Set<RouteId>(path && path.kind !== 'blocked' ? path.needed : []), [path]);
-  const focusCities = useMemo(() => {
-    const tk = shownTicket ? MAP.tickets.find((x) => x.id === shownTicket) : undefined;
-    return new Set<CityId>(tk ? [tk.a, tk.b] : []);
-  }, [shownTicket]);
-  const ticketCities = useMemo(() => new Set(marks.map((m) => m.city)), [marks]);
-  const doneCities = useMemo(() => {
-    const done = new Set<CityId>();
-    for (const id of s.completed) {
-      const tk = MAP.tickets.find((x) => x.id === id);
-      if (tk) { done.add(tk.a); done.add(tk.b); }
-    }
-    return done;
-  }, [s.completed]);
+  const pathRoutes = useMemo(() => new Set<RouteId>(highlight ?? (path && path.kind !== 'blocked' ? path.needed : [])), [path, highlight]);
+  const focusCities = useMemo(() => new Set(citiesOf(shownTicket ? [shownTicket] : [])), [shownTicket]);
 
+  /** The part of the screen the Map can fill. The corners lie on the sea, so they may cover it a little. */
   const freeRect = useCallback((): Rect => {
-    const top = document.querySelector('[data-panel="top"]')?.getBoundingClientRect();
-    const side = document.querySelector('[data-panel="side"]')?.getBoundingClientRect();
-    const tray = document.querySelector('[data-panel="tray"]')?.getBoundingClientRect();
-    if (compact) {
-      return {
-        left: 6,
-        top: (top?.bottom ?? 0) + 4,
-        right: window.innerWidth - 6,
-        bottom: (tray?.top ?? window.innerHeight) - 6,
-      };
-    }
-    return {
-      left: 12,
-      top: (top?.bottom ?? 0) + 4,
-      right: (side?.left ?? window.innerWidth) - 10,
-      bottom: (tray?.top ?? window.innerHeight) - 34,
-    };
-  }, [compact]);
+    const box = (name: string) => document.querySelector(`[data-panel="${name}"]`)?.getBoundingClientRect();
+    const bottom = box('choose') ?? box('status') ?? (layout.phone ? box('market') : undefined) ?? box('tray');
+    const top = (layout.phone ? box('tickets') : undefined) ?? box('top');
+    return { left: 6, top: (top?.bottom ?? 0) + 4, right: window.innerWidth - (layout.phone ? 6 : 52 * layout.u), bottom: (bottom?.top ?? window.innerHeight) - 4 };
+  }, [layout.phone, layout.u]);
+
+  const send = useCallback((action: Action) => {
+    setNotice(null);
+    lastDraw.current = action.type === 'drawMarket' || action.type === 'drawDeck' ? action : null;
+    room.send(action);
+  }, [room]);
 
   const onRoute = useCallback((route: RouteId) => {
-    if (mode !== 'turn' && mode !== 'claim') {
-      room.refuse(mode === 'wait' ? 'notYourTurn' : mode === 'second' ? 'drawInProgress' : mode === 'tickets' ? 'ticketsPending' : null);
-      return;
-    }
-    if (s.legal?.payments[route]) {
+    setNotice(null);
+    if (mode === 'wait' || mode === 'second') {
+      // Planning ahead (docs/pillars.md, pillar 5): a second click drops the plan.
+      if (s.view.claims[route]) return;
+      sound.play('click');
+      setHovered(null);
+      setPlan((old) => (old === route ? null : route));
+      room.refuse(null);
+    } else if (s.legal?.payments[route]) {
+      sound.play('click');
+      setHovered(null);
       setSelected(route);
       setChoice(0);
       room.refuse(null);
-    } else if (s.view.claims[route]) {
-      room.refuse('routeAlreadyClaimed');
-    } else {
-      room.refuse(s.legal?.why[route] ?? null);
+    } else if (mode !== 'ended') {
+      sound.play('error');
+      room.refuse(mode === 'tickets' ? 'ticketsPending' : s.view.claims[route] ? 'routeAlreadyClaimed' : s.legal?.why[route] ?? null);
     }
   }, [mode, s, room]);
 
   const onHover = useCallback((route: RouteId | null, x: number, y: number) => {
     setHovered((old) => (old === route ? old : route));
     const el = tooltip.current;
-    if (el) el.style.transform = `translate(${Math.round(x + 16)}px, ${Math.round(y + 14)}px)`;
+    if (!el) return;
+    // Keep it on screen: flip to the other side of the pointer near the edges.
+    const left = x > window.innerWidth - 300 ? `calc(${Math.round(x - 14)}px - 100%)` : `${Math.round(x + 16)}px`;
+    const top = y > window.innerHeight - 150 ? `calc(${Math.round(y - 12)}px - 100%)` : `${Math.round(y + 14)}px`;
+    el.style.transform = `translate(${left}, ${top})`;
   }, []);
 
+  const payment = stillLegal && selected ? s.legal?.payments[selected]?.[choice] ?? null : null;
   const claim = () => {
-    const option = selected ? s.legal?.payments[selected]?.[choice] : undefined;
-    if (selected && option) room.send({ type: 'claimRoute', routeId: selected, cards: option.cards });
+    if (!selected || !payment) return;
+    sound.play('claim');
+    send({ type: 'claimRoute', routeId: selected, cards: payment.cards });
   };
+  const cancel = () => { setSelected(null); room.refuse(null); };
 
-  const toggleMute = () => sound.setMuted(!muted);
+  // Keys: 1-5 for the views, L for the City names, Enter and Escape for a Claim.
+  const keys = useRef({ claim, cancel, mode });
+  keys.current = { claim, cancel, mode };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('[aria-modal="true"]')) return;
+      if (keys.current.mode === 'claim') {
+        if (e.key === 'Escape') return keys.current.cancel();
+        // On a button, Enter already clicks that button.
+        if (e.key === 'Enter' && !target?.closest('button, a')) return keys.current.claim();
+      }
+      if (target?.matches('input:not([type="radio"]):not([type="checkbox"]), textarea')) return;
+      const preset = viewByKey(e.key);
+      if (preset) { setViewId(preset); setResetKey((k) => k + 1); }
+      else if (e.key === 'l' || e.key === 'L') setCompactLabels((c) => !c);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const error = problem
     ? (problem in t.ruleErrors ? t.ruleErrors[problem as keyof typeof t.ruleErrors] : problem === 'notConnected' ? t.notConnected : problem === 'noSeat' ? t.noSeatError : t.badMessage)
     : null;
-
-  const layoutKey = compact
-    ? `m:${mobileTab}:${mobileCollapsed ? 1 : 0}:${mode === 'claim' || mode === 'tickets' ? mode : 'dock'}`
-    : 'd';
+  const px = (n: number) => `${n.toFixed(2)}px`;
 
   return (
-    <div className={`table${compact ? ' mobile' : ''}${compactLabels ? ' compact-labels' : ''}`} data-mode={mode} data-me={s.you} data-view={viewId} style={{ ['--player' as string]: me.color }}>
+    <div
+      className={`table${layout.phone ? ' phone' : ''}${compactLabels ? ' compact-labels' : ''}`}
+      data-mode={mode}
+      data-me={s.you}
+      data-view={viewId}
+      style={{ ['--player' as string]: me.color, ['--u' as string]: px(layout.u), ['--hand-card' as string]: px(layout.handCard), ['--market-card' as string]: px(layout.marketCard) }}
+    >
       <div className="scene">
         <Stage
-        claims={s.view.claims}
-        colors={colors}
-        lit={lit}
-        selected={stillLegal ? selected : null}
-        externalHover={hudHover}
-        path={pathRoutes}
-        focusCities={focusCities}
-        lastClaim={lastClaim}
-        marks={marks}
-        labels={labels}
-        freeRect={freeRect}
-        viewId={viewId}
-        resetKey={resetKey}
-        layoutKey={layoutKey}
-        stats={stats}
-        statsText={t.stats}
-        alwaysDraw={showStats}
-        onRoute={onRoute}
-        onHover={onHover}
-      />
+          claims={s.view.claims}
+          colors={colors}
+          lit={lit}
+          selected={stillLegal ? selected : plan}
+          externalHover={hudHover}
+          path={pathRoutes}
+          focusCities={focusCities}
+          lastClaim={lastClaim}
+          marks={marks}
+          labels={labels}
+          freeRect={freeRect}
+          viewId={viewId}
+          resetKey={resetKey}
+          layoutKey={mode === 'tickets' ? 'tickets' : mode === 'ended' ? 'ended' : 'play'}
+          stats={stats}
+          statsText={t.stats}
+          alwaysDraw={showStats}
+          journey={journey}
+          onRoute={onRoute}
+          onHover={onHover}
+        />
       </div>
       <div className="labels" aria-hidden="true">
         {MAP.cities.map((c) => (
@@ -340,30 +366,23 @@ function Table({
           </span>
         ))}
       </div>
-      <Tooltip ref={tooltip} route={hovered} s={s} lit={lit} />
-      <Moments s={s} />
-      {!online ? <div className="offline" data-offline>{t.reconnecting}</div> : null}
-      <Header
-        s={s}
-        mode={mode}
-        error={error}
-        roomCode={roomCode}
-        lit={lit}
-        muted={muted}
-        compact={compact}
-        onToggleMute={toggleMute}
+
+      <Wordmark className="table-brand" />
+      <PlayerPlates s={s} />
+      <TableMenu
+        viewId={viewId}
+        onSelectView={(id) => { setViewId(id); setResetKey((k) => k + 1); }}
+        compactLabels={compactLabels}
+        onToggleLabels={() => setCompactLabels((c) => !c)}
         onOpenRules={onOpenRules}
-        onPickRoute={onRoute}
-        onHoverRoute={setHudHover}
       />
-      {!compact ? (
+
+      {mode === 'ended' ? null : (
         <>
-          <aside className="side" data-panel="side">
-            <Scoreboard s={s} />
+          <div className="centre">
             {mode === 'claim' && selected ? (
-              <ClaimPanel s={s} route={selected} choice={choice} setChoice={setChoice} onClaim={claim} onCancel={() => { setSelected(null); room.refuse(null); }} />
-            ) : null}
-            {mode === 'tickets' ? (
+              <ClaimPanel s={s} route={selected} choice={choice} error={error} setChoice={setChoice} onClaim={claim} onCancel={cancel} />
+            ) : mode === 'tickets' ? (
               <TicketChoice
                 s={s}
                 keep={keep}
@@ -371,53 +390,45 @@ function Table({
                 onFocus={setFocus}
                 focus={focus}
                 path={path}
-                onKeep={() => room.send({ type: 'keepTickets', ticketIds: [...keep] })}
+                onKeep={() => send({ type: 'keepTickets', ticketIds: [...keep] })}
               />
-            ) : null}
-            <TicketPanel s={s} onFocus={setFocus} focus={focus} pinned={pinned} onPin={(id) => setPinned((old) => (old === id ? null : id))} path={path} />
-            <LogPanel s={s} />
-          </aside>
-          <HandTray s={s} mode={mode} handAtStart={handAtStart.current} send={(a) => room.send(a)} />
-          <ViewBar
-            viewId={viewId}
-            onSelectView={(id) => { setViewId(id); setResetKey((k) => k + 1); }}
-            compactLabels={compactLabels}
-            onToggleLabels={() => setCompactLabels((c) => !c)}
-            showStats={showStats}
-            statsRef={stats}
+            ) : (
+              <StatusLine
+                s={s}
+                mode={mode}
+                error={error}
+                notice={notice}
+                lit={lit}
+                plan={plan}
+                onDropPlan={() => setPlan(null)}
+                onPickRoute={onRoute}
+                onHoverRoute={setHudHover}
+              />
+            )}
+          </div>
+          <HandFan hand={me.hand} width={layout.handWidth} cardWidth={layout.handCard} paying={payment} />
+          <TicketRail
+            s={s}
+            mode={mode}
+            onFocus={setFocus}
+            focus={focus}
+            pinned={pinned}
+            onPin={(id) => setPinned((old) => (old === id ? null : id))}
+            path={path}
+            onDraw={() => send({ type: 'drawTickets' })}
           />
+          <div className="right">
+            <LogLines s={s} />
+            <MarketPanel s={s} mode={mode} fresh={market.current.fresh} onMarket={(index) => send({ type: 'drawMarket', index })} onDeck={() => send({ type: 'drawDeck' })} />
+          </div>
         </>
-      ) : (
-        <MobileDock
-          s={s}
-          mode={mode}
-          handAtStart={handAtStart.current}
-          selected={stillLegal ? selected : null}
-          choice={choice}
-          setChoice={setChoice}
-          onClaim={claim}
-          onCancelClaim={() => { setSelected(null); room.refuse(null); }}
-          keep={keep}
-          toggleKeep={(id, on) => setKeep((old) => { const next = new Set(old); if (on) next.add(id); else next.delete(id); return next; })}
-          onKeep={() => room.send({ type: 'keepTickets', ticketIds: [...keep] })}
-          onFocus={setFocus}
-          focus={focus}
-          pinned={pinned}
-          onPin={(id) => setPinned((old) => (old === id ? null : id))}
-          path={path}
-          send={(a) => room.send(a)}
-          tab={mobileTab}
-          setTab={setMobileTab}
-          collapsed={mobileCollapsed}
-          setCollapsed={setMobileCollapsed}
-          viewId={viewId}
-          onSelectView={(id) => { setViewId(id); setResetKey((k) => k + 1); }}
-          compactLabels={compactLabels}
-          onToggleLabels={() => setCompactLabels((c) => !c)}
-          showStats={showStats}
-          statsRef={stats}
-        />
       )}
+
+      <Tooltip ref={tooltip} route={hovered} s={s} lit={lit} mode={mode} />
+      <Flights s={s} lastDraw={lastDraw} />
+      <Moments s={s} onJourney={setJourney} />
+      {!online ? <div className="offline" data-offline>{t.reconnecting}</div> : null}
+      {showStats ? <span className="stats" ref={stats} data-stats>…</span> : null}
       {mode === 'ended' && showScores ? (
         <EndScreen
           s={s}
@@ -425,9 +436,18 @@ function Table({
           onHide={() => setShowScores(false)}
           onPlayAgain={() => room.playAgain()}
           onBackToLobby={() => room.backToLobby()}
+          onHighlight={setHighlight}
         />
       ) : null}
       {mode === 'ended' && !showScores ? <button className="primary show-scores" onClick={() => setShowScores(true)}>{t.showScores}</button> : null}
     </div>
   );
+}
+
+/** The Cities that these Destination tickets name, each once. */
+function citiesOf(tickets: readonly TicketId[]): CityId[] {
+  return [...new Set(tickets.flatMap((id) => {
+    const tk = MAP.tickets.find((x) => x.id === id);
+    return tk ? [tk.a, tk.b] : [];
+  }))];
 }

@@ -1,46 +1,52 @@
-// The Connection from this browser to one Room (Lobby + Game). Speaks the exact
-// online stop-gap protocol (apps/hotseat/online/protocol.ts), shared by the Node
-// server and the Cloudflare Worker. The Board holds no rules: it renders what
-// the server sends and sends Lobby requests or Actions back.
+// The Connection from this browser to one Room, and the only file that knows
+// the Room server's messages (apps/server/PROTOCOL.md). It decides no rule:
+// it turns what the server sends into what the screens read, sends Lobby
+// requests and Actions back, and keeps the Connection alive.
 import { useSyncExternalStore } from 'react';
-import type { Action } from '@rallare/engine';
-import type { ClientMessage, ServerMessage } from '../../hotseat/online/protocol.js';
-import type { LobbyRequest, RoomLink, RoomSnapshot as Snapshot, SeatProblem } from './table-state.js';
-import { forgetToken, loadToken, saveToken, tokenFromHash } from './room-link.js';
+import { CARD_COLORS, DEFAULT_RULES, type Action, type CardColor, type GameEvent, type Hand, type RouteId } from '@rallare/engine';
+import { US_MAP } from '@rallare/maps';
+import { PING, PONG, PROTOCOL_VERSION, type ClientMessage, type Created, type GameMessage, type HttpError, type ServerMessage } from '../../server/src/protocol.js';
+import type { LegalNow, LobbyRequest, LogLine, Payment, RoomLink, RoomSnapshot, SeatProblem, SeatState } from './table-state.js';
+import { forgetToken, loadToken, saveName, saveToken, tokenFromHash } from './room-link.js';
+import { LOG } from './words.js';
 
-const BACKOFF_MS = [500, 1000, 2000, 4000, 8000, 10000];
-/** Keeps an idle WebSocket open through proxies. The Worker answers "pong"; the Node server ignores it. */
-const PING_MS = 30_000;
+/** How long to wait before each new try to connect. The last one repeats. */
+const BACKOFF_MS = [300, 1000, 2000, 4000, 8000];
+/** Keeps an idle Connection open through proxies, and finds a dead one. */
+const PING_MS = 20_000;
+/** No answer to a ping in this time: the Connection is dead, whatever the browser says. */
+const PONG_MS = 5000;
 
-interface RoomSnapshot extends Snapshot {
-  token: string | null;
-  /** True while the End screen shows, so Play again stays under this Guest's control. */
-  atEnd: boolean;
+/** Makes a Room with this person as its Host. Their Guest token stays in this browser, so the Room page knows them. */
+export async function createRoom(name: string): Promise<{ code: string } | { error: 'badName' | 'busy' | 'offline' }> {
+  let response: Response;
+  try {
+    response = await fetch('/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+  } catch {
+    return { error: 'offline' };
+  }
+  const body = await response.json().catch(() => ({ error: 'busy' })) as Created | HttpError;
+  if ('error' in body) return { error: body.error === 'badName' ? 'badName' : 'busy' };
+  saveToken(body.code, body.token);
+  saveName(name.trim());
+  return { code: body.code };
 }
 
 export class RoomClient implements RoomLink {
   private snapshot: RoomSnapshot;
+  private token: string | null;
   private socket: WebSocket | null = null;
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  private pong: ReturnType<typeof setTimeout> | null = null;
+  /** The End screen stays until this Guest leaves it, also when somebody else plays again first. */
+  private atEnd = false;
   private readonly listeners = new Set<() => void>();
-  private ping: ReturnType<typeof setInterval> | null = null;
 
   constructor(code: string | null, hash = '') {
-    const hashToken = code ? tokenFromHash(hash) : null;
-    if (code && hashToken) saveToken(code, hashToken);
-    const token = (code ? loadToken(code) : null) ?? hashToken;
-    this.snapshot = {
-      code,
-      token,
-      lobby: null,
-      lobbyError: null,
-      gone: code ? null : 'noRoom',
-      atEnd: false,
-      state: null,
-      online: false,
-      attempts: 0,
-      problem: null,
-      version: 0,
-    };
+    const given = tokenFromHash(hash);
+    if (code && given) saveToken(code, given);
+    this.token = given ?? (code ? loadToken(code) : null);
+    this.snapshot = { code, lobby: null, lobbyError: null, gone: code ? null : 'noRoom', state: null, online: false, attempts: 0, problem: null, version: 0 };
   }
 
   get current(): RoomSnapshot {
@@ -52,131 +58,221 @@ export class RoomClient implements RoomLink {
     return () => this.listeners.delete(listener);
   };
 
-  private set(patch: Partial<RoomSnapshot>): void {
-    this.snapshot = { ...this.snapshot, ...patch };
-    for (const l of this.listeners) l();
-  }
-
+  /** Connects, and stays connected until this Guest is out of the Room. Call it once. */
   connect(): void {
-    const code = this.snapshot.code;
-    if (!code || this.snapshot.gone) return;
-    const url = new URL(`/ws?room=${encodeURIComponent(code)}`, location.href);
-    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(url);
-    this.socket = ws;
-    ws.onopen = () => {
-      this.set({ online: true, attempts: 0 });
-      const hello: ClientMessage = this.snapshot.token
-        ? { type: 'hello', token: this.snapshot.token }
-        : { type: 'hello' };
-      ws.send(JSON.stringify(hello));
-    };
-    ws.onmessage = (e) => {
-      if (e.data === 'pong') return;
-      let message: ServerMessage;
-      try {
-        message = JSON.parse(String(e.data)) as ServerMessage;
-      } catch {
-        return;
-      }
-      const version = this.snapshot.version + 1;
-      switch (message.type) {
-        case 'state': {
-          const before = this.snapshot.state;
-          const turnChanged = before !== null && (before.legal === null) !== (message.legal === null);
-          this.set({
-            state: message,
-            lobby: null,
-            atEnd: message.view.phase === 'ended',
-            version,
-            problem: turnChanged ? null : this.snapshot.problem,
-          });
-          break;
-        }
-        case 'lobby': {
-          let token = this.snapshot.token;
-          if (message.you === null && token && code) {
-            forgetToken(code);
-            token = null;
-          }
-          if (this.snapshot.atEnd) {
-            this.set({ lobby: message, token, version });
-          } else {
-            this.set({ lobby: message, token, state: null, problem: null, version });
-          }
-          break;
-        }
-        case 'welcome': {
-          if (code) saveToken(code, message.token);
-          this.set({ token: message.token, lobbyError: null, version });
-          break;
-        }
-        case 'lobbyError': {
-          this.set({ lobbyError: message.code, version });
-          break;
-        }
-        case 'gone': {
-          let token = this.snapshot.token;
-          if (message.reason !== 'playing' && code) {
-            forgetToken(code);
-            token = null;
-          }
-          this.set({ gone: message.reason, token, version });
-          break;
-        }
-        case 'error': {
-          this.set({ problem: message.code, version });
-          break;
-        }
-      }
-    };
-    ws.onclose = () => {
-      if (this.socket !== ws) return;
-      this.socket = null;
-      if (this.snapshot.gone) return;
-      const delay = BACKOFF_MS[Math.min(this.snapshot.attempts, BACKOFF_MS.length - 1)]!;
-      this.set({ online: false, attempts: this.snapshot.attempts + 1 });
-      setTimeout(() => this.connect(), delay);
-    };
-    this.ping ??= setInterval(() => {
-      if (this.socket?.readyState === WebSocket.OPEN) this.socket.send('ping');
-    }, PING_MS);
-  }
-
-  private sendRaw(message: ClientMessage): boolean {
-    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return false;
-    this.socket.send(JSON.stringify(message));
-    return true;
+    if (this.finished) return;
+    this.open();
+    setInterval(() => this.ping(), PING_MS);
+    // A phone or a laptop that wakes up should not wait for the next try.
+    if (typeof document === 'undefined') return;
+    window.addEventListener('online', this.wake);
+    document.addEventListener('visibilitychange', this.wake);
   }
 
   send(action: Action): void {
-    if (!this.sendRaw({ type: 'act', action })) {
-      this.set({ problem: 'notConnected' });
-      return;
-    }
-    if (this.snapshot.problem) this.set({ problem: null });
+    this.set({ problem: this.write({ type: 'action', action }) ? null : 'notConnected' });
   }
 
   sendLobby(message: LobbyRequest): void {
+    if (message.type === 'join' || message.type === 'name') saveName(message.name.trim());
     if (this.snapshot.lobbyError) this.set({ lobbyError: null });
-    this.sendRaw(message);
+    this.write(message);
   }
 
   playAgain(): void {
-    this.set({ atEnd: false, state: null, problem: null });
+    this.backToLobby();
     this.sendLobby({ type: 'again' });
   }
 
   backToLobby(): void {
-    this.set({ atEnd: false, state: null, problem: null });
+    this.atEnd = false;
+    this.set({ state: null, problem: null });
   }
 
-  /** Show a refusal the Board found itself, from the reasons the server sent. */
   refuse(problem: SeatProblem | null): void {
     this.set({ problem });
   }
+
+  /** True once there is nothing to connect to any more. A person who waits for a Game to end stays connected. */
+  private get finished(): boolean {
+    return this.snapshot.gone !== null && this.snapshot.gone !== 'playing';
+  }
+
+  private set(patch: Partial<RoomSnapshot>): void {
+    this.snapshot = { ...this.snapshot, ...patch };
+    for (const listener of this.listeners) listener();
+  }
+
+  private open(): void {
+    if (this.retry) clearTimeout(this.retry);
+    this.retry = null;
+    const url = new URL(`/rooms/${this.snapshot.code}/connection`, location.href);
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(url);
+    this.socket = ws;
+    ws.onopen = () => {
+      this.set({ online: true, attempts: 0 });
+      this.write(this.token ? { type: 'hello', token: this.token } : { type: 'hello' });
+    };
+    ws.onmessage = (e) => {
+      this.answered();
+      if (e.data !== PONG) this.receive(JSON.parse(String(e.data)) as ServerMessage);
+    };
+    ws.onclose = () => this.lost(ws);
+  }
+
+  private lost(ws: WebSocket): void {
+    if (this.socket !== ws) return;
+    this.socket = null;
+    this.answered();
+    ws.close();
+    if (this.finished) return;
+    const { attempts } = this.snapshot;
+    this.set({ online: false, attempts: attempts + 1 });
+    // A little chance keeps four friends from knocking at the same moment after a restart.
+    this.retry = setTimeout(() => this.open(), BACKOFF_MS[Math.min(attempts, BACKOFF_MS.length - 1)]! * (0.75 + Math.random() / 2));
+  }
+
+  private readonly wake = (): void => {
+    if (document.visibilityState === 'hidden' || this.finished) return;
+    if (this.retry) this.open();
+    else this.ping();
+  };
+
+  private ping(): void {
+    const ws = this.socket;
+    if (ws?.readyState !== WebSocket.OPEN) return;
+    ws.send(PING);
+    this.pong ??= setTimeout(() => this.lost(ws), PONG_MS);
+  }
+
+  private answered(): void {
+    if (this.pong) clearTimeout(this.pong);
+    this.pong = null;
+  }
+
+  private write(message: ClientMessage): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) return false;
+    this.socket.send(JSON.stringify(message));
+    return true;
+  }
+
+  private receive(message: ServerMessage): void {
+    const code = this.snapshot.code!;
+    const version = this.snapshot.version + 1;
+    switch (message.type) {
+      case 'welcome':
+        if (message.protocol !== PROTOCOL_VERSION) reloadOnce(message.protocol);
+        return;
+      case 'joined':
+        this.token = message.token;
+        saveToken(code, message.token);
+        return;
+      case 'lobby': {
+        const { type: _, ...lobby } = message;
+        // The Room does not know this Guest token any more.
+        if (lobby.you === null) this.forget();
+        this.set({ lobby, gone: null, version, ...(this.atEnd ? {} : { state: null, problem: null }) });
+        return;
+      }
+      case 'game': {
+        const before = this.snapshot.state;
+        const state = seatState(message);
+        const turnChanged = before !== null && (before.legal === null) !== (state.legal === null);
+        this.atEnd = state.final !== null;
+        this.set({ state, lobby: null, lobbyError: null, gone: null, version, ...(turnChanged ? { problem: null } : {}) });
+        return;
+      }
+      case 'gone':
+        if (message.reason !== 'playing') this.forget();
+        this.set({ gone: message.reason, lobby: null, state: null, version });
+        return;
+      case 'lobbyError':
+        this.set({ lobbyError: message.code, version });
+        return;
+      case 'error':
+        this.set({ problem: message.code, version });
+        return;
+    }
+  }
+
+  private forget(): void {
+    this.token = null;
+    forgetToken(this.snapshot.code!);
+  }
 }
 
-export function useRoom(room: RoomLink): Snapshot {
+/** This page is older or newer than the server. Loads the page again, once for each server version. */
+function reloadOnce(protocol: number): void {
+  const key = 'rallare:reloaded-for';
+  try {
+    if (sessionStorage.getItem(key) === String(protocol)) return;
+    sessionStorage.setItem(key, String(protocol));
+    location.reload();
+  } catch { /* no storage: do not risk a loop */ }
+}
+
+export function useRoom(room: RoomLink): RoomSnapshot {
   return useSyncExternalStore(room.subscribe, () => room.current);
+}
+
+// ---- From the server's message to what the screens read ----
+
+export function seatState({ you, view, seats, log, turns, legal, why, final }: GameMessage): SeatState {
+  const onTurn = view.currentPlayer === you && view.me.pendingTickets.length === 0
+    && (view.phase === 'playing' || view.phase === 'finalRound');
+  return {
+    you,
+    view,
+    seats,
+    log: log.map((event) => logLine(event, seats)),
+    lines: view.longestLines,
+    completed: view.ticketsCompleted,
+    keepAtLeast: view.keepAtLeast,
+    secondDraw: view.currentPlayer === you && view.drawsThisTurn > 0,
+    turns,
+    legal: onTurn ? legalNow(legal, view, why) : null,
+    final,
+  };
+}
+
+function legalNow(legal: Action[], view: GameMessage['view'], why: LegalNow['why']): LegalNow {
+  const payments: Record<RouteId, Payment[]> = {};
+  for (const action of legal) if (action.type === 'claimRoute') (payments[action.routeId] ??= []).push(payment(action.cards));
+  const held = (p: Payment) => (p.color ? view.me.hand[p.color] : 0);
+  // Best first: the fewest Wild cards, then the colour this Player holds least of, so larger sets stay in hand.
+  for (const options of Object.values(payments)) options.sort((a, b) => a.wild - b.wild || held(a) - held(b));
+  return {
+    drawTickets: legal.some((a) => a.type === 'drawTickets'),
+    deck: legal.some((a) => a.type === 'drawDeck'),
+    market: view.market.map((_, index) => legal.some((a) => a.type === 'drawMarket' && a.index === index)),
+    payments,
+    why,
+  };
+}
+
+function payment(cards: Partial<Hand>): Payment {
+  const color: CardColor | null = CARD_COLORS.find((c) => cards[c]) ?? null;
+  return { color, colorCount: color ? cards[color]! : 0, wild: cards.wild ?? 0, cards };
+}
+
+const cityName = new Map(US_MAP.cities.map((c) => [c.id, c.name]));
+const routeName = new Map(US_MAP.routes.map((r) => [r.id, `${cityName.get(r.a)} to ${cityName.get(r.b)}`]));
+
+function logLine(e: GameEvent, seats: SeatState['seats']): LogLine {
+  const player = 'player' in e ? e.player : e.type === 'finalRoundStarted' ? e.by : null;
+  const who = seats.find((s) => s.id === player)?.name ?? '';
+  const text = (): string => {
+    switch (e.type) {
+      case 'cardDrawn': return e.from === 'deck' ? LOG.deckCard(who) : LOG.marketCard(who, e.card);
+      case 'marketReset': return LOG.marketReset(DEFAULT_RULES.marketWildLimit);
+      case 'routeClaimed': return LOG.claimed(who, routeName.get(e.routeId) ?? e.routeId, e.points);
+      case 'ticketsDrawn': return LOG.ticketsDrawn(who, e.count);
+      case 'ticketsKept': return LOG.ticketsKept(who, e.count);
+      case 'finalRoundStarted': return LOG.finalRound(who, DEFAULT_RULES.finalRoundAt);
+      case 'turnSkipped': return LOG.skipped(who);
+      case 'gameEnded': return LOG.ended();
+    }
+  };
+  return { player, text: text() };
 }

@@ -132,6 +132,13 @@ describe('setup', () => {
     expect(state.rules).toEqual({ ...DEFAULT_RULES, trainPieces: 30 });
   });
 
+  it('starts a real Game from a 128-bit Seed', () => {
+    const state = setup(config(1, 4, { seed: '5eed5eed5eed5eed5eed5eed5eed5eed' }));
+    expect(state).toEqual(setup(config(1, 4, { seed: '5eed5eed5eed5eed5eed5eed5eed5eed' })));
+    expect(state.rng).toHaveLength(4);
+    expect(state.deck).not.toEqual(setup(config(1, 4, { seed: '5eed5eed5eed5eed5eed5eed5eed5eee' })).deck);
+  });
+
   it('does not mutate the config it is given', () => {
     const cfg = config(11, 3, { rules: { trainPieces: 30 } });
     const before = JSON.stringify(cfg);
@@ -148,6 +155,7 @@ describe('setup', () => {
     ['two Seats with the same id', config(1, 2, { seats: [seats(1)[0]!, seats(1)[0]!] }), /p1.*more than once/],
     ['an empty Seat id', config(1, 2, { seats: [{ id: '', name: 'x', color: '#000' }, seats(1)[0]!] }), /empty/],
     ['a Seed that is not an integer', config(1.5), /Seed/],
+    ['a short string Seed', config(1, 2, { seed: 'abc123' }), /Seed/],
     ['too few Destination tickets', config(1, 4, { map: { ...testMap, tickets: testMap.tickets.slice(0, 11) } }), /Destination tickets/],
     ['too few Train cards', config(1, 4, { rules: { cardsPerColor: 2, wildCards: 0 } }), /Train cards/],
     ['more starting tickets to keep than to draw', config(1, 2, { rules: { startingTickets: { draw: 1, keepAtLeast: 2 } } }), /startingTickets/],

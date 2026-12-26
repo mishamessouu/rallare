@@ -1,11 +1,11 @@
-// STOP-GAP (issue #58): what the online pages know about a Room code, a Join
-// link, and the Guest token kept in this browser. The server's own rules are
-// in `online/rooms.ts`; a test checks that the numbers here match them.
-// Delete it when the Rooms server (apps/server) lands.
+// What the pages know about a Room code and a Join link, and what this
+// browser remembers: the Guest token of each Room, and the last name typed.
 
 export const NAME_MAX = 20;
+/** Only the old Hot-seat pages read this. */
 export const ROOM_CODE_LENGTH = 6;
-const CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
+/** Five or six characters without I, L, O, 0 or 1. The server decides if the Room exists. */
+const CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5,6}$/;
 const TOKEN = /^[0-9a-f]{32}$/;
 
 /** The path of a Room page, relative to the site root. */
@@ -13,20 +13,31 @@ export function roomPath(code: string): string {
   return `r/${code}`;
 }
 
-/** The 2D fallback path of a Room page, relative to the site root. */
-export function room2dPath(code: string): string {
-  return `r2d/${code}`;
-}
-
 /** The Join link of a Room: the one address every friend opens. */
 export function joinLink(code: string): string {
   return new URL(`/${roomPath(code)}`, location.origin).href;
 }
 
-/** The Room code in this page's address (`/r/<CODE>` or `/r2d/<CODE>`), or null. */
+/** The Room code in this page's address (`/r/<CODE>`), or null. */
 export function codeFromPath(path: string): string | null {
-  const code = /^\/r(?:2d)?\/([^/]+)$/.exec(path)?.[1]?.toUpperCase() ?? '';
+  return cleanCode(/^\/r\/([^/]+)\/?$/.exec(path)?.[1] ?? '');
+}
+
+/** The Room code in what a person typed or pasted, a whole Join link too, or null. */
+export function cleanCode(typed: string): string | null {
+  const code = (/\/r\/([^/?#]+)/.exec(typed)?.[1] ?? typed).replace(/[\s-]/g, '').toUpperCase();
   return CODE.test(code) ? code : null;
+}
+
+const NAME_KEY = 'rallare:name';
+
+/** The last name typed in this browser, or an empty string. */
+export function loadName(): string {
+  try { return (localStorage.getItem(NAME_KEY) ?? '').slice(0, NAME_MAX); } catch { return ''; }
+}
+
+export function saveName(name: string): void {
+  try { localStorage.setItem(NAME_KEY, name); } catch { /* no storage: this page only */ }
 }
 
 const key = (code: string) => `rallare:guest:${code}`;

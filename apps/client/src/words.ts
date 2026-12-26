@@ -1,12 +1,10 @@
-// The Message table: every word about the rules that the hot-seat table
-// shows. One English entry for each Rule error code, and the log lines.
-// The online pages add the words of the Room: the front page, the Lobby, and
-// the Lobby errors (pillar 6).
+// The words about the rules: the log lines, the Rule errors, the tutorial and
+// the Rules card. Every other word on screen is in messages.ts.
 import { CARD_COLORS, DEFAULT_RULES, FIXED_RULES, type Card, type FixedRules, type RouteColor, type RuleErrorCode, type RulesConfig } from '@rallare/engine';
-import type { GoneReason, LobbyErrorCode } from './table-state.js';
 
 /** A plain message for each Rule error. The type makes a missing code a compile error. */
 export const RULE_ERRORS: Record<RuleErrorCode, string> = {
+  invalidAction: 'The Game did not understand that. Try again.',
   unknownPlayer: 'That Player is not in this Game.',
   gameEnded: 'The Game is over.',
   notYourTurn: 'It is not your Turn.',
@@ -69,21 +67,31 @@ export interface TutorialFacts {
   payment?: { card: Card; n: number }[];
   /** The Destination tickets to choose from, and which ones the script keeps. */
   tickets?: { name: string; points: number; keep: boolean }[];
+  /** The Destination ticket the step talks about. */
+  ticket?: { name: string; points: number };
   piecesLeft?: number;
-  scores?: { name: string; routes: number; tickets: number; line: number; bonus: number; total: number; rank: number }[];
+  /** The learner's Longest line so far. */
+  line?: number;
+  /** How many Route points the learner is behind. */
+  behind?: number;
+  /** The Final scores, once the Game has ended. */
+  totals?: { you: number; other: number };
 }
 
 export interface TutorialText {
   title: string;
+  /** One or two short sentences. */
   lines: string[];
-  bullets?: string[];
-  /** Show the points table under the text. */
-  pointsTable?: boolean;
-  /** Show the Final scores table under the text. */
-  scoresTable?: boolean;
+  /** The button of a step that waits for it. */
+  next?: string;
+  /** What the foreman says when the learner tries something else. */
+  hint?: string;
+  /** What the foreman says while the others play after this step. */
+  after?: string;
 }
 
-export const TUTORIAL_NAMES = { you: 'You', bo: 'Bo' } as const;
+/** The learner's name must also read well as "Rookie wins!". */
+export const TUTORIAL_NAMES = { you: 'Rookie', bo: 'Bo' } as const;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const colourName = (c: RouteColor) => (c === 'grey' ? 'grey' : CARD_NAMES[c]);
@@ -101,231 +109,112 @@ export function pointsRows(rules: RulesConfig): { length: number; points: number
 
 export const POINTS_TABLE = { length: 'Route length', points: 'Points' };
 
-/** The words of each tutorial step. The keys are the step ids of the tutorial script. */
+/** The words of each tutorial step, said by the foreman. The keys are the step ids of the tutorial script. */
 export const TUTORIAL_TEXT = {
   welcome: (_: RulesNumbers, _f: TutorialFacts): TutorialText => ({
-    title: 'Learn to play',
+    title: 'Welcome aboard, rookie!',
+    lines: ["I'm Rut, the foreman. Link Cities with your own Routes, and score more points than my friend Bo."],
+    next: "Let's build",
+  }),
+  keepTickets: (_: RulesNumbers, f: TutorialFacts): TutorialText => ({
+    title: 'Your secret tickets',
     lines: [
-      'This short Game teaches you every rule by playing it.',
-      `You play against ${TUTORIAL_NAMES.bo}. The computer plays ${TUTORIAL_NAMES.bo}, by the same rules as you.`,
-      'Every move here is a real move. The same rules engine as in a real Game checks each one.',
+      'Connect both Cities on a Destination ticket to win its points. Fail, and you lose them.',
+      `${returned(f)} is a long haul. Drop it and keep the others.`,
     ],
-  }),
-  goal: ({ rules }: RulesNumbers, _f: TutorialFacts): TutorialText => ({
-    title: 'The goal',
-    lines: ['The Player with the most points at the end wins. You get points in these ways:'],
-    bullets: [
-      'Claim Routes between Cities. A long Route scores much more than a short one.',
-      'Finish your Destination tickets. A ticket you do not finish costs you its points.',
-      `Build the Longest line of Routes: a bonus of ${rules.longestLineBonus} points.`,
-    ],
-  }),
-  pieces: ({ rules }: RulesNumbers, _f: TutorialFacts): TutorialText => ({
-    title: 'Your cards and Train pieces',
-    lines: [
-      `Each Player starts with ${rules.startingHand} Train cards and ${rules.trainPieces} Train pieces.`,
-      'Train cards pay for Routes. Train pieces go on the Map when you claim a Route.',
-      'Your cards are secret. Everyone sees how many Train pieces each Player has left.',
-    ],
-  }),
-  cards: ({ rules, colours }: RulesNumbers, _f: TutorialFacts): TutorialText => ({
-    title: 'The Train cards',
-    lines: [
-      `The Deck has ${rules.cardsPerColor} cards in each of ${colours} colours, and ${rules.wildCards} Wild cards.`,
-      'A Wild card counts as any colour you need.',
-      `${rules.marketSize} cards lie face up next to the Deck. This is the Market. Any Player can take from it.`,
-    ],
-  }),
-  startingTickets: ({ rules }: RulesNumbers, f: TutorialFacts): TutorialText => ({
-    title: 'Destination tickets',
-    lines: [
-      `You drew ${rules.startingTickets.draw} Destination tickets. Each one names a pair of Cities and its points.`,
-      'Connect the pair with your own Routes before the Game ends, and you get the points. If you do not, you lose them.',
-      `At the start you keep at least ${rules.startingTickets.keepAtLeast}. The others go to the bottom of the ticket pile.`,
-      `For this lesson, keep ${kept(f)}. Return ${returned(f)}: it is far away. Then press Keep.`,
-      `${TUTORIAL_NAMES.bo} chooses at the same time. Nobody else sees your tickets.`,
-      `If you know a boxed edition of this kind of game: some deal more starting tickets. Here every Player draws ${rules.startingTickets.draw}.`,
-    ],
-  }),
-  turn: (_: RulesNumbers, _f: TutorialFacts): TutorialText => ({
-    title: 'A Turn',
-    lines: ['Players take Turns in seat order. A random Player goes first: here it is you. On your Turn, you do exactly one of these:'],
-    bullets: ['Draw Train cards.', 'Claim a Route.', 'Draw Destination tickets.'],
+    hint: `Keep ${kept(f)}. Drop ${returned(f)}.`,
+    after: 'Good choice. Bo picks tickets too.',
   }),
   drawMarket: ({ fixed }: RulesNumbers, f: TutorialFacts): TutorialText => ({
-    title: 'Draw Train cards',
-    lines: [
-      `When you draw, you take ${fixed.drawsPerTurn} Train cards, one at a time.`,
-      'Each card comes from the Market or from the top of the Deck.',
-      `Take the ${f.card ? CARD_NAMES[f.card] : ''} card from the Market.`,
-    ],
+    title: 'Cards pay for Routes',
+    lines: [`On your Turn you can take ${fixed.drawsPerTurn} Train cards. Start with the ${f.card ? CARD_NAMES[f.card] : ''} one in the Market.`],
+    hint: `Take the ${f.card ? CARD_NAMES[f.card] : ''} card from the Market. We need it soon.`,
   }),
   secondCard: (_: RulesNumbers, _f: TutorialFacts): TutorialText => ({
-    title: 'Your second card',
-    lines: [
-      'The Market filled up again from the Deck at once.',
-      'A Wild card from the Market can never be your second card. The game does not let you take it now.',
-      'Draw your second card from the top of the Deck. You do not see it before you take it. A Wild card from the Deck counts as a normal card.',
-    ],
+    title: 'Feeling lucky?',
+    lines: ['Take your second card from the Deck, face down. Only you will see it.'],
+    hint: 'Take this one from the Deck. A face-up Wild card can never be your second card.',
+    after: "Nice draw! Now it's Bo's Turn.",
   }),
   wildCard: (_: RulesNumbers, _f: TutorialFacts): TutorialText => ({
-    title: 'A Wild card from the Market',
-    lines: [
-      `${TUTORIAL_NAMES.bo} took a Turn. "What happened" shows each move.`,
-      'Now take the Wild card from the Market.',
-      'A face-up Wild card is your whole draw: you get no second card.',
-    ],
-  }),
-  claimIntro: (_: RulesNumbers, _f: TutorialFacts): TutorialText => ({
-    title: 'Claim a Route',
-    lines: [
-      'A Route has a length: the number of spaces between its Cities. To claim it, pay that many Train cards.',
-      'The cards must all be the colour of the Route. Wild cards count as any colour.',
-      'You put one Train piece on each space, so you need at least that many Train pieces.',
-      'Paid cards go to the discard pile. The Route is yours for the rest of the Game, and you score at once:',
-    ],
-    pointsTable: true,
+    title: 'Ooh, a Wild card!',
+    lines: ['It counts as any colour. So good that taking a face-up one is your whole Turn. Grab it!'],
+    hint: 'The Wild card in the Market. Quick, before Bo sees it!',
+    after: 'Lovely. Bo is up.',
   }),
   claim: (_: RulesNumbers, f: TutorialFacts): TutorialText => ({
-    title: `Claim ${f.route?.name ?? ''}`,
+    title: 'Claim your first Route!',
     lines: [
-      `This Route has length ${f.route?.length ?? ''} and is ${f.route ? colourName(f.route.color) : ''}. Pay ${pay(f.payment)}.`,
-      'Click the Route on the Map, then press Claim.',
-      `You score ${plural(f.route?.points ?? 0, 'point', 'points')} and use ${plural(f.route?.length ?? 0, 'Train piece', 'Train pieces')}.`,
+      `${f.route?.name ?? ''} costs ${f.route?.length ?? ''} ${f.route ? colourName(f.route.color) : ''} cards. You have ${pay(f.payment)}: perfect.`,
+      'Click the glowing Route, then Claim.',
     ],
+    hint: `Click ${f.route?.name ?? ''} on the Map. It glows.`,
+    after: `Choo choo! ${plural(f.route?.points ?? 0, 'point', 'points')} for you. Bo's Turn.`,
   }),
-  doubleRoute: ({ fixed }: RulesNumbers, f: TutorialFacts): TutorialText => ({
-    title: 'Double routes',
+  finishTicket: (_: RulesNumbers, f: TutorialFacts): TutorialText => ({
+    title: 'Now finish the ticket',
     lines: [
-      `${TUTORIAL_NAMES.bo} claimed ${f.route?.name ?? ''}. A second Route runs next to it, between the same Cities. Such a pair is a Double route.`,
-      'One Player can never claim both Routes of a pair.',
-      `With ${fixed.playersForBothDoubleRoutes} Players, another Player may still claim the second Route.`,
-      `With fewer than ${fixed.playersForBothDoubleRoutes} Players, only one Route of each pair can be claimed. This lesson has fewer, so the other Route of this pair is now closed.`,
+      `${f.route?.name ?? ''} completes ${f.ticket?.name ?? ''}.`,
+      `A grey Route takes any one colour. Pay ${pay(f.payment)}.`,
     ],
+    hint: `Click ${f.route?.name ?? ''} on the Map. It glows.`,
   }),
-  greyRoute: (_: RulesNumbers, f: TutorialFacts): TutorialText => ({
-    title: 'Grey Routes',
+  ticketDone: (_: RulesNumbers, f: TutorialFacts): TutorialText => ({
+    title: 'Ticket connected!',
+    lines: [`${f.ticket?.name ?? ''} is worth ${plural(f.ticket?.points ?? 0, 'point', 'points')} at the end. Nobody can take it from you.`],
+    next: 'Woohoo!',
+  }),
+  longestLine: ({ rules }: RulesNumbers, f: TutorialFacts): TutorialText => ({
+    title: 'Keep the line going',
+    lines: [`Your Routes make an unbroken line of ${f.line ?? ''}. The Longest line at the end earns ${rules.longestLineBonus} extra points.`],
+    next: 'Got it',
+  }),
+  skipAhead: ({ rules }: RulesNumbers, _f: TutorialFacts): TutorialText => ({
+    title: 'Full steam ahead',
     lines: [
-      'A grey Route takes cards of any one colour. All the cards must be the same colour, and Wild cards still count as any colour.',
-      `Claim ${f.route?.name ?? ''} with ${pay(f.payment)}.`,
+      `Hungry for more? A Turn can also draw ${rules.ticketDraw.draw} new tickets: keep at least ${rules.ticketDraw.keepAtLeast}.`,
+      "Now hold on to your cap. We're jumping to the end of the Game!",
     ],
+    next: 'Full speed!',
+    after: 'Woooosh!',
   }),
-  drawTickets: ({ rules }: RulesNumbers, _f: TutorialFacts): TutorialText => ({
-    title: 'More Destination tickets',
+  finalRound: ({ rules }: RulesNumbers, f: TutorialFacts): TutorialText => ({
+    title: 'The end is near',
     lines: [
-      `${TUTORIAL_NAMES.bo} took a Turn. Now try the third choice: draw Destination tickets. It takes your whole Turn.`,
-      `You draw ${rules.ticketDraw.draw} tickets from the top of the pile. Press Draw Destination tickets.`,
+      `You have ${plural(f.piecesLeft ?? 0, 'Train piece', 'Train pieces')} left. When somebody gets down to ${rules.finalRoundAt}, every Player gets one last Turn.`,
+      `Claim ${f.route?.name ?? ''} and start the Final round!`,
     ],
+    hint: `Click ${f.route?.name ?? ''} on the Map. It glows.`,
+    after: 'Final round! Bo takes a last Turn.',
   }),
-  keepTickets: ({ rules }: RulesNumbers, f: TutorialFacts): TutorialText => ({
-    title: 'Choose your new tickets',
-    lines: [
-      `Keep at least ${rules.ticketDraw.keepAtLeast}. The others go to the bottom of the pile.`,
-      'More tickets can mean more points. But each ticket you do not finish counts against you.',
-      `For this lesson, keep ${kept(f)} and return the others. Then press Keep.`,
-    ],
-  }),
-  marketReset: ({ rules }: RulesNumbers, _f: TutorialFacts): TutorialText => ({
-    title: 'More card rules',
-    lines: [
-      `If the Market ever shows ${rules.marketWildLimit} or more Wild cards, all ${rules.marketSize} cards go to the discard pile and ${rules.marketSize} new cards are dealt. The table does this for you.`,
-      'When the Deck runs out, the discard pile is shuffled into a new Deck.',
-    ],
-  }),
-  skipAhead: (_: RulesNumbers, _f: TutorialFacts): TutorialText => ({
-    title: 'Skip ahead',
-    lines: [`Now you and ${TUTORIAL_NAMES.bo} take many Turns, by the same rules. Press Next to jump ahead to near the end.`],
-  }),
-  finalTrigger: ({ rules }: RulesNumbers, f: TutorialFacts): TutorialText => ({
-    title: 'The Final round',
-    lines: [
-      `Many Turns later, you have ${plural(f.piecesLeft ?? 0, 'Train piece', 'Train pieces')} left.`,
-      `When a Player ends a Turn with ${rules.finalRoundAt} or fewer Train pieces, the Final round starts. Every Player, that one too, gets one more Turn. Then the Game ends.`,
-      `Claim ${f.route?.name ?? ''} with ${pay(f.payment)}. It starts the Final round.`,
-    ],
-  }),
-  lastTurn: ({ fixed }: RulesNumbers, f: TutorialFacts): TutorialText => ({
+  lastTurn: (_: RulesNumbers, f: TutorialFacts): TutorialText => ({
     title: 'Your last Turn',
     lines: [
-      `${TUTORIAL_NAMES.bo} took their last Turn. Now you take yours, and then the Game ends.`,
-      `You have ${plural(f.piecesLeft ?? 0, 'Train piece', 'Train pieces')} left, but no cards for a Route you can still claim. Draw ${fixed.drawsPerTurn} Train cards from the Deck.`,
+      `Bo is ${plural(f.behind ?? 0, 'point', 'points')} ahead. But look: ${f.route?.name ?? ''} completes ${f.ticket?.name ?? ''}, worth ${f.ticket?.points ?? ''}!`,
+      'Claim it and steal the win.',
     ],
+    hint: `${f.route?.name ?? ''}! It's glowing, go go go!`,
   }),
-  lastCard: (_: RulesNumbers, _f: TutorialFacts): TutorialText => ({
-    title: 'Your last card',
-    lines: ['Take your second card from the Deck.'],
-  }),
-  scores: ({ rules }: RulesNumbers, _f: TutorialFacts): TutorialText => ({
-    title: 'Final scores',
-    lines: ['The Game is over. The table counts the score for you:'],
-    bullets: [
-      'Route points were added each time a Player claimed a Route.',
-      'Each finished Destination ticket adds its points. Each unfinished one subtracts its points.',
-      `Longest line: the longest unbroken path of one Player's own Routes, counted in Route length. It earns ${rules.longestLineBonus} points. If Players tie, each of them gets it.`,
-      'The highest total wins. On a tie, the Player with more finished tickets wins. Then the Player with the Longest line.',
-    ],
-    scoresTable: true,
-  }),
-  tips: (_: RulesNumbers, _f: TutorialFacts): TutorialText => ({
-    title: 'Tips (not rules)',
-    lines: ['A sharp Player knows these. They are advice, not rules.'],
-    bullets: [
-      'Keep tickets whose Cities lie near each other. One line of Routes can finish more than one ticket.',
-      'Long Routes give more points for each Train piece. Look at the points table.',
-      'Collect cards of one colour before you claim. Use Wild cards to finish long Routes.',
-      'Claim the Route you need most first, before another Player takes it.',
-      "Watch the other Players' Train pieces. When they run low, the end is near.",
-      'Draw new tickets early in the Game. A late ticket is hard to finish.',
-    ],
-  }),
-  done: (_: RulesNumbers, _f: TutorialFacts): TutorialText => ({
-    title: 'You are ready',
-    lines: [
-      'You know every rule now. The Rules card holds them all on one screen.',
-      'In a Game, open it at any time with the Rules card button.',
-    ],
+  scores: (_: RulesNumbers, f: TutorialFacts): TutorialText => ({
+    title: 'You did it!',
+    lines: [`${f.totals?.you ?? ''} to ${f.totals?.other ?? ''}. Routes, tickets and the Longest line: that's the whole game. Now go beat your friends.`],
   }),
 } satisfies Record<string, (n: RulesNumbers, f: TutorialFacts) => TutorialText>;
 
 /** The words around the tutorial: buttons, labels, and hints. */
 export const TUTORIAL_UI = {
-  pageTitle: 'How to play | Rallare',
-  heading: 'How to play',
-  next: 'Next',
-  finish: 'Play a Game',
-  restart: 'Start the lesson again',
+  coach: 'Rut, the foreman',
   step: (i: number, n: number) => `Step ${i} of ${n}`,
-  rulesCard: 'Rules card',
-  close: 'Close',
-  leave: 'Leave the lesson',
-  followStep: 'In this lesson, do the step in the yellow box. The light shows where.',
-  keep: (n: number) => `Keep ${plural(n, 'ticket', 'tickets')}`,
-  claim: 'Claim',
-  suggestKeep: 'Keep',
-  suggestReturn: 'Return',
-  pay: (p: { card: Card; n: number }[]) => `Pay ${pay(p)}`,
-  drawTickets: (left: number) => `Draw Destination tickets (${left} left)`,
-  market: 'Market',
-  deck: 'Deck',
-  hand: 'Your Train cards',
-  piecesLeft: (n: number) => `${plural(n, 'Train piece', 'Train pieces')} left`,
-  tickets: 'Your Destination tickets',
-  newTickets: 'Choose Destination tickets',
-  noTickets: 'None kept yet.',
-  players: 'Players',
-  points: 'Route points',
-  trains: 'Trains',
-  log: 'What happened',
-  nothingYet: 'Nothing yet.',
-  scoresHead: { player: 'Player', routes: 'Routes', tickets: 'Tickets', line: 'Longest line', total: 'Total' },
-  finalRound: 'Final round',
-  broken: 'The lesson broke: a step did not match the rules. Please tell the person who runs the game.',
+  leave: 'Leave',
+  wait: 'Hold on, let Bo finish.',
+  pressNext: 'Press the button down here first.',
+  createRoom: 'Create a Room',
+  again: 'Play the tutorial again',
+  broken: 'Oh no, the lesson went off the rails. Start it again, or jump straight into a Game.',
 };
 
-/** The links into the tutorial and the rules card from the other pages. */
+/** The buttons of the Rules card on the hot-seat table. */
 export const HELP = {
-  learn: 'New to the game? Learn in 5 minutes',
-  howToPlay: 'How to play',
   rulesCard: 'Rules card',
   close: 'Close',
 };
@@ -377,88 +266,6 @@ export function rulesCard({ rules, fixed, colours }: RulesNumbers): { title: str
     ],
   };
 }
-
-/** A plain message for each Lobby error, and for each reason a Room cannot be created. */
-export const LOBBY_ERRORS: Record<LobbyErrorCode | 'roomExists' | 'tooManyRooms' | 'noAnswer' | 'badCode', string> = {
-  badName: 'Type a name of 1 to 20 characters.',
-  colorTaken: 'Another Guest has that colour. Choose a free one.',
-  badColor: 'Choose one of the colours shown.',
-  roomFull: 'This Room is full: all 4 Seats are taken.',
-  notHost: 'Only the Host can do that.',
-  notReady: 'Every Guest must be Ready before the Game starts.',
-  tooFewPlayers: 'A Game needs at least 2 Players.',
-  wrongStatus: 'You cannot do that now.',
-  alreadyJoined: 'You already have a Seat in this Room.',
-  notJoined: 'Take a Seat first: type your name and join.',
-  noSuchSeat: 'That Seat is not in this Room.',
-  hostCannotLeave: 'The Host stays in the Room.',
-  roomExists: 'That Room exists already. Try again.',
-  tooManyRooms: 'This server holds too many Rooms. Try again later.',
-  noAnswer: 'The server did not answer. Try again.',
-  badCode: 'A Room code has 6 letters and digits.',
-};
-
-/** What the Guest reads when the Room closes their Connection. */
-export const GONE: Record<GoneReason, { title: string; text: string }> = {
-  playing: { title: 'Game in progress', text: 'A Game runs in this Room now, and nobody new can join it. When it ends and the Players go back to the Lobby, open the Join link again.' },
-  noRoom: { title: 'No such Room', text: 'No Room has this Room code. Check the Join link, or create a new Room.' },
-  removed: { title: 'You left the Room', text: 'The Host removed your Seat. Open the Join link again to take a free Seat.' },
-  left: { title: 'You left the Room', text: 'Your Seat is free now. Open the Join link again to take a Seat.' },
-};
-
-/** The name of each colour a Guest can choose, so colour alone never carries meaning. */
-export const COLOR_NAMES: Record<string, string> = {
-  '#0f9d9a': 'Teal', '#e0569b': 'Pink', '#8b5a2b': 'Brown', '#8cc63f': 'Lime', '#5b6b8c': 'Slate',
-};
-
-/** Every word of the front page and the Lobby. */
-export const LOBBY = {
-  appName: 'Rallare',
-  frontTitle: 'Rallare online',
-  frontIntro: 'Two to four Players, each on their own screen. The US Map, the real rules.',
-  frontSteps: 'Create a Room and send the Join link to your friends. Each friend types their own name and chooses a colour. When everybody is Ready, you start the Game.',
-  yourName: 'Your name',
-  create: 'Create a Room',
-  creating: 'Creating the Room...',
-  haveCode: 'Have a Room code?',
-  codeLabel: 'Room code',
-  go: 'Open the Room',
-  connecting: 'Connecting to the Room...',
-  stillTrying: 'Still trying. Check your connection.',
-  joinTitle: (code: string) => `Join Room ${code}`,
-  joinIntro: 'Type your name to take a Seat. You choose your colour next.',
-  join: 'Take a Seat',
-  roomTitle: (code: string) => `Room ${code}`,
-  seatCount: (taken: number, max: number) => `${taken}/${max} Seats`,
-  joinLink: 'Join link',
-  joinLinkHint: 'Send this link to your friends. It works until the Game starts.',
-  copy: 'Copy',
-  copyTitle: 'Copy the Join link',
-  copied: 'Copied',
-  host: 'Host',
-  you: 'You',
-  ready: 'Ready',
-  notReady: 'Not ready',
-  connected: 'Connected',
-  notConnected: 'Not connected',
-  emptySeat: 'Free Seat',
-  remove: 'Remove',
-  removeTitle: (name: string) => `Remove ${name} from the Room`,
-  name: 'Name',
-  colour: 'Colour',
-  colourTaken: (colour: string, name: string) => `${colour}: ${name} has it`,
-  setReady: 'I am Ready',
-  setNotReady: 'I am not Ready',
-  leave: 'Leave the Room',
-  start: 'Start the Game',
-  needPlayers: (min: number) => `Waiting for at least ${min} Players. Send the Join link.`,
-  needReady: (names: string) => `Waiting for ${names} to be Ready.`,
-  canStart: 'Everybody is Ready. Start when you like.',
-  waitHost: (name: string) => `Waiting for ${name}, the Host, to start the Game.`,
-  playAgain: 'Play again',
-  backInLobby: 'The others went back to the Lobby of this Room.',
-  newRoom: 'Create a new Room',
-};
 
 /** The rules numbers that the tutorial and Rules card words read, from the engine at run time. */
 export function rulesNumbers(rules: RulesConfig = DEFAULT_RULES): RulesNumbers {

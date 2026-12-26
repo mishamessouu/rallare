@@ -1,36 +1,25 @@
-// One Room: its Guests, their Seats, its Map, its Game, and the Game record.
-// Pure logic with no I/O, so every rule of the Room has a plain unit test.
-// The Durable Object (#21) stores RoomState and moves messages to and from
-// Connections. The words follow apps/server/GLOSSARY.md.
+// One Room: its Guests in Seat order, and one Game at a time. Pure logic with
+// no I/O, so every rule of the Room has a plain unit test. The Durable Object
+// stores RoomState and moves messages to and from Connections. The words
+// follow apps/server/GLOSSARY.md.
+import { apply, legalActions, score, setup, view, type Action, type GameConfig, type GameEvent, type GameMap, type GameState, type PlayerId, type RouteId, type RuleErrorCode, type SeatConfig } from '@rallare/engine';
+import type { LobbyErrorCode, LobbyState } from '../../client/src/table-state.js';
+import { MAX_SEATS, MIN_PLAYERS, NAME_MAX, PLAYER_COLORS, PROTOCOL_VERSION, type ClientMessage, type GameMessage, type ServerMessage } from './protocol.js';
 
-import type { Action, GameConfig, GameEvent, GameMap, GameState, PlayerId } from '@rallare/engine';
-import { publicEvents, type PublicEvents } from './hidden-information.js';
-import {
-  GUESTS_MAX,
-  MIN_SEATED,
-  NAME_MAX,
-  PROTOCOL_VERSION,
-  SEAT_INDEXES,
-  errorMessage,
-  type ClientMessage,
-  type ErrorReason,
-  type GuestId,
-  type GuestToken,
-  type HelloMessage,
-  type RoomCode,
-  type RoomInfo,
-  type RoomStatus,
-  type SeatIndex,
-  type ServerMessage,
-} from './protocol.js';
-import type { Rules } from './rules.js';
+/** How many Game events the Room keeps for the log. */
+const LOG_LENGTH = 30;
+
+export type GuestId = string;
 
 export interface GuestRecord {
   id: GuestId;
+  /** The Guest token: it goes only to this Guest, once. */
+  token: string;
   name: string;
-  token: GuestToken;
-  /** The Guest's Seat. The only place a Seat assignment is stored. */
-  seat: SeatIndex | null;
+  color: string;
+  ready: boolean;
+  /** The Player this Guest is in the current Game, or null in the Lobby. */
+  player: PlayerId | null;
 }
 
 /**
@@ -44,337 +33,286 @@ export interface GameRecord {
   actions: { player: PlayerId; action: Action }[];
 }
 
-/** The Game a Room holds, and its record. They change together. */
 export interface RoomGame {
   state: GameState;
   record: GameRecord;
+  /** Turns played. The starting ticket choice is not a Turn; a skipped Turn is. */
+  turns: number;
+  log: GameEvent[];
 }
 
-/** Everything the Room stores. Never sent to a client as it is: it holds Guest tokens. */
+/** Everything the Room stores. Never sent as it is: it holds Guest tokens and the whole Game state. */
 export interface RoomState {
-  version: 1;
-  code: RoomCode;
-  /** The Room's Map. It never changes, so `welcome` and the Game always agree. */
-  map: GameMap;
-  /** In join order. The order decides the Host. */
+  version: 2;
+  code: string;
+  /** In Seat order, which is join order. The order also decides the Host. */
   guests: GuestRecord[];
-  /** Null before the Game starts. */
+  /** Null in the Lobby. */
   game: RoomGame | null;
 }
 
 export interface RoomDeps {
-  rules: Rules;
-  newGuestId(): GuestId;
-  newToken(): GuestToken;
-  newSeed(): number;
+  map: GameMap;
+  newId(): string;
+  /** A fresh unguessable Guest token. */
+  newToken(): string;
+  newSeed(): GameConfig['seed'];
 }
 
-/** A message for the Connection that sent the request, or for every Connection of a Guest. */
-export type Outgoing =
-  | { to: 'sender'; message: ServerMessage }
-  | { to: 'guest'; guestId: GuestId; message: ServerMessage };
-
-/** Player colours by Seat index. */
-const SEAT_COLORS = ['red', 'blue', 'green', 'yellow'] as const satisfies { length: typeof SEAT_INDEXES.length };
-
-/** The Player a Seat becomes when the Game starts: the Rules' id and the Player colour. */
-function seatPlayer(index: SeatIndex): { id: PlayerId; color: string } {
-  return { id: `s${index}`, color: SEAT_COLORS[index] };
+/** A message for the Connection that asked, for every Connection of a Guest, or for everybody who has not joined. */
+export interface Outgoing {
+  to: 'sender' | 'watchers' | { guest: GuestId };
+  message: ServerMessage;
 }
 
-export function newRoomState(code: RoomCode, map: GameMap): RoomState {
-  return { version: 1, code, map, guests: [], game: null };
+/** What one message led to. `guest` is who the sending Connection speaks for from now on. */
+export interface Answer {
+  guest: GuestId | null;
+  out: Outgoing[];
 }
-
-/** Control characters, and bidi controls that can reorder the text around a name. */
-const STRIPPED = /[\p{Cc}\p{Bidi_Control}]/gu;
-/** A name needs at least one letter, number, symbol, or punctuation mark. */
-const VISIBLE = /[\p{L}\p{N}\p{S}\p{P}]/u;
 
 /**
- * Turns each run of whitespace into one space, removes control and bidi
- * control characters, and trims. Keeps zero-width joiners, so joined emoji and
- * Persian names survive. Null if the name is too long, or has nothing visible.
+ * A name after cleaning: runs of white space become one space, control and
+ * bidi control characters go, and the ends are trimmed. Null when it is
+ * empty, longer than NAME_MAX characters, or has nothing visible.
  */
-function cleanName(raw: string): string | null {
-  const name = raw.replace(/\s+/gu, ' ').replace(STRIPPED, '').replace(/ {2,}/g, ' ').trim();
-  return VISIBLE.test(name) && [...name].length <= NAME_MAX ? name : null;
+export function cleanName(input: string): string | null {
+  const name = input.normalize('NFC').replace(/\s+/gu, ' ').replace(/[\p{Cc}\p{Bidi_Control}]/gu, '').trim();
+  return /[\p{L}\p{N}\p{S}\p{P}]/u.test(name) && [...name].length <= NAME_MAX ? name : null;
 }
 
-class RoomError extends Error {
-  constructor(
-    readonly reason: ErrorReason,
-    message: string,
-  ) {
-    super(message);
+class Refusal extends Error {
+  constructor(readonly reason: ServerMessage & { type: 'error' | 'lobbyError' }) {
+    super(reason.code);
   }
 }
-
-const refuse = (code: Exclude<ErrorReason['code'], 'illegalAction'>, message: string) => new RoomError({ code }, message);
+const refuse = (code: LobbyErrorCode) => new Refusal({ type: 'lobbyError', code });
 
 export class Room {
-  private connected: Set<GuestId>;
-  #roomState: RoomState;
+  /** `online` holds the Guests with an open Connection now. */
+  constructor(private current: RoomState, private readonly deps: RoomDeps, private readonly online = new Set<GuestId>()) {}
 
-  /**
-   * `connected` are the Guests with an open Connection now. A Guest who has
-   * left (see `stays`) is not kept, for example a Guest without a Seat who was
-   * away while the server restarted.
-   */
-  constructor(
-    roomState: RoomState,
-    private readonly deps: RoomDeps,
-    connected: Iterable<GuestId> = [],
-  ) {
-    this.connected = new Set(connected);
-    this.#roomState = roomState;
-    this.dropGuestsWhoLeft();
+  static create(code: string, deps: RoomDeps): Room {
+    return new Room({ version: 2, code, guests: [], game: null }, deps);
   }
 
-  get roomState(): RoomState {
-    return this.#roomState;
+  /** A new object after every change, so the caller can see if there is something to save. */
+  get state(): RoomState {
+    return this.current;
   }
 
-  get status(): RoomStatus {
-    const game = this.#roomState.game;
-    if (!game) return 'waiting';
-    return game.state.phase === 'ended' ? 'ended' : 'playing';
-  }
-
-  info(): RoomInfo {
-    const { code, guests, game } = this.#roomState;
-    return {
-      code,
-      status: this.status,
-      hostId: this.hostId(),
-      seats: SEAT_INDEXES.map((index) => {
-        const { id, color } = seatPlayer(index);
-        return { index, color, playerId: id, guestId: this.guestInSeat(index)?.id ?? null };
-      }),
-      guests: guests.map((guest) => ({ id: guest.id, name: guest.name, connected: this.connected.has(guest.id), seat: guest.seat })),
-      scores: game && this.status === 'ended' ? this.deps.rules.score(game.state) : null,
-    };
+  /** Adds a Guest from their raw name and returns their Guest token. Null for a bad name. Used for the first Guest of a new Room. */
+  addFirst(name: string): string | null {
+    const clean = cleanName(name);
+    return clean === null ? null : this.add(clean).token;
   }
 
   /**
-   * The first message on a Connection. A known Guest token brings the same
-   * Guest back; otherwise a new Guest joins. `guestId` is null when the hello
-   * failed. On a throw, nothing changes.
+   * One message from a Connection that speaks for `from`, or for nobody yet.
+   * On a refusal nothing changes and only the sender hears about it. The
+   * Durable Object checks that `hello` comes first, once.
    */
-  hello(message: HelloMessage): { guestId: GuestId | null; out: Outgoing[] } {
-    return this.atomically(() => {
-      const known = this.#roomState.guests.find((guest) => message.token !== undefined && guest.token === message.token);
-      // After the start, the Game holds the name given at setup, so a returning Guest keeps it and the new name is ignored.
-      const keepsName = known !== undefined && this.status !== 'waiting';
-      const name = keepsName ? known.name : cleanName(message.name);
-      if (!name) return { guestId: null, out: error({ code: 'badName' }, `A name is 1 to ${NAME_MAX} characters.`, message.ref) };
-
-      let guest: GuestRecord;
-      if (known) {
-        guest = this.updateGuest(known.id, { name });
-      } else {
-        if (this.#roomState.guests.length >= GUESTS_MAX) {
-          return { guestId: null, out: error({ code: 'roomFull' }, `A Room holds at most ${GUESTS_MAX} Guests.`, message.ref) };
-        }
-        guest = { id: this.deps.newGuestId(), name, token: this.deps.newToken(), seat: null };
-        this.#roomState = { ...this.#roomState, guests: [...this.#roomState.guests, guest] };
-      }
-      this.connected.add(guest.id);
-
-      const room = this.info();
-      const welcome: ServerMessage = {
-        type: 'welcome',
-        protocol: PROTOCOL_VERSION,
-        guestId: guest.id,
-        token: guest.token,
-        room,
-        map: this.#roomState.map,
-      };
-      const out: Outgoing[] = [{ to: 'sender', message: welcome }, ...this.broadcastRoom(room)];
-      const game = this.#roomState.game;
-      if (game && guest.seat !== null) out.push({ to: 'sender', message: this.updateForSeat(game.state, publicEvents([]), guest.seat) });
-      return { guestId: guest.id, out };
-    });
-  }
-
-  /** Every message after hello. On an error or a throw, nothing changes; only the sender hears about an error. */
-  receive(guestId: GuestId, message: ClientMessage): Outgoing[] {
-    return this.atomically(() => {
-      try {
-        return this.handle(guestId, message);
-      } catch (e) {
-        if (e instanceof RoomError) return error(e.reason, e.message, message.ref);
-        throw e;
-      }
-    });
-  }
-
-  /**
-   * The Guest's last Connection closed. A Guest in a Seat stays, so they can
-   * Reconnect, and the Game waits for them. A Guest without a Seat leaves the
-   * Room, and their Guest token stops working.
-   */
-  disconnect(guestId: GuestId): Outgoing[] {
-    return this.atomically(() => {
-      if (!this.connected.has(guestId)) return [];
-      this.connected.delete(guestId);
-      this.dropGuestsWhoLeft();
-      return this.broadcastRoom();
-    });
-  }
-
-  /** Runs `change`; if it throws, puts the Room back as it was, so a failure changes nothing. */
-  private atomically<T>(change: () => T): T {
-    const before = this.#roomState;
-    const connectedBefore = new Set(this.connected);
+  receive(from: GuestId | null, message: ClientMessage): Answer {
+    const guest = this.current.guests.find((g) => g.id === from) ?? null;
     try {
-      return change();
+      if (message.type === 'hello') return this.hello(message.token);
+      if (message.type === 'join') return this.join(guest, message.name);
+      if (message.type === 'action') return this.act(guest, message.action);
+      if (!guest) throw refuse('notJoined');
+      return { guest: guest.id, out: this.lobbyRequest(guest, message) };
     } catch (e) {
-      this.#roomState = before;
-      this.connected = connectedBefore;
+      if (e instanceof Refusal) return { guest: guest?.id ?? null, out: [{ to: 'sender', message: e.reason }] };
       throw e;
     }
   }
 
-  private handle(guestId: GuestId, message: ClientMessage): Outgoing[] {
-    const guest = this.guest(guestId);
-    switch (message.type) {
-      case 'hello':
-        throw refuse('badMessage', 'This Connection already said hello.');
-      case 'sit': {
-        this.requireWaiting();
-        // Already there: nothing changes, but every request gets an answer.
-        if (guest.seat === message.seat) return [{ to: 'sender', message: { type: 'room', room: this.info() } }];
-        if (this.guestInSeat(message.seat)) throw refuse('seatTaken', 'That Seat is taken.');
-        this.updateGuest(guestId, { seat: message.seat });
-        return this.broadcastRoom();
-      }
-      case 'leaveSeat':
-        this.requireWaiting();
-        if (guest.seat === null) throw refuse('notSeated', 'You have no Seat.');
-        this.updateGuest(guestId, { seat: null });
-        return this.broadcastRoom();
-      case 'clearSeat':
-        this.requireHost(guestId);
-        this.requireWaiting();
-        this.clearSeat(message.seat);
-        return this.broadcastRoom();
-      case 'start':
-        this.requireHost(guestId);
-        this.requireWaiting();
-        return this.start();
-      case 'action': {
-        const game = this.#roomState.game;
-        if (!game || this.status !== 'playing') throw refuse('wrongStatus', 'No Game is running.');
-        if (guest.seat === null) throw refuse('notSeated', 'Only a Guest in a Seat can act.');
-        const player = seatPlayer(guest.seat).id;
-        const result = this.deps.rules.apply(game.state, player, message.action);
-        if (!result.ok) throw new RoomError({ code: 'illegalAction', rule: result.error.code }, result.error.message);
-        const record = { ...game.record, actions: [...game.record.actions, { player, action: message.action }] };
-        return this.saveGame({ state: result.state, record }, this.updatesForGuests(result.state, result.events));
-      }
+  /** The last Connection of a Guest closed. They keep their Seat, and the Game waits for them. */
+  disconnect(id: GuestId): Outgoing[] {
+    return this.online.delete(id) ? this.everybody() : [];
+  }
+
+  private hello(token: string | undefined): Answer {
+    const guest = this.current.guests.find((g) => g.token === token);
+    const welcome: Outgoing = { to: 'sender', message: { type: 'welcome', protocol: PROTOCOL_VERSION } };
+    if (guest) {
+      this.online.add(guest.id);
+      return { guest: guest.id, out: [welcome, ...this.everybody()] };
     }
+    return { guest: null, out: [welcome, { to: 'sender', message: this.current.game ? { type: 'gone', reason: 'playing' } : this.lobby(null) }] };
   }
 
-  /** Empties a Seat whose Guest is not connected. That Guest leaves the Room. */
-  private clearSeat(index: SeatIndex): void {
-    const guest = this.guestInSeat(index);
-    if (!guest || this.connected.has(guest.id)) {
-      throw refuse('badSeat', 'Only a Seat whose Guest is not connected can be cleared.');
-    }
-    this.updateGuest(guest.id, { seat: null });
-    this.dropGuestsWhoLeft();
+  private join(guest: GuestRecord | null, input: string): Answer {
+    if (guest) throw refuse('alreadyJoined');
+    if (this.current.game) throw refuse('wrongStatus');
+    if (this.current.guests.length >= MAX_SEATS) throw refuse('roomFull');
+    const name = cleanName(input);
+    if (name === null) throw refuse('badName');
+    const { id, token } = this.add(name);
+    this.online.add(id);
+    return { guest: id, out: [{ to: 'sender', message: { type: 'joined', token } }, ...this.everybody()] };
   }
 
-  private start(): Outgoing[] {
-    const seats = SEAT_INDEXES.flatMap((index) => {
-      const guest = this.guestInSeat(index);
-      return guest ? [{ ...seatPlayer(index), name: guest.name }] : [];
-    });
-    if (seats.length < MIN_SEATED) throw refuse('tooFewSeated', `A Game needs at least ${MIN_SEATED} Guests in Seats.`);
-    const config: GameConfig = { seed: this.deps.newSeed(), map: this.#roomState.map, seats };
-    const state = this.deps.rules.setup(config);
-    const record: GameRecord = { config, rulesVersion: state.rulesVersion, actions: [] };
-    return this.saveGame({ state, record }, this.updatesForGuests(state, []));
-  }
-
-  /**
-   * Saves the Game and its record, and wraps `updates` in the room messages
-   * that a change of status needs: room (playing) first when the Game starts,
-   * room (ended) last when it ends, so a client sees the last Turn first.
-   */
-  private saveGame(game: RoomGame, updates: Outgoing[]): Outgoing[] {
-    const starting = this.status === 'waiting';
-    const opening = starting ? this.broadcastRoom({ ...this.info(), status: 'playing' }) : [];
-    this.#roomState = { ...this.#roomState, game };
-    const closing = this.status === 'ended' ? this.broadcastRoom() : [];
-    return [...opening, ...updates, ...closing];
-  }
-
-  /**
-   * One update for each Guest after an accepted Action: a Guest in a Seat gets
-   * the Game events they may see, their own Player view, and their legal
-   * Actions. A Guest without a Seat gets the public Game events, if any.
-   */
-  private updatesForGuests(state: GameState, events: GameEvent[]): Outgoing[] {
-    // The same public events for every Guest; only the view and legal Actions differ.
-    const visible = publicEvents(events);
-    return this.#roomState.guests.flatMap((guest): Outgoing[] => {
-      if (guest.seat !== null) return [{ to: 'guest', guestId: guest.id, message: this.updateForSeat(state, visible, guest.seat) }];
-      return visible.length === 0 ? [] : [{ to: 'guest', guestId: guest.id, message: { type: 'update', events: visible } }];
-    });
-  }
-
-  private updateForSeat(state: GameState, visible: PublicEvents, seat: SeatIndex): ServerMessage {
-    const { rules } = this.deps;
-    const player = seatPlayer(seat).id;
-    return { type: 'update', events: visible, view: rules.view(state, player), legal: rules.legalActions(state, player) };
-  }
-
-  private broadcastRoom(room: RoomInfo = this.info()): Outgoing[] {
-    return this.#roomState.guests.map((guest) => ({ to: 'guest', guestId: guest.id, message: { type: 'room', room } }));
-  }
-
-  private hostId(): GuestId | null {
-    return this.#roomState.guests.find((guest) => this.connected.has(guest.id))?.id ?? null;
-  }
-
-  private guestInSeat(index: SeatIndex): GuestRecord | undefined {
-    return this.#roomState.guests.find((guest) => guest.seat === index);
-  }
-
-  /** A Guest stays in the Room while they have a Seat or an open Connection. */
-  private stays(guest: GuestRecord): boolean {
-    return guest.seat !== null || this.connected.has(guest.id);
-  }
-
-  private dropGuestsWhoLeft(): void {
-    const guests = this.#roomState.guests.filter((guest) => this.stays(guest));
-    if (guests.length !== this.#roomState.guests.length) this.#roomState = { ...this.#roomState, guests };
-  }
-
-  /** Changes one Guest's record and returns the new record. */
-  private updateGuest(id: GuestId, change: Partial<Pick<GuestRecord, 'name' | 'seat'>>): GuestRecord {
-    const updated = { ...this.guest(id), ...change };
-    this.#roomState = { ...this.#roomState, guests: this.#roomState.guests.map((guest) => (guest.id === id ? updated : guest)) };
-    return updated;
-  }
-
-  private guest(id: GuestId): GuestRecord {
-    const guest = this.#roomState.guests.find((other) => other.id === id);
-    if (!guest) throw new Error(`No Guest ${id} in Room ${this.#roomState.code}.`);
+  /** The next free Seat, in the first free colour. */
+  private add(name: string): GuestRecord {
+    const { guests } = this.current;
+    const color = PLAYER_COLORS.find((c) => guests.every((g) => g.color !== c))!;
+    const guest: GuestRecord = { id: this.deps.newId(), token: this.deps.newToken(), name, color, ready: false, player: null };
+    this.set({ guests: [...guests, guest] });
     return guest;
   }
 
-  private requireWaiting(): void {
-    if (this.status !== 'waiting') throw refuse('wrongStatus', 'Only before the Game starts.');
+  private lobbyRequest(guest: GuestRecord, message: Exclude<ClientMessage, { type: 'hello' | 'join' | 'action' }>): Outgoing[] {
+    const { guests, game } = this.current;
+    if (message.type === 'again') {
+      if (game && !this.ended) throw refuse('wrongStatus');
+      // Already back in the Lobby: somebody else asked first.
+      if (game) this.set({ game: null, guests: guests.map((g) => ({ ...g, player: null, ready: false })) });
+      return this.everybody();
+    }
+    if (message.type === 'leave') {
+      if (game && !this.ended) throw refuse('wrongStatus');
+      return this.drop(guest, 'left');
+    }
+    if (game) throw refuse('wrongStatus');
+    switch (message.type) {
+      case 'name': {
+        const name = cleanName(message.name);
+        if (name === null) throw refuse('badName');
+        return this.change(guest, { name });
+      }
+      case 'color':
+        if (!PLAYER_COLORS.includes(message.color)) throw refuse('badColor');
+        if (guests.some((g) => g !== guest && g.color === message.color)) throw refuse('colorTaken');
+        return this.change(guest, { color: message.color });
+      case 'ready':
+        return this.change(guest, { ready: message.ready });
+      case 'remove': {
+        if (guest.id !== this.host) throw refuse('notHost');
+        const target = guests.find((g) => g.id === message.seat);
+        if (!target || target === guest) throw refuse('noSuchSeat');
+        return this.drop(target, 'removed');
+      }
+      case 'start':
+        if (guest.id !== this.host) throw refuse('notHost');
+        if (guests.length < MIN_PLAYERS) throw refuse('tooFewPlayers');
+        if (guests.some((g) => !this.isReady(g))) throw refuse('notReady');
+        return this.start();
+    }
   }
 
-  private requireHost(guestId: GuestId): void {
-    if (this.hostId() !== guestId) throw refuse('notHost', 'Only the Host may do this.');
+  /** The Guest leaves the Room for good: their Guest token stops working. */
+  private drop(guest: GuestRecord, reason: 'left' | 'removed'): Outgoing[] {
+    this.set({ guests: this.current.guests.filter((g) => g !== guest) });
+    this.online.delete(guest.id);
+    return [{ to: { guest: guest.id }, message: { type: 'gone', reason } }, ...this.everybody()];
+  }
+
+  private start(): Outgoing[] {
+    const guests = this.current.guests.map((g, i) => ({ ...g, player: `s${i}` }));
+    const seats: SeatConfig[] = guests.map((g) => ({ id: g.player, name: g.name, color: g.color }));
+    const config: GameConfig = { seed: this.deps.newSeed(), map: this.deps.map, seats };
+    const state = setup(config);
+    this.set({ guests, game: { state, record: { config, rulesVersion: state.rulesVersion, actions: [] }, turns: 0, log: [] } });
+    return [{ to: 'watchers', message: { type: 'gone', reason: 'playing' } }, ...this.everybody()];
+  }
+
+  private act(guest: GuestRecord | null, action: Action): Answer {
+    const { game } = this.current;
+    if (!game || !guest?.player) throw new Refusal({ type: 'error', code: 'noSeat' });
+    const { player } = guest;
+    const result = apply(game.state, player, action);
+    if (!result.ok) throw new Refusal({ type: 'error', code: result.error.code });
+    const { state, events } = result;
+    const skipped = events.filter((e) => e.type === 'turnSkipped').length;
+    const turnOver = game.state.phase !== 'choosingTickets'
+      && (state.phase === 'ended' || skipped > 0 || state.players[state.current]!.id !== player);
+    this.set({
+      game: {
+        state,
+        record: { ...game.record, actions: [...game.record.actions, { player, action }] },
+        turns: game.turns + (turnOver ? 1 + skipped : 0),
+        log: [...game.log, ...events].slice(-LOG_LENGTH),
+      },
+    });
+    return { guest: guest.id, out: this.everybody() };
+  }
+
+  /** What every Connection sees now: the Lobby, or each Player their own Game. */
+  private everybody(): Outgoing[] {
+    const { guests, game } = this.current;
+    const out: Outgoing[] = guests.flatMap((g) => {
+      const message = !game ? this.lobby(g.id) : g.player ? this.gameFor(game, g.player) : null;
+      return message ? [{ to: { guest: g.id }, message }] : [];
+    });
+    return game ? out : [...out, { to: 'watchers', message: this.lobby(null) }];
+  }
+
+  private lobby(you: GuestId | null): ServerMessage {
+    const { code, guests } = this.current;
+    const lobby: LobbyState = {
+      code,
+      you,
+      host: this.host ?? '',
+      seats: guests.map((g) => ({ id: g.id, name: g.name, color: g.color, ready: this.isReady(g), connected: this.online.has(g.id) })),
+      maxSeats: MAX_SEATS,
+      minPlayers: MIN_PLAYERS,
+      colors: PLAYER_COLORS,
+    };
+    return { type: 'lobby', ...lobby };
+  }
+
+  /** Everything one Player may see. Hidden information leaves the server only here, in `view` and `legal` (ADR-0001). */
+  private gameFor({ state, turns, log }: RoomGame, you: PlayerId): GameMessage {
+    const legal = legalActions(state, you);
+    const seen = view(state, you);
+    const onTurn = legal.length > 0 && state.phase !== 'choosingTickets' && seen.me.pendingTickets.length === 0;
+    const isOnline = (id: PlayerId) => this.current.guests.some((g) => g.player === id && this.online.has(g.id));
+    return {
+      type: 'game',
+      you,
+      view: seen,
+      seats: state.players.map(({ id, name, color }) => ({ id, name, color, connected: isOnline(id) })),
+      log,
+      turns,
+      legal,
+      why: onTurn ? whyNot(state, you, legal) : {},
+      final: state.phase === 'ended' ? score(state) : null,
+    };
+  }
+
+  private get ended(): boolean {
+    return this.current.game?.state.phase === 'ended';
+  }
+
+  /** The earliest-joined Guest who is connected, so a Room never waits for a Host who is gone. */
+  private get host(): GuestId | undefined {
+    const { guests } = this.current;
+    return (guests.find((g) => this.online.has(g.id)) ?? guests[0])?.id;
+  }
+
+  /** The Host is always Ready: starting the Game is their Ready. */
+  private isReady(guest: GuestRecord): boolean {
+    return guest.ready || guest.id === this.host;
+  }
+
+  private change(guest: GuestRecord, patch: Partial<GuestRecord>): Outgoing[] {
+    this.set({ guests: this.current.guests.map((g) => (g === guest ? { ...g, ...patch } : g)) });
+    return this.everybody();
+  }
+
+  private set(patch: Partial<RoomState>): void {
+    this.current = { ...this.current, ...patch };
   }
 }
 
-function error(reason: ErrorReason, message: string, ref: string | undefined): Outgoing[] {
-  return [{ to: 'sender', message: errorMessage(reason, message, ref) }];
+/** For each unclaimed Route this Player cannot claim now: what the Rules say when they try with no Train cards. */
+function whyNot(state: GameState, player: PlayerId, legal: Action[]): Record<RouteId, RuleErrorCode> {
+  const claimable = new Set(legal.map((a) => (a.type === 'claimRoute' ? a.routeId : '')));
+  const why: Record<RouteId, RuleErrorCode> = {};
+  for (const { id } of state.map.routes) {
+    if (claimable.has(id) || state.claims[id] !== undefined) continue;
+    const tried = apply(state, player, { type: 'claimRoute', routeId: id, cards: {} });
+    if (!tried.ok) why[id] = tried.error.code;
+  }
+  return why;
 }
