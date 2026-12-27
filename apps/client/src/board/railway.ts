@@ -4,13 +4,11 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { PlayerId, RouteColor, RouteId } from '@rallare/engine';
+import { berthsOf, dropPose, dropTime, WAGON_KINDS, type Berth, type WagonKind } from './berths.js';
 import { LAND_TOP, ROUTE_CLAY, SEAT_CLAY } from './content.js';
 import { clay, clock } from './materials.js';
 import { copiesOf, painted, type Models } from './models.js';
-import { alongTrack, TRACK, type Point, type Track } from './tracks.js';
-
-export const WAGON_KINDS = ['loco', 'coach', 'freight', 'caboose'] as const;
-export type WagonKind = typeof WAGON_KINDS[number];
+import { alongTrack, TRACK, type Track } from './tracks.js';
 
 /** Trains and Tracks are drawn a little bigger than their models, so they read from far away. */
 const TRACK_SIZE = new T.Vector3(1.04, 1, 1.2);
@@ -19,17 +17,6 @@ const INLAY_SIZE = new T.Vector3(1.24, 1.12, 1.62);
 export const WAGON_SIZE = new T.Vector3(1.09, 1.28, 1.34);
 /** The top of the rails, where wheels stand. */
 export const RAIL_TOP = LAND_TOP + 0.13;
-
-/** Claim animation, in milliseconds. */
-const DROP = { perSlot: 150, fall: 340, bounce: 340, height: 5.2 };
-
-interface Berth extends Point {
-  route: RouteId;
-  /** 0 is the loco. Wagons drop in this order. */
-  order: number;
-  heading: number;
-  kind: WagonKind;
-}
 
 export interface RailwayState {
   claims: Record<RouteId, PlayerId>;
@@ -41,13 +28,6 @@ export interface RailwayState {
   lastClaim: RouteId | null;
   /** The colour of the train that hovers over the selected Route. */
   myColor: string;
-}
-
-/** Which wagon stands `order` places behind the front of a train of `length` wagons. */
-export function wagonKind(order: number, length: number): WagonKind {
-  if (order === 0) return 'loco';
-  if (length >= 4 && order === length - 1) return 'caboose';
-  return order % 2 === 1 ? 'coach' : 'freight';
 }
 
 const dummy = new T.Object3D();
@@ -171,14 +151,7 @@ export class Railway {
   constructor(private readonly tracks: Map<RouteId, Track>) {
     this.routes = [...tracks.keys()];
     for (const track of tracks.values()) {
-      const n = track.slots.length;
-      // Trains face east where they can, so every loco looks alike.
-      const east = n > 1 ? track.slots[n - 1]!.x - track.slots[0]!.x : Math.cos(track.slots[0]!.heading);
-      const forward = east >= 0;
-      const list = track.slots.map((s, i): Berth => {
-        const order = forward ? n - 1 - i : i;
-        return { x: s.x, z: s.z, heading: forward ? s.heading : s.heading + Math.PI, route: track.route.id, order, kind: wagonKind(order, n) };
-      });
+      const list = berthsOf(track);
       this.byRoute.set(track.route.id, list);
       this.berths.push(...list);
     }
@@ -240,7 +213,7 @@ export class Railway {
   running(now: number): number {
     let n = 0;
     for (const [route, start] of this.claimedAt) {
-      if (now - start < ((this.byRoute.get(route)?.length ?? 1) - 1) * DROP.perSlot + DROP.fall + DROP.bounce) n++;
+      if (now - start < dropTime(this.byRoute.get(route)?.length ?? 1)) n++;
     }
     return n;
   }
@@ -327,19 +300,10 @@ export class Railway {
       const colour = show && !state.path.has(route) ? `#${this.colour.set(seat).lerp(DIM, 0.6).getHexString()}` : seat;
       let down = 0;
       for (const b of berths) {
-        const t = now - start - b.order * DROP.perSlot;
-        if (t < 0) continue;
-        if (t < DROP.fall) {
-          // Speeds up as it falls, a little stretched.
-          const u = t / DROP.fall;
-          put(b, RAIL_TOP + DROP.height * (1 - u * u), colour, 0.94, 1.12);
-          continue;
-        }
-        down++;
-        const u = Math.min(1, (t - DROP.fall) / DROP.bounce);
-        // Squash, spring up, settle.
-        const spring = Math.cos(u * Math.PI * 3) * (1 - u) ** 2;
-        put(b, RAIL_TOP + 0.34 * Math.max(0, Math.sin(u * Math.PI * 1.5 - 0.6)) * (1 - u), colour, 1 + 0.2 * spring, 1 - 0.38 * spring);
+        const pose = dropPose(b.order, now - start);
+        if (!pose) continue;
+        if (pose.down) down++;
+        put(b, RAIL_TOP + pose.lift, colour, pose.wide, pose.high);
       }
       const before = this.landed.get(route) ?? Infinity;
       if (down > before) {

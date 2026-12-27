@@ -6,7 +6,8 @@ import type { RouteId } from '@rallare/engine';
 import { boats, clouds, LAND_TOP, SEA, WINDMILL_HUB } from './content.js';
 import { clay } from './materials.js';
 import { copiesOf, type Models } from './models.js';
-import { RAIL_TOP, WAGON_SIZE, type WagonKind } from './railway.js';
+import type { WagonKind } from './berths.js';
+import { RAIL_TOP, WAGON_SIZE } from './railway.js';
 import { alongTrack, type Point, type Track } from './tracks.js';
 import type { Placement } from './world.js';
 

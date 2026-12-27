@@ -14,7 +14,8 @@ import { placeLabels, type LabelBox } from './labels.js';
 import { Drift, journeyPoints, JourneyTrain, Puffs } from './life.js';
 import { clock, createStudioEnvironment } from './materials.js';
 import { loadModels } from './models.js';
-import { RAIL_TOP, Railway, seatClay, WAGON_KINDS } from './railway.js';
+import { WAGON_KINDS } from './berths.js';
+import { RAIL_TOP, Railway, seatClay } from './railway.js';
 import type { ViewId } from './views.js';
 import { SLOT_TOP, slotAt, type World } from './world.js';
 
