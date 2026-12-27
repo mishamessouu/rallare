@@ -112,7 +112,8 @@ export interface RoomSnapshot {
 export interface RoomLink {
   readonly current: RoomSnapshot;
   subscribe(listener: () => void): () => void;
-  send(action: Action): void;
+  /** False when the Action did not go out, for example because another one still waits for its answer. */
+  send(action: Action): boolean;
   sendLobby(message: LobbyRequest): void;
   playAgain(): void;
   backToLobby(): void;

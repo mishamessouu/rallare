@@ -2,7 +2,7 @@
 // Destination ticket, for the Board to light. A display helper from the Map
 // and the Player view, like the hints a sharp Player sees at a real table.
 // It decides no rule: the server still decides every Claim.
-import type { CityId, GameMap, PlayerId, RouteId, TicketId } from '@rallare/engine';
+import { FIXED_RULES, type CityId, type GameMap, type PlayerId, type Route, type RouteId, type TicketId } from '@rallare/engine';
 
 export type TicketPath =
   /** The Player's own Routes already connect the two Cities. */
@@ -15,8 +15,7 @@ export type TicketPath =
 /**
  * The cheapest way from `a` to `b`: the fewest Train pieces still to place,
  * then the fewest Routes. The Player's own Routes cost nothing. Routes other
- * Players own are skipped, and so are the `closed` Routes, which the Board
- * learned from the server's reasons (a Double route closed by its twin).
+ * Players own are skipped, and so are the `closed` Routes.
  */
 export function ticketPath(
   map: GameMap,
@@ -61,6 +60,18 @@ export function ticketPath(
   const needed = routes.filter((r) => claims[r] !== me);
   const pieces = best.get(b)!.pieces;
   return needed.length === 0 ? { kind: 'connected', routes, needed: [], pieces: 0 } : { kind: 'open', routes, needed, pieces };
+}
+
+/** Why a free Route is closed for this Player for good: somebody holds its twin on a Double route (docs/rules.md). Null when it is open. */
+export function closedWhy(route: Route, claims: Record<RouteId, PlayerId>, me: PlayerId, players: number): 'doubleRouteOwned' | 'doubleRouteClosed' | null {
+  const twin = route.parallel ? claims[route.parallel] : undefined;
+  if (twin === undefined || claims[route.id] !== undefined) return null;
+  if (twin === me) return 'doubleRouteOwned';
+  return players < FIXED_RULES.playersForBothDoubleRoutes ? 'doubleRouteClosed' : null;
+}
+
+export function closedRoutes(map: GameMap, claims: Record<RouteId, PlayerId>, me: PlayerId, players: number): Set<RouteId> {
+  return new Set(map.routes.filter((r) => closedWhy(r, claims, me, players)).map((r) => r.id));
 }
 
 /**

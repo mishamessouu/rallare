@@ -16,6 +16,7 @@ export function Foreman({ mood }: { mood: Mood }) {
           <rect width="8" height="8" fill="#3f6f9c" /><rect width="3" height="8" fill="#dfeaf0" />
         </pattern>
       </defs>
+      <circle cx="48" cy="52.5" r="46" fill="#b99168" opacity=".5" />
       <circle cx="48" cy="48" r="46" fill="#f3c869" />
       <g clipPath="url(#foreman-round)">
         <path d="M10 100q2-22 24-24h28q22 2 24 24z" fill="#2f7d73" />

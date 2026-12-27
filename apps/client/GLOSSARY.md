@@ -9,6 +9,20 @@ view and turns clicks into Actions. It decides no rule.
 The visual style of the whole Board. The current Look is Claytable.
 _Avoid_: theme, skin, style
 
+**Photo**:
+The picture of the whole Board, taken once by one fixed camera in Blender,
+with its light and shadows but without anything that moves.
+_Avoid_: render, background, screenshot
+
+**3D board**:
+The Board drawn live in 3D. It turns, and it needs a graphics card.
+_Avoid_: WebGL version, full version
+
+**Photo board**:
+The Board shown as the Photo, with the trains and lights drawn on it. For a
+computer without a good graphics card. It moves and zooms but does not turn.
+_Avoid_: 2D mode, fallback, lite version
+
 **Claytable**:
 The Look: rounded clay Props on a wooden game board that sits on a table.
 

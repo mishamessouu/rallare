@@ -6,6 +6,7 @@ import bmesh
 import bpy
 from mathutils import Vector
 
+import clay
 from clay import Model, rgb
 
 
@@ -30,9 +31,16 @@ def _checked(add):
 Model._add = _checked(Model._add)
 
 
-def blob(m, balls, colour, faces=300, voxel=0.03, smooth=8, cut=None, at=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1)):
+def blob(m, balls, colour, faces=300, voxel=0.03, smooth=8, cut=None, at=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1), loose=False):
     """Balls pressed together into one lump of clay. Each ball is (position, radii) or (position, radii, rotation).
-    `cut` slices the lump flat at that height."""
+    `cut` slices the lump flat at that height. With `loose` the light model keeps the balls apart, as simple
+    as they can be: many small lumps with shade between them read better than one lump with too few corners."""
+    if clay.LIGHT and loose:
+        for ball in balls:
+            radii = ball[1] if isinstance(ball[1], tuple) else (ball[1],) * 3
+            m.ball(ball[0], tuple(r * 1.1 for r in radii), colour, detail=1, rot=ball[2] if len(ball) > 2 else (8, 13, 0))
+        return None
+    faces = faces * 0.24 if clay.LIGHT else faces
     bm = bmesh.new()
     for ball in balls:
         radii = ball[1] if isinstance(ball[1], tuple) else (ball[1],) * 3
@@ -58,11 +66,12 @@ def blob(m, balls, colour, faces=300, voxel=0.03, smooth=8, cut=None, at=(0, 0, 
     if cut is not None:
         geom = out.verts[:] + out.edges[:] + out.faces[:]
         bmesh.ops.bisect_plane(out, geom=geom, plane_co=(0, 0, cut), plane_no=(0, 0, 1), clear_inner=True)
-    return m.mesh(out, colour, at=at, rot=rot, scale=scale)
+    return m.lump(m.mesh(out, colour, at=at, rot=rot, scale=scale))
 
 
 def lathe(m, profile, colour, sides=24, at=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1)):
     """A shape turned on a wheel. `profile` is (radius, height) from the bottom to the top."""
+    sides = clay.around(sides, max(r for r, _ in profile))
     bm = bmesh.new()
     rings = []
     for radius, z in profile:
@@ -86,6 +95,7 @@ def tube(m, path, radius, colour, sides=8, closed=False, flat=1.0, at=(0, 0, 0),
     points = [Vector(p) for p in path]
     count = len(points)
     radii = radius if isinstance(radius, (list, tuple)) else [radius] * count
+    sides = min(sides, 3 if max(radii) < 0.05 else 4 if max(radii) < 0.09 else 6) if clay.LIGHT else sides
     bm = bmesh.new()
     rings = []
     side = None
@@ -185,7 +195,10 @@ def blend(mesh, low, high, z0, z1):
 
 
 def settle(m, height, dark=0.62, under=0.8):
-    """Soft shade near the ground and below overhangs, so a small model still looks round."""
+    """Soft shade near the ground and below overhangs, so a small model still looks round.
+    The light model has real corner shade baked in, and needs only a little of this."""
+    if clay.LIGHT:
+        dark, under = (1 + dark) / 2, 1
     for meshes in m.parts.values():
         for mesh in meshes:
             def change(co, normal, old):

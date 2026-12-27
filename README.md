@@ -48,7 +48,7 @@ day, all Rooms together. One Game saves about 250 changes, so that is plenty
 for friends and not for a crowd. When a daily limit is reached, Rooms stop
 until 00:00 UTC; the Games are still there after it. Anyone with the address
 can create a Room, up to 20 a minute from one IP address. A Room is deleted 7
-days after the last thing that happened in it.
+to 8 days after the last thing that happened in it.
 
 ## Start here
 

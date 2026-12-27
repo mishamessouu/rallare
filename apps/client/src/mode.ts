@@ -1,7 +1,8 @@
 // What the table is doing now, from the state the server sent.
-import type { RouteId } from '@rallare/engine';
+import type { Route, RouteId, RuleErrorCode } from '@rallare/engine';
 import type { SeatState } from './table-state.js';
 import { t } from './messages.js';
+import { closedWhy } from './ticket-path.js';
 
 export type Mode = 'tickets' | 'turn' | 'second' | 'claim' | 'wait' | 'ended';
 
@@ -29,6 +30,19 @@ export function playsAgain(s: SeatState): boolean {
   if (phase !== 'finalRound' || finalTurnsLeft === null) return phase !== 'ended';
   const at = (id: string | null) => s.seats.findIndex((p) => p.id === id);
   return (at(s.you) - at(currentPlayer) + s.seats.length) % s.seats.length < finalTurnsLeft;
+}
+
+/** True while this Player can still Claim a Route, now or on a later Turn. After it a Plan makes no sense. */
+export function claimsAgain(s: SeatState): boolean {
+  // The first card of the last Turn is already taken.
+  if (s.secondDraw && s.view.phase === 'finalRound') return false;
+  return playsAgain(s);
+}
+
+/** Why this Player can never Claim this free Route any more, or null. A hint for the Plan; the server decides. */
+export function whyNever(s: SeatState, route: Route): RuleErrorCode | null {
+  return closedWhy(route, s.view.claims, s.you, s.seats.length)
+    ?? (route.length > s.view.me.trainPieces ? 'notEnoughTrainPieces' : null);
 }
 
 /** The Player everybody waits for because their Connection is lost, or null. */

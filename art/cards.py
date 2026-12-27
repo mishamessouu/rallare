@@ -397,7 +397,7 @@ def picture_ticket():
     for i, (build, tint) in enumerate(((trains.caboose, '#d8604a'), (trains.coach, '#d8604a'), (trains.loco, '#d8604a'))):
         put(build, (0.72 + i * 0.4, 0.05, -1.28), 0, tint=tint, scale=0.38)
     flat_light(0.62)
-    shoot(os.path.join(PUBLIC, 'cards', 'ticket.webp'), (480, 288), (0, -9, 0.6), (0, 0, 0), ortho=4.8, fill=0.75)
+    shoot(os.path.join(PUBLIC, 'cards', 'ticket.webp'), (240, 144), (0, -9, 0.6), (0, 0, 0), ortho=4.8, fill=0.75)
 
 
 def picture_icon():

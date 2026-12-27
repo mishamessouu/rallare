@@ -4,8 +4,12 @@ import type { CityId, RouteColor } from '@rallare/engine';
 
 /** Surface heights: land top, sea and table. */
 export const LAND_TOP = 0.53;
+/** The top of the rails, where wheels stand. */
+export const RAIL_TOP = LAND_TOP + 0.13;
 export const SEA = -0.95;
 export const TABLE_TOP = -3.34;
+/** The height of a Slot's top face, where the pointer picks a Track. */
+export const SLOT_TOP = LAND_TOP + 0.16;
 
 /** The clay colour of each Route colour. Grey stays a plain grey, so it never reads as white. */
 export const ROUTE_CLAY: Record<RouteColor, string> = {
@@ -24,7 +28,9 @@ export const ROUTE_CLAY: Record<RouteColor, string> = {
  * The clay of a Seat colour on the Board, where the bare colour is lost: copper
  * on desert, sleepers and wood, lime on meadow. The warm sun makes up the difference.
  */
-export const SEAT_CLAY: Record<string, string> = { '#8b5a2b': '#85301c', '#8cc63f': '#9be01e' };
+const SEAT_CLAY: Record<string, string> = { '#8b5a2b': '#85301c', '#8cc63f': '#9be01e' };
+/** The clay of a Seat colour, for everything that is a train. */
+export const seatClay = (colour = '#888888') => SEAT_CLAY[colour] ?? colour;
 
 export interface Landmark {
   model: string;

@@ -23,7 +23,7 @@ function Lesson({ onAgain }: { onAgain: () => void }) {
   }, [room]);
   return (
     <div className="tutorial" data-tutorial>
-      <App room={room} />
+      <App room={room} exit={exit} />
       <Coach room={room} onAgain={onAgain} exit={exit} hasRoom={code !== null} />
     </div>
   );

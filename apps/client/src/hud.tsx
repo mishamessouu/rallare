@@ -1,13 +1,15 @@
 // The table screens around the 3D Board: Player plates, your Turn and your
 // plan, the Claim panel, Destination tickets, the log and the menu. The cards
 // are in cards.tsx. Every word comes from the Message table.
-import { forwardRef, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { forwardRef, memo, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { CARD_COLORS, DEFAULT_RULES, type Card, type Hand, type Route, type RouteColor, type RouteId, type TicketId } from '@rallare/engine';
 import { US_MAP } from '@rallare/maps';
 import type { LogLine, SeatState } from './table-state.js';
+import { howToDraw } from './board/how-to-draw.js';
 import { VIEW_ORDER, VIEWS, type ViewId } from './board/views.js';
-import { CardSymbol, drawnIn, handSize, once, TrainCard } from './cards.js';
-import { awayPlayer, playsAgain, waitingFor, type Mode } from './mode.js';
+import { CardSymbol, drawnIn, handSize, TrainCard } from './cards.js';
+import { once } from './double-click.js';
+import { awayPlayer, claimsAgain, playsAgain, waitingFor, whyNever, type Mode } from './mode.js';
 import { t } from './messages.js';
 import { sound } from './sound.js';
 import type { TicketPath } from './ticket-path.js';
@@ -50,15 +52,15 @@ function Swatch({ color }: { color: RouteColor }) {
   return <i className={`swatch ${color}`}>{color === 'grey' ? null : <CardSymbol card={color} />}</i>;
 }
 
-/** Closes an open list on Escape and on a click outside it. */
+/** Closes an open list on Escape and on a click outside it. That Escape is for the list alone: an open Claim stays. */
 function useDismiss(open: boolean, box: RefObject<HTMLElement | null>, close: () => void) {
   useEffect(() => {
     if (!open) return;
     const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) close(); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     window.addEventListener('pointerdown', away);
-    window.addEventListener('keydown', key);
-    return () => { window.removeEventListener('pointerdown', away); window.removeEventListener('keydown', key); };
+    window.addEventListener('keydown', key, true);
+    return () => { window.removeEventListener('pointerdown', away); window.removeEventListener('keydown', key, true); };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
@@ -74,8 +76,9 @@ function CountUp({ value }: { value: number }) {
     let frame = 0;
     const tick = () => {
       const part = Math.min(1, (performance.now() - start) / 550);
-      shown.current = Math.round(from + (value - from) * (1 - (1 - part) ** 2));
-      if (node.current) node.current.textContent = String(shown.current);
+      const next = Math.round(from + (value - from) * (1 - (1 - part) ** 2));
+      if (node.current && next !== shown.current) node.current.textContent = String(next);
+      shown.current = next;
       if (part < 1) frame = requestAnimationFrame(tick);
     };
     tick();
@@ -85,8 +88,13 @@ function CountUp({ value }: { value: number }) {
   return <span ref={node}>{first}</span>;
 }
 
+/** What a number means, for a person who hears the page. */
+function Say({ words }: { words: string }) {
+  return <span className="sr"> {words}. </span>;
+}
+
 /** One plate per Player, in seat order. The Player whose Turn it is glows. `showFinal` shows the Final scores and the winner. */
-export function PlayerPlates({ s, showFinal }: { s: SeatState; showFinal: boolean }) {
+export const PlayerPlates = memo(function PlayerPlates({ s, showFinal }: { s: SeatState; showFinal: boolean }) {
   const v = s.view;
   const longest = Math.max(...s.seats.map((p) => s.lines[p.id] ?? 0));
   return (
@@ -108,35 +116,39 @@ export function PlayerPlates({ s, showFinal }: { s: SeatState; showFinal: boolea
           <li key={p.id} data-seat={p.id} className={`rider${turn ? ' turn' : ''}${won ? ' won' : ''}${p.connected ? '' : ' away'}`} style={{ ['--seat' as string]: p.color }}>
             <span className="token"><Icon name="trains" /></span>
             <span className="pname">{p.name}{turn ? <span className="sr"> {t.turnMark}</span> : null}{won ? <em>{t.plateWinner}</em> : null}</span>
-            <b className="score" title={final ? t.colTotalTitle : t.colPointsTitle}><CountUp value={final?.total ?? facts.score} /></b>
+            <b className="score" title={final ? t.colTotalTitle : t.colPointsTitle}><CountUp value={final?.total ?? facts.score} /><Say words={final ? t.colTotalTitle : t.colPointsTitle} /></b>
             <span className="facts">
               {p.connected ? null : <em className="gone">{t.away}</em>}
-              <span title={t.colTrainsTitle} className={facts.trains <= 8 ? 'low' : ''}><Icon name="trains" />{facts.trains}</span>
-              <span title={t.colCardsTitle}><Icon name="cards" />{facts.cards}</span>
-              <span title={t.colTicketsTitle}><Icon name="tickets" />{facts.tickets}</span>
-              <span title={leads ? t.lineHolder : t.colLineTitle} className={leads ? 'leads' : ''}><Icon name={leads ? 'star' : 'line'} />{line}</span>
+              <span title={t.colTrainsTitle} className={facts.trains <= 8 ? 'low' : ''}><Icon name="trains" />{facts.trains}<Say words={t.colTrainsTitle} /></span>
+              <span title={t.colCardsTitle}><Icon name="cards" />{facts.cards}<Say words={t.colCardsTitle} /></span>
+              <span title={t.colTicketsTitle}><Icon name="tickets" />{facts.tickets}<Say words={t.colTicketsTitle} /></span>
+              <span title={leads ? t.lineHolder : t.colLineTitle} className={leads ? 'leads' : ''}><Icon name={leads ? 'star' : 'line'} />{line}<Say words={leads ? t.lineHolder : t.colLineTitle} /></span>
             </span>
           </li>
         );
       })}
     </ol>
   );
-}
+});
 
 /** The one small menu: sound, music, view, rules, leave. */
-export function TableMenu({ viewId, onSelectView, compactLabels, onToggleLabels, onOpenRules }: {
+export const TableMenu = memo(function TableMenu({ viewId, onSelectView, compactLabels, onToggleLabels, onOpenRules, exit }: {
   viewId: ViewId; onSelectView: (id: ViewId) => void; compactLabels: boolean; onToggleLabels: () => void; onOpenRules: () => void;
+  /** Where "Leave the table" goes. */
+  exit: string;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement | null>(null);
+  const button = useRef<HTMLButtonElement | null>(null);
   const { muted, music } = useSyncExternalStore(sound.subscribe, sound.snapshot);
+  const board = useSyncExternalStore(howToDraw.subscribe, howToDraw.snapshot);
   useDismiss(open, box, () => setOpen(false));
   const toggle = (action: string, label: string, on: boolean, flip: () => void) => (
     <button type="button" role="switch" aria-checked={on} data-action={action} onClick={flip}>{label}<i className="switch" /></button>
   );
   return (
     <div className="menu" ref={box}>
-      <button type="button" className="menu-button" data-action="menu" aria-expanded={open} aria-label={t.menu} title={t.menu} onClick={() => setOpen(!open)}>
+      <button type="button" ref={button} className="menu-button" data-action="menu" aria-expanded={open} aria-label={t.menu} title={t.menu} onClick={() => setOpen(!open)}>
         <Icon name="gear" />
       </button>
       {open ? (
@@ -144,6 +156,7 @@ export function TableMenu({ viewId, onSelectView, compactLabels, onToggleLabels,
           {toggle('mute', t.soundName, !muted, () => sound.setMuted(!muted))}
           {toggle('music', t.musicName, music && !muted, () => { sound.setMusic(!music || muted); if (muted) sound.setMuted(false); })}
           {toggle('labels', t.bigLabels, !compactLabels, onToggleLabels)}
+          {howToDraw.card() ? toggle('board-3d', t.board3d, board === '3d', () => howToDraw.show(board === '3d' ? 'photo' : '3d', true)) : null}
           <div className="menu-views" role="group" aria-label={t.viewsTitle}>
             {VIEW_ORDER.map((id) => (
               <button key={id} type="button" data-view={id} aria-pressed={viewId === id} title={t.viewTitle(t.views[id], VIEWS[id].key)} onClick={() => onSelectView(id)}>
@@ -151,16 +164,16 @@ export function TableMenu({ viewId, onSelectView, compactLabels, onToggleLabels,
               </button>
             ))}
           </div>
-          <button type="button" data-action="rules" onClick={() => { setOpen(false); onOpenRules(); }}>{t.rulesButton}</button>
-          <a href="/" data-action="leave" title={t.leaveHint}>{t.leaveTable}</a>
+          <button type="button" data-action="rules" onClick={() => { button.current?.focus(); setOpen(false); onOpenRules(); }}>{t.rulesButton}</button>
+          <a href={exit} data-action="leave" title={t.leaveHint}>{t.leaveTable}</a>
         </div>
       ) : null}
     </div>
   );
-}
+});
 
 /** One line: whose Turn it is and what you can do now. */
-export function StatusLine({ s, mode, error, notice, lit, wanted, plan, onDropPlan, onPickRoute, onHoverRoute, onEndGame }: {
+export const StatusLine = memo(function StatusLine({ s, mode, error, notice, lit, wanted, plan, onDropPlan, onPickRoute, onHoverRoute, onEndGame }: {
   s: SeatState; mode: Mode; error: string | null; notice: string | null; lit: ReadonlySet<RouteId>;
   /** The Routes that bring an open Destination ticket closer. */
   wanted: ReadonlySet<RouteId>;
@@ -187,21 +200,26 @@ export function StatusLine({ s, mode, error, notice, lit, wanted, plan, onDropPl
       : waiting && !playsAgain(s) ? t.lastTurnDone
         : lastTurn && mode === 'turn' ? t.lastTurn(claimable.length > 0)
           : t.instruction[mode];
+  /** What to do now is more important than the plan for later. */
+  const mustAct = mode === 'second' || lastTurn;
   useEffect(() => { if (mode !== 'turn') setList(false); }, [mode]);
   return (
     <div className={`status ${away ? 'gone' : waiting ? 'waiting' : 'yours'}`} data-panel="status" role="status">
       <b data-status>{head}</b>
       {error || notice
         ? <span className="alert" role="alert" data-error>{error ?? notice}</span>
-        : planned
-          ? (
-            <span className="plan" data-plan={planned.id}>
-              <CardSymbol card={haveFor(planned, s.view.me.hand).card} />
-              <span>{t.planned(routeName(planned.id))}. {haveFor(planned, s.view.me.hand).text}</span>
-              <button type="button" data-action="drop-plan" aria-label={t.planDrop} title={t.planDrop} onClick={onDropPlan}>×</button>
-            </span>
-          )
+        : planned && !mustAct
+          ? null
           : <span data-instruction>{instruction}</span>}
+      {planned && !error && !notice && !lastTurn
+        ? (
+          <span className="plan" data-plan={planned.id}>
+            <CardSymbol card={haveFor(planned, s.view.me.hand).card} />
+            <span>{t.planned(routeName(planned.id))}. {haveFor(planned, s.view.me.hand).text}</span>
+            <button type="button" data-action="drop-plan" aria-label={t.planDrop} title={t.planDrop} onClick={onDropPlan}>×</button>
+          </span>
+        )
+        : null}
       {away && s.canEnd && onEndGame ? <EndGameButton key={away} onEnd={onEndGame} /> : null}
       {s.view.phase === 'finalRound' && s.view.finalTurnsLeft !== null && !lastTurn ? <span className="pill final">{t.finalRound(s.view.finalTurnsLeft)}</span> : null}
       {claimable.length > 0 ? (
@@ -236,7 +254,7 @@ export function StatusLine({ s, mode, error, notice, lit, wanted, plan, onDropPl
       ) : null}
     </div>
   );
-}
+});
 
 /** Ends the Game for everybody, so it asks once more. */
 function EndGameButton({ onEnd }: { onEnd: () => void }) {
@@ -252,13 +270,14 @@ function EndGameButton({ onEnd }: { onEnd: () => void }) {
 export function ClaimPanel({ s, route, choice, error, setChoice, onClaim, onCancel }: {
   s: SeatState; route: RouteId; choice: number; error: string | null; setChoice: (n: number) => void; onClaim: () => void; onCancel: () => void;
 }) {
-  const button = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => { button.current?.focus({ preventScroll: true }); }, [route]);
+  const panel = useRef<HTMLDivElement | null>(null);
+  // Not the Claim button: the panel can open by itself, and a key meant for something else must not pay. Enter claims (App.tsx).
+  useEffect(() => { panel.current?.focus({ preventScroll: true }); }, [route]);
   const r = routeOf(route);
   const options = s.legal?.payments[route] ?? [];
   if (!r) return null;
   return (
-    <div className="claim" data-panel="claim" role="dialog" aria-label={t.claimTitle(routeName(route))}>
+    <div ref={panel} tabIndex={-1} className="claim" data-panel="claim" role="dialog" aria-label={t.claimTitle(routeName(route))}>
       <div className="claim-what">
         <h2>{routeName(route)}</h2>
         {error
@@ -274,7 +293,7 @@ export function ClaimPanel({ s, route, choice, error, setChoice, onClaim, onCanc
           </label>
         ))}
       </div>
-      <button type="button" ref={button} className="primary claim-button" data-action="claim" onClick={onClaim}>
+      <button type="button" className="primary claim-button" data-action="claim" onClick={onClaim}>
         {t.claim} <b>{t.claimPoints(pointsFor(r))}</b>
       </button>
       <button type="button" className="claim-close" data-action="cancel" aria-label={t.cancel} title={t.cancel} onClick={onCancel}>×</button>
@@ -349,8 +368,8 @@ export function TicketRail({ s, mode, lit, onFocus, pinned, onPin, path, focus, 
 }
 
 /** Drawn Destination tickets: pick the ones you want to build. */
-export function TicketChoice({ s, keep, toggle, onFocus, onKeep, focus, path }: {
-  s: SeatState; keep: ReadonlySet<TicketId>; toggle: (id: TicketId, on: boolean) => void; onFocus: (id: TicketId | null) => void; onKeep: () => void;
+export function TicketChoice({ s, keep, error, toggle, onFocus, onKeep, focus, path }: {
+  s: SeatState; error: string | null; keep: ReadonlySet<TicketId>; toggle: (id: TicketId, on: boolean) => void; onFocus: (id: TicketId | null) => void; onKeep: () => void;
   focus: TicketId | null; path: TicketPath | null;
 }) {
   const me = s.view.me;
@@ -368,7 +387,7 @@ export function TicketChoice({ s, keep, toggle, onFocus, onKeep, focus, path }: 
         ))}
       </div>
       <div className="choose-foot">
-        {path ? <PathLine path={path} trains={me.trainPieces} /> : <span />}
+        {error ? <p className="alert" role="alert" data-error>{error}</p> : path ? <PathLine path={path} trains={me.trainPieces} /> : <span />}
         <button type="button" className="primary" data-action="keep" disabled={!enough} onClick={once(onKeep)}>
           {enough ? t.keep(keep.size) : t.keepNeedMore(s.keepAtLeast)}
         </button>
@@ -396,8 +415,9 @@ function joinDraws(s: SeatState): LogLine[] {
 }
 
 /** What happened: three quiet lines, or all of it after a click. */
-export function LogLines({ s }: { s: SeatState }) {
+export const LogLines = memo(function LogLines({ s }: { s: SeatState }) {
   const [all, setAll] = useState(false);
+  if (s.log.length === 0) return null;
   const colors = new Map(s.seats.map((p) => [p.id, p.color]));
   const lines = all ? s.log : joinDraws(s).slice(-LOG_SHORT);
   return (
@@ -409,13 +429,12 @@ export function LogLines({ s }: { s: SeatState }) {
       ))}
     </button>
   );
-}
+});
 
 export const Tooltip = forwardRef<HTMLDivElement, { route: RouteId | null; s: SeatState; lit: ReadonlySet<RouteId>; mode: Mode }>(function Tooltip({ route, s, lit, mode }, ref) {
   const r = route ? routeOf(route) : undefined;
   const holder = route ? s.view.claims[route] : undefined;
-  const why = route ? s.legal?.why[route] : undefined;
-  const closed = why === 'doubleRouteClosed' || why === 'doubleRouteOwned' || why === 'notEnoughTrainPieces';
+  const never = r && !holder ? whyNever(s, r) : null;
   return (
     <div className="tooltip" ref={ref} hidden={!r} data-tooltip>
       {r ? (
@@ -424,8 +443,8 @@ export const Tooltip = forwardRef<HTMLDivElement, { route: RouteId | null; s: Se
           {holder ? <span>{t.claimedBy(nameOf(s, holder))}</span> : (
             <>
               <span><Swatch color={r.color} />{t.routeFacts(r.length, r.color === 'grey' ? t.greyRoute : t.routeColors[r.color], pointsFor(r))}</span>
-              {closed ? <span className="why">{t.ruleErrors[why]}</span> : <span className="have">{haveFor(r, s.view.me.hand).text}</span>}
-              {lit.has(r.id) ? <span className="ok">{t.canClaim}</span> : mode === 'wait' || mode === 'second' ? <span className="ok">{t.canPlan}</span> : null}
+              {never ? <span className="why">{t.ruleErrors[never]}</span> : <span className="have">{haveFor(r, s.view.me.hand).text}</span>}
+              {lit.has(r.id) ? <span className="ok">{t.canClaim}</span> : (mode === 'wait' || mode === 'second') && !never && claimsAgain(s) ? <span className="ok">{t.canPlan}</span> : null}
             </>
           )}
         </>

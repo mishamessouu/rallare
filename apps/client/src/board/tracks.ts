@@ -260,3 +260,28 @@ export function alongTrack(track: Track, reach: number): Point[] {
 function turn(angle: number): number {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
+
+/**
+ * The Route whose Slot lies under a point of the board plane at Slot height,
+ * or null. Each Slot answers for a box a little longer and wider than itself,
+ * so the gaps between Slots count too; the nearest Track wins.
+ */
+export function slotAt(tracks: Map<RouteId, Track>, x: number, z: number, pad = 0): RouteId | null {
+  let best: RouteId | null = null;
+  let bestSide = Infinity;
+  const maxAlong = (TRACK.slotLength + TRACK.maxGap) / 2 + pad * 0.5;
+  const maxSide = 0.42 + pad;
+  for (const track of tracks.values()) {
+    for (const s of track.slots) {
+      const dx = x - s.x;
+      const dz = z - s.z;
+      const along = dx * Math.cos(s.heading) + dz * Math.sin(s.heading);
+      const side = Math.abs(-dx * Math.sin(s.heading) + dz * Math.cos(s.heading));
+      if (Math.abs(along) <= maxAlong && side <= maxSide && side < bestSide) {
+        best = track.route.id;
+        bestSide = side;
+      }
+    }
+  }
+  return best;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanCode, codeFromPath } from '../src/room-link.js';
+import { cleanCode, codeFromPath, isRoomPath } from '../src/room-link.js';
 
 describe('Room codes', () => {
   it('reads what a person types or pastes', () => {
@@ -13,5 +13,14 @@ describe('Room codes', () => {
     expect(codeFromPath('/r/kxmrt')).toBe('KXMRT');
     expect(codeFromPath('/')).toBeNull();
     expect(codeFromPath('/r/kxmrt/more')).toBeNull();
+    expect(codeFromPath('/R/KXMRT')).toBe('KXMRT');
+  });
+
+  it('knows a damaged Join link from another page', () => {
+    for (const path of ['/r/KXMR', '/r/KXMIL', '/r/', '/r', '/r/KXMRT/more']) {
+      expect(codeFromPath(path), path).toBeNull();
+      expect(isRoomPath(path), path).toBe(true);
+    }
+    for (const path of ['/', '/tutorial', '/rules']) expect(isRoomPath(path), path).toBe(false);
   });
 });

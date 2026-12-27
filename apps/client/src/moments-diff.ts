@@ -2,7 +2,7 @@
 // reads the two states and the Map, and decides no rule.
 import { DEFAULT_RULES, type GameMap, type PlayerId, type Route, type RouteId, type TicketId } from '@rallare/engine';
 import type { SeatState } from './table-state.js';
-import { ticketPath } from './ticket-path.js';
+import { closedRoutes, ticketPath } from './ticket-path.js';
 
 export type Moment =
   | { kind: 'claim'; player: PlayerId; route: RouteId; length: number; points: number }
@@ -63,8 +63,8 @@ function soleLeader(lines: Record<PlayerId, number>): PlayerId | null {
 /** The worst hit to one of your open Destination tickets, if there is one. */
 function lostRoute(old: SeatState, s: SeatState, claimed: Route[], map: GameMap): Moment | null {
   let worst: Extract<Moment, { kind: 'lost' }> | null = null;
-  const wasClosed = closedDoubles(old, map);
-  const isClosed = closedDoubles(s, map);
+  const wasClosed = closedRoutes(map, old.view.claims, s.you, s.seats.length);
+  const isClosed = closedRoutes(map, s.view.claims, s.you, s.seats.length);
   for (const id of s.view.me.tickets) {
     const ticket = s.completed.includes(id) ? undefined : map.tickets.find((x) => x.id === id);
     if (!ticket) continue;
@@ -80,10 +80,4 @@ function lostRoute(old: SeatState, s: SeatState, claimed: Route[], map: GameMap)
     }
   }
   return worst;
-}
-
-/** With 2 or 3 Players only one Route of a pair is open (docs/rules.md). A hint for the way round; the server decides. */
-function closedDoubles(s: SeatState, map: GameMap): Set<RouteId> {
-  if (s.seats.length > 3) return new Set();
-  return new Set(map.routes.filter((r) => r.parallel && s.view.claims[r.parallel] && !s.view.claims[r.id]).map((r) => r.id));
 }

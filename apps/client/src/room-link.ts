@@ -18,7 +18,17 @@ export function joinLink(code: string): string {
 
 /** The Room code in this page's address (`/r/<CODE>`), or null. */
 export function codeFromPath(path: string): string | null {
-  return cleanCode(/^\/r\/([^/]+)\/?$/.exec(path)?.[1] ?? '');
+  return cleanCode(/^\/r\/([^/]+)\/?$/i.exec(path)?.[1] ?? '');
+}
+
+/** True for a Join link, also a damaged one without a real Room code. */
+export function isRoomPath(path: string): boolean {
+  return /^\/r(\/|$)/i.test(path);
+}
+
+/** The Tutorial, with the way back to the Room it was opened from. */
+export function tutorialPath(code: string | null): string {
+  return code ? `/tutorial?room=${code}` : '/tutorial';
 }
 
 /** The Room code in what a person typed or pasted, a whole Join link too, or null. */

@@ -3,7 +3,7 @@
 // It watches the table state and shows what changed. Points pop next to the
 // Route itself, your Turn grows out of the bar that says what to do, and
 // everything else takes the stage at the top, one at a time.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CityId, PlayerId, RouteId } from '@rallare/engine';
 import { US_MAP } from '@rallare/maps';
 import type { Journey } from './board/Stage.js';
@@ -65,7 +65,7 @@ function useLane(start: (m: Shown) => boolean) {
   return { current, push, clear };
 }
 
-export function Moments({ s, onJourney }: { s: SeatState; onJourney?: (journey: Journey) => void }) {
+export const Moments = memo(function Moments({ s, onJourney }: { s: SeatState; onJourney?: (journey: Journey) => void }) {
   useTurnSignal(s);
 
   // The music gets tense in the Final round.
@@ -133,7 +133,7 @@ export function Moments({ s, onJourney }: { s: SeatState; onJourney?: (journey: 
       {mine && s.legal && !s.secondDraw ? <YourTurn key={mine.key} /> : null}
     </div>
   );
-}
+});
 
 const colorOf = (s: SeatState, id: PlayerId) => s.seats.find((p) => p.id === id)?.color ?? 'var(--rust)';
 const nameOf = (s: SeatState, id: PlayerId) => (id === s.you ? t.youName : s.seats.find((p) => p.id === id)?.name ?? id);
@@ -154,7 +154,7 @@ function Points({ m, s }: { m: Shown<'claim'>; s: SeatState }) {
   return (
     <div ref={el} className={`m-points${big ? ' big' : ''}`} style={{ ...at, ['--c' as string]: color }}>
       {big ? <i className="m-ring" /> : null}
-      <strong>{t.momentPoints(m.points)}</strong>
+      <strong><i>{t.momentPoints(m.points)}</i></strong>
       <span>{t.momentClaimBy(nameOf(s, m.player), routeName(m.route))}</span>
       {big && at ? <Confetti colors={[color, '#fff6df', '#ffd838']} count={m.length === 6 ? 70 : 40} from={[{ x: at.left / innerWidth, y: at.top / innerHeight }]} power={0.55} /> : null}
     </div>

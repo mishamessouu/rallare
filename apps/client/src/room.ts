@@ -16,10 +16,15 @@ const BACKOFF_MS = [300, 1000, 2000, 4000, 8000];
 const PING_MS = 20_000;
 /** No answer to a ping in this time: the Connection is dead, whatever the browser says. */
 const PONG_MS = 5000;
+/** A new Connection takes longer: the Room may have to wake up. */
+const CONNECT_MS = 10_000;
 /** A Player away for this long may be given up on. */
 const AWAY_MS = 60_000;
 /** Nothing from the Room for this long: ask it to look for Connections that died without a word. */
 const QUIET_MS = 60_000;
+
+/** The Guest tokens of the Rooms made on this page. A browser that stores nothing still needs one to open its own Room. */
+const madeHere = new Map<string, string>();
 
 /** Makes a Room with this person as its Host. Their Guest token stays in this browser, so the Room page knows them. */
 export async function createRoom(name: string): Promise<{ code: string } | { error: 'badName' | 'busy' | 'offline' }> {
@@ -31,6 +36,7 @@ export async function createRoom(name: string): Promise<{ code: string } | { err
   }
   const body = await response.json().catch(() => ({ error: 'busy' })) as Created | HttpError;
   if ('error' in body) return { error: body.error === 'badName' ? 'badName' : 'busy' };
+  madeHere.set(body.code, body.token);
   saveToken(body.code, body.token);
   saveName(name.trim());
   return { code: body.code };
@@ -46,13 +52,15 @@ export class RoomClient implements RoomLink {
   private atEnd = false;
   /** An Action is on its way. A second click must not become a second Action. */
   private waiting = false;
+  /** A join is on its way, or answered. A second click must not become a second join. */
+  private joining = false;
   /** When this page first saw each absent Player away. */
   private readonly awaySince = new Map<PlayerId, number>();
   private heardAt = Date.now();
   private readonly listeners = new Set<() => void>();
 
   constructor(code: string | null) {
-    this.token = code ? loadToken(code) : null;
+    this.token = code ? loadToken(code) ?? madeHere.get(code) ?? null : null;
     this.snapshot = { code, lobby: null, lobbyError: null, gone: code ? null : 'noRoom', state: null, online: false, attempts: 0, problem: null, version: 0 };
   }
 
@@ -76,20 +84,28 @@ export class RoomClient implements RoomLink {
     document.addEventListener('visibilitychange', this.wake);
   }
 
-  send(action: Action): void {
-    if (this.waiting) return;
+  send(action: Action): boolean {
+    if (this.waiting) return false;
     this.waiting = this.write({ type: 'action', action });
     this.set({ problem: this.waiting ? null : 'notConnected' });
+    // A person waits now: find a dead Connection in seconds, not at the next ping.
+    this.ping();
+    return this.waiting;
   }
 
   sendLobby(message: LobbyRequest): void {
     if (message.type === 'join' || message.type === 'name') saveName(message.name.trim());
     if (this.snapshot.lobbyError) this.set({ lobbyError: null });
-    this.write(message);
+    if (message.type === 'join' && this.joining) return;
+    const sent = this.write(message);
+    if (message.type === 'join') this.joining = sent;
+    this.ping();
   }
 
+  /** The Final scores stay on screen until the Room answers with its Lobby. */
   playAgain(): void {
-    this.backToLobby();
+    if (this.socket?.readyState !== WebSocket.OPEN) return;
+    this.atEnd = false;
     this.sendLobby({ type: 'again' });
   }
 
@@ -119,10 +135,15 @@ export class RoomClient implements RoomLink {
   private open(): void {
     if (this.retry) clearTimeout(this.retry);
     this.retry = null;
+    this.answered();
+    const old = this.socket;
     const url = new URL(`/rooms/${this.snapshot.code}/connection`, location.href);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(url);
     this.socket = ws;
+    old?.close();
+    // The first message is the answer. A network can swallow the try without a word.
+    this.pong = setTimeout(() => this.lost(ws), CONNECT_MS);
     ws.onopen = () => {
       this.set({ online: true, attempts: 0 });
       this.write(this.token ? { type: 'hello', token: this.token } : { type: 'hello' });
@@ -137,19 +158,21 @@ export class RoomClient implements RoomLink {
   private lost(ws: WebSocket): void {
     if (this.socket !== ws) return;
     this.socket = null;
+    const unanswered = this.waiting;
     this.waiting = false;
+    this.joining = false;
     this.answered();
     ws.close();
     if (this.finished) return;
     const { attempts } = this.snapshot;
-    this.set({ online: false, attempts: attempts + 1 });
+    this.set({ online: false, attempts: attempts + 1, ...(unanswered ? { problem: 'notConnected' } : {}) });
     // A little chance keeps four friends from knocking at the same moment after a restart.
     this.retry = setTimeout(() => this.open(), BACKOFF_MS[Math.min(attempts, BACKOFF_MS.length - 1)]! * (0.75 + Math.random() / 2));
   }
 
   private readonly wake = (): void => {
     if (document.visibilityState === 'hidden' || this.finished) return;
-    if (this.retry) this.open();
+    if (this.retry || this.socket?.readyState === WebSocket.CONNECTING) this.open();
     else this.ping();
   };
 
@@ -223,6 +246,7 @@ export class RoomClient implements RoomLink {
         this.set({ gone: message.reason, lobby: null, state: null, version });
         return;
       case 'lobbyError':
+        this.joining = false;
         this.set({ lobbyError: message.code, version });
         return;
       case 'error':
@@ -231,9 +255,11 @@ export class RoomClient implements RoomLink {
     }
   }
 
+  /** Another tab may have taken a Seat since: only the token that this page used is of no use any more. */
   private forget(): void {
+    const code = this.snapshot.code!;
+    if (this.token && this.token === loadToken(code)) forgetToken(code);
     this.token = null;
-    forgetToken(this.snapshot.code!);
   }
 }
 

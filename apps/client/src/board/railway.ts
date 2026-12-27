@@ -2,21 +2,20 @@
 // their Colour symbols, the glow under a Route, and the trains with the Claim
 // animation. The Board tells it the state; it writes instance buffers.
 import * as T from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { PlayerId, RouteColor, RouteId } from '@rallare/engine';
 import { berthsOf, dropPose, dropTime, WAGON_KINDS, type Berth, type WagonKind } from './berths.js';
-import { LAND_TOP, ROUTE_CLAY, SEAT_CLAY } from './content.js';
-import { clay, clock } from './materials.js';
-import { copiesOf, painted, type Models } from './models.js';
-import { alongTrack, TRACK, type Track } from './tracks.js';
+import { LAND_TOP, RAIL_TOP, ROUTE_CLAY, seatClay } from './content.js';
+import { clock, SUN } from './materials.js';
+import { copiesOf, painted, place, type Models } from './models.js';
+import { drawSymbol, SYMBOLS } from './symbols.js';
+import { alongTrack, type Track } from './tracks.js';
 
 /** Trains and Tracks are drawn a little bigger than their models, so they read from far away. */
-const TRACK_SIZE = new T.Vector3(1.04, 1, 1.2);
+export const TRACK_SIZE = new T.Vector3(1.04, 1, 1.2);
 /** The coloured inlay of a Track is wider than its model: it carries the Route colour. */
-const INLAY_SIZE = new T.Vector3(1.24, 1.12, 1.62);
+export const INLAY_SIZE = new T.Vector3(1.24, 1.12, 1.62);
 export const WAGON_SIZE = new T.Vector3(1.09, 1.28, 1.34);
-/** The top of the rails, where wheels stand. */
-export const RAIL_TOP = LAND_TOP + 0.13;
+export { RAIL_TOP, seatClay };
 
 export interface RailwayState {
   claims: Record<RouteId, PlayerId>;
@@ -41,17 +40,6 @@ function at(x: number, y: number, z: number, heading: number, size: T.Vector3, s
   return dummy.matrix;
 }
 
-const SYMBOLS: RouteColor[] = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'black', 'white'];
-const SYMBOL_PATHS: Partial<Record<RouteColor, string>> = {
-  red: 'M10 4a6 6 0 1 0 0.01 0z',
-  orange: 'M10 2.5L17.5 10L10 17.5L2.5 10z',
-  yellow: 'M10 3L17.5 16.5L2.5 16.5z',
-  green: 'M4 4h12v12h-12z',
-  blue: 'M10 2.5C14 8.5 16 11 16 13A6 6 0 0 1 4 13C4 11 6 8.5 10 2.5z',
-  purple: 'M10 2.5L16.5 6.2L16.5 13.8L10 17.5L3.5 13.8L3.5 6.2z',
-  black: 'M7 3h6v4h4v6h-4v4H7v-4H3V7h4z',
-};
-
 /** The eight Colour symbols on one small texture, four in a row. */
 function symbolTexture(): T.CanvasTexture {
   const cell = 128;
@@ -59,26 +47,11 @@ function symbolTexture(): T.CanvasTexture {
   canvas.width = cell * 4;
   canvas.height = cell * 2;
   const g = canvas.getContext('2d')!;
-  g.lineJoin = 'round';
   SYMBOLS.forEach((color, i) => {
     g.save();
     g.translate((i % 4) * cell + 12, Math.floor(i / 4) * cell + 12);
     g.scale((cell - 24) / 20, (cell - 24) / 20);
-    const shape = new Path2D(SYMBOL_PATHS[color]);
-    if (color === 'white') {
-      // A dark ring on a white plate.
-      g.fillStyle = '#fffdf6';
-      g.beginPath(); g.arc(10, 10, 9.6, 0, 7); g.fill();
-      g.strokeStyle = '#4d4334';
-      g.lineWidth = 3.4;
-      g.beginPath(); g.arc(10, 10, 5.8, 0, 7); g.stroke();
-    } else {
-      g.strokeStyle = color === 'yellow' ? '#6b4a06' : 'rgba(20,14,10,0.6)';
-      g.lineWidth = 3;
-      g.stroke(shape);
-      g.fillStyle = '#ffffff';
-      g.fill(shape);
-    }
+    drawSymbol(g, color);
     g.restore();
   });
   const texture = new T.CanvasTexture(canvas);
@@ -117,6 +90,49 @@ function ribbons(tracks: Track[], half: number, reach: number, y: number): T.Buf
   return geometry;
 }
 
+/** How far the shadow of a point one unit up falls, and how high a Wagon is for its shadow. */
+const CAST = { x: -SUN.x / SUN.y, z: -SUN.z / SUN.y };
+const HIGH = 0.95;
+
+/** One soft dark patch beside each Wagon, away from the sun. Everything that stands still has its shadow in the picture of the ground. */
+export class Shadows {
+  readonly mesh: T.InstancedMesh;
+  private readonly matrix = new T.Matrix4();
+  private readonly strength = new T.Color();
+
+  constructor(capacity: number) {
+    this.mesh = copiesOf(new T.PlaneGeometry(1.16, 1.16).rotateX(-Math.PI / 2), capacity, new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      vertexShader: 'varying vec2 vUv; varying float vDark; void main() { vUv = uv; vDark = instanceColor.r; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec2 vUv; varying float vDark;
+        void main() {
+          vec2 edge = smoothstep(0.0, 0.2, min(vUv, 1.0 - vUv));
+          gl_FragColor = vec4(0.10, 0.07, 0.10, edge.x * edge.y * vDark);
+        }`,
+    }));
+    this.mesh.count = 0;
+    this.mesh.renderOrder = 4;
+  }
+
+  /** The shadow of a Wagon that is `lift` above its rails. It starts under the Wagon and leans away from the sun. */
+  put(i: number, x: number, z: number, heading: number, lift: number, size: number): void {
+    const cos = Math.cos(heading);
+    const sin = Math.sin(heading);
+    const long = WAGON_SIZE.x * size;
+    const lean = HIGH * size;
+    const side = CAST.z * cos - CAST.x * sin >= 0 ? 0.6 * size : -0.6 * size;
+    this.matrix.set(
+      cos * long, 0, CAST.x * lean - sin * side, x + CAST.x * (lift + lean / 2),
+      0, 1, 0, LAND_TOP + 0.18,
+      sin * long, 0, CAST.z * lean + cos * side, z + CAST.z * (lift + lean / 2),
+      0, 0, 0, 1,
+    );
+    place(this.mesh, i, this.matrix, this.strength.setScalar(0.42 / (1 + lift * 0.3)));
+  }
+}
+
 /** The way a glow moves. The second number of its texel makes it wider, the third gives it a cream edge and no halo. */
 const STILL = 0;
 const BREATHE = 0.5;
@@ -138,11 +154,12 @@ export class Railway {
   private readonly routes: RouteId[];
   private readonly berths: Berth[] = [];
   private readonly byRoute = new Map<RouteId, Berth[]>();
-  private readonly bed: { clay: T.InstancedMesh | null; tint: T.InstancedMesh };
+  private readonly bed: T.InstancedMesh;
   private readonly symbols: T.InstancedMesh;
   private readonly symbolRoutes: { berth: Berth; colour: RouteColor }[] = [];
   private readonly glow: T.DataTexture;
-  private readonly wagons: Record<WagonKind, { clay: T.InstancedMesh | null; tint: T.InstancedMesh; count: number }>;
+  private readonly wagons: Record<WagonKind, T.InstancedMesh>;
+  private readonly shadows: Shadows;
   private readonly claimedAt = new Map<RouteId, number>();
   private readonly landed = new Map<RouteId, number>();
   private readonly colour = new T.Color();
@@ -156,46 +173,34 @@ export class Railway {
       this.berths.push(...list);
     }
 
-    // Simple shapes until the models arrive.
-    const material = clay();
-    const plate = painted(new RoundedBoxGeometry(0.98, 0.1, 0.34, 1, 0.03).translate(0, 0.08, 0), '#ffffff');
-    this.bed = { clay: null, tint: copiesOf(plate, material, this.berths.length) };
-    this.bed.tint.castShadow = false;
-    const box = painted(new RoundedBoxGeometry(1, 0.6, 0.46, 2, 0.1).translate(0, 0.36, 0), '#ffffff');
+    // Simple shapes, for a model that does not arrive.
+    this.bed = copiesOf(painted(new T.BoxGeometry(0.98, 0.1, 0.34).translate(0, 0.08, 0), '#ffffff', true), this.berths.length);
+    const box = painted(new T.BoxGeometry(1, 0.6, 0.46).translate(0, 0.36, 0), '#ffffff', true);
     this.wagons = Object.fromEntries(WAGON_KINDS.map((kind) => {
-      const capacity = Math.max(1, this.berths.filter((b) => b.kind === kind).length);
-      const tint = copiesOf(box, clay({ roughness: 0.42 }), capacity);
-      tint.count = 0;
-      return [kind, { clay: null, tint, count: 0 }];
-    })) as unknown as Railway['wagons'];
-    this.group.add(this.bed.tint, ...WAGON_KINDS.map((kind) => this.wagons[kind].tint));
+      const mesh = copiesOf(box, Math.max(1, this.berths.filter((b) => b.kind === kind).length));
+      mesh.count = 0;
+      return [kind, mesh];
+    })) as Record<WagonKind, T.InstancedMesh>;
+    this.shadows = new Shadows(this.berths.length);
 
     this.symbols = this.makeSymbols();
     this.glow = new T.DataTexture(new Float32Array(this.routes.length * 2 * 4), this.routes.length, 2, T.RGBAFormat, T.FloatType);
-    this.group.add(this.makeRoadbed(), this.makeGlow());
+    this.group.add(this.bed, ...Object.values(this.wagons), this.shadows.mesh, this.symbols, this.makeGlow());
   }
 
   /** Swaps the simple shapes for the clay models. */
   useModels(models: Models): void {
-    const track = models.get('track');
-    if (track?.tint) this.bed.tint.geometry = track.tint;
-    if (track?.clay) {
-      this.bed.clay = copiesOf(track.clay, clay(), this.berths.length);
-      this.bed.clay.castShadow = false;
-      this.group.add(this.bed.clay);
-    }
-    for (const kind of WAGON_KINDS) {
-      const model = models.get(kind);
-      if (!model?.tint) continue;
-      const wagon = this.wagons[kind];
-      wagon.tint.geometry = model.tint;
-      if (model.clay) {
-        wagon.clay = copiesOf(model.clay, clay({ roughness: 0.5 }), wagon.tint.instanceMatrix.count);
-        wagon.clay.count = 0;
-        this.group.add(wagon.clay);
+    const track = models.get('track')?.clone();
+    if (track) {
+      // The inlay is wider than the rest of the Track.
+      const { position, paint } = track.attributes;
+      const wide = INLAY_SIZE.clone().divide(TRACK_SIZE);
+      for (let i = 0; i < position!.count; i++) {
+        if (paint!.getW(i) > 0) position!.setXYZ(i, position!.getX(i) * wide.x, position!.getY(i) * wide.y, position!.getZ(i) * wide.z);
       }
+      this.bed.geometry = track;
     }
-    if (this.state) this.draw(this.state);
+    for (const kind of WAGON_KINDS) this.wagons[kind].geometry = models.get(kind) ?? this.wagons[kind].geometry;
   }
 
   /** Starts the Claim animation of new Claims. With `still`, their trains just stand there. */
@@ -238,13 +243,10 @@ export class Railway {
     this.berths.forEach((b, i) => {
       const route = this.tracks.get(b.route)!.route;
       const owner = claims[b.route];
-      const y = LAND_TOP + lift(b.route);
-      this.bed.clay?.setMatrixAt(i, at(b.x, y, b.z, b.heading, TRACK_SIZE));
-      this.bed.tint.setMatrixAt(i, at(b.x, y, b.z, b.heading, this.bed.clay ? INLAY_SIZE : TRACK_SIZE));
       this.colour.set(owner ? seatClay(state.colors[owner]) : ROUTE_CLAY[route.color]);
       if (owner) this.colour.multiplyScalar(0.55);
       else if (path.size > 0 && !path.has(b.route) && b.route !== state.hovered) this.colour.lerp(DIM, 0.4);
-      this.bed.tint.setColorAt(i, this.colour);
+      place(this.bed, i, at(b.x, LAND_TOP + lift(b.route), b.z, b.heading, TRACK_SIZE), this.colour);
     });
     this.symbolRoutes.forEach(({ berth }, i) => {
       const size = claims[berth.route] ? 0 : 0.64;
@@ -252,9 +254,8 @@ export class Railway {
       dummy.quaternion.identity();
       dummy.scale.setScalar(size);
       dummy.updateMatrix();
-      this.symbols.setMatrixAt(i, dummy.matrix);
+      place(this.symbols, i, dummy.matrix);
     });
-    for (const mesh of [this.bed.clay, this.bed.tint, this.symbols]) refresh(mesh);
 
     const data = this.glow.image.data as Float32Array;
     this.routes.forEach((route, i) => {
@@ -276,18 +277,16 @@ export class Railway {
     this.glow.needsUpdate = true;
   }
 
-  /** Draws the trains. Returns true while something moves. */
-  drawTrains(now: number): boolean {
+  /** Draws the trains. */
+  drawTrains(now: number): void {
     const state = this.state;
-    if (!state) return false;
+    if (!state) return;
     for (const kind of WAGON_KINDS) this.wagons[kind].count = 0;
-    const put = (b: Berth, y: number, colour: string, wide = 1, high = 1) => {
+    let shadows = 0;
+    const put = (b: Berth, lift: number, colour: string, wide = 1, high = 1) => {
       const wagon = this.wagons[b.kind];
-      const matrix = at(b.x, y, b.z, b.heading, WAGON_SIZE, wide, high);
-      wagon.tint.setMatrixAt(wagon.count, matrix);
-      wagon.clay?.setMatrixAt(wagon.count, matrix);
-      wagon.tint.setColorAt(wagon.count, this.colour.set(colour));
-      wagon.count++;
+      place(wagon, wagon.count++, at(b.x, RAIL_TOP + lift, b.z, b.heading, WAGON_SIZE, wide, high), this.colour.set(colour));
+      this.shadows.put(shadows++, b.x, b.z, b.heading, lift, wide);
     };
 
     // When claimed Routes are pointed out, as in the Final scores, the other trains step back.
@@ -303,7 +302,7 @@ export class Railway {
         const pose = dropPose(b.order, now - start);
         if (!pose) continue;
         if (pose.down) down++;
-        put(b, RAIL_TOP + pose.lift, colour, pose.wide, pose.high);
+        put(b, pose.lift, colour, pose.wide, pose.high);
       }
       const before = this.landed.get(route) ?? Infinity;
       if (down > before) {
@@ -314,14 +313,10 @@ export class Railway {
     // Your train waits above the Route you picked.
     if (state.selected && !state.claims[state.selected]) {
       for (const b of this.byRoute.get(state.selected) ?? []) {
-        put(b, RAIL_TOP + 0.75 + 0.12 * Math.sin(clock.value * 3.2 - b.order * 0.7), seatClay(state.myColor));
+        put(b, 0.75 + 0.12 * Math.sin(clock.value * 3.2 - b.order * 0.7), seatClay(state.myColor));
       }
     }
-    for (const kind of WAGON_KINDS) {
-      const { clay: body, tint, count } = this.wagons[kind];
-      for (const mesh of [body, tint]) if (mesh) { mesh.count = count; refresh(mesh); }
-    }
-    return this.running(now) > 0;
+    this.shadows.mesh.count = shadows;
   }
 
   private makeSymbols(): T.InstancedMesh {
@@ -341,28 +336,8 @@ export class Railway {
         .replace('void main() {', 'attribute vec2 cell;\nvoid main() {')
         .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = uv * vec2(0.25, 0.5) + cell;');
     };
-    const mesh = copiesOf(quad, material, this.symbolRoutes.length);
-    mesh.castShadow = mesh.receiveShadow = false;
+    const mesh = copiesOf(quad, this.symbolRoutes.length, material);
     mesh.renderOrder = 3;
-    this.group.add(mesh);
-    return mesh;
-  }
-
-  /** A worn gravel path from Station to Station, so a Track always reads as one line. */
-  private makeRoadbed(): T.Mesh {
-    const material = new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      vertexShader: 'attribute vec4 ribbon; varying vec4 r; void main() { r = ribbon; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec4 r;
-        void main() {
-          float edge = 1.0 - smoothstep(0.24, 0.40, abs(r.y) + 0.03 * sin(r.x * 9.0 + r.w));
-          gl_FragColor = vec4(0.30, 0.20, 0.115, edge * 0.55);
-          #include <colorspace_fragment>
-        }`,
-    });
-    const mesh = new T.Mesh(ribbons([...this.tracks.values()], 0.5, TRACK.clearance, LAND_TOP + 0.01), material);
-    mesh.renderOrder = 1;
     return mesh;
   }
 
@@ -410,12 +385,3 @@ export class Railway {
 }
 
 const DIM = new T.Color('#a39d8c');
-
-/** The clay of a Seat colour, for everything that is a train. */
-export const seatClay = (colour = '#888888') => SEAT_CLAY[colour] ?? colour;
-
-function refresh(mesh: T.InstancedMesh | null): void {
-  if (!mesh) return;
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-}

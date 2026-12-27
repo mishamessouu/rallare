@@ -1,31 +1,47 @@
-// The whole 3D picture: the canvas, the light, and the Board in it. Screens
-// use this and nothing else from `board/`, so what is inside can change.
-import { useMemo } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { US_MAP } from '@rallare/maps';
-import { NeutralToneMapping } from 'three';
-import { Board, type BoardProps } from './Board.js';
-import { LENS } from './camera.js';
-import { buildWorld } from './world.js';
+// The whole picture of the Board. Screens use this and nothing else from
+// `board/`, so what is inside can change. It shows one of two boards with the
+// same props: the 3D board, or the Photo board on a computer without a
+// graphics card (how-to-draw.ts).
+import { Component, lazy, Suspense, useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
+import type { BoardProps } from './Board.js';
+import { howToDraw } from './how-to-draw.js';
+import { PhotoBoard, SmallPhoto } from './photo-board.js';
 
 export type { Journey } from './Board.js';
 
-export interface StageProps extends Omit<BoardProps, 'world'> {
+export interface StageProps extends Omit<BoardProps, 'world' | 'onReady' | 'onTooSlow'> {
   /** Draw every frame, to measure speed. */
   alwaysDraw?: boolean;
 }
 
-export function Stage({ alwaysDraw = false, ...board }: StageProps) {
-  const world = useMemo(() => buildWorld(US_MAP), []);
+const Stage3D = lazy(() => import('./stage-3d.js'));
+
+export function Stage(props: StageProps) {
+  const kind = useSyncExternalStore(howToDraw.subscribe, howToDraw.snapshot);
+  const [ready, setReady] = useState(false);
+  const onReady = useCallback(() => setReady(true), []);
+  // The Game goes on in the same place: only the picture changes.
+  const onTooSlow = useCallback(() => { if (!howToDraw.asked()) howToDraw.show('photo', true); }, []);
+  const onLost = useCallback(() => howToDraw.show('photo', false), []);
+  if (kind === 'photo') return <PhotoBoard {...props} />;
   return (
-    <Canvas
-      frameloop={alwaysDraw ? 'always' : 'demand'}
-      shadows="percentage"
-      dpr={[1, 1.6]}
-      camera={{ fov: LENS, position: [0, 80, 50], near: 1, far: 400 }}
-      gl={{ antialias: true, toneMapping: NeutralToneMapping, toneMappingExposure: 1 }}
-    >
-      <Board world={world} {...board} />
-    </Canvas>
+    <>
+      <SmallPhoto {...props} gone={ready} />
+      <IfItFails onFail={onLost}>
+        <Suspense fallback={null}>
+          <div className="stage-3d" style={{ position: 'absolute', inset: 0, opacity: ready ? 1 : 0, transition: 'opacity .5s' }}>
+            <Stage3D {...props} onReady={onReady} onTooSlow={onTooSlow} onLost={onLost} />
+          </div>
+        </Suspense>
+      </IfItFails>
+    </>
   );
+}
+
+/** Whatever goes wrong with the 3D board, the Photo board still works. */
+class IfItFails extends Component<{ children: ReactNode; onFail: () => void }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  override componentDidCatch() { this.props.onFail(); }
+  override render() { return this.state.failed ? null : this.props.children; }
 }

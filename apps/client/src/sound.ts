@@ -84,21 +84,22 @@ export function desk(ctx: BaseAudioContext) {
   });
   glue.connect(bend).connect(out);
 
-  // A small wooden room: noise that dies away and gets darker.
+  // A small wooden room: noise that dies away and gets darker. Short and in one channel, because
+  // it works all the time while the music plays, and was the most costly thing at an idle table.
   const room = ctx.createConvolver();
-  room.buffer = buffer(1.1, 2, (data) => {
+  room.buffer = buffer(0.6, 1, (data) => {
     let soft = 0;
     for (let i = 0; i < data.length; i++) {
       const t = i / data.length;
-      soft += (Math.random() * 2 - 1 - soft) * (0.5 - 0.42 * t);
-      data[i] = soft * (1 - t) * Math.exp(-5 * t);
+      soft += (Math.random() * 2 - 1 - soft) * (0.5 - 0.23 * t);
+      data[i] = soft * (1 - t) * Math.exp(-2.7 * t);
     }
   });
   room.connect(glue);
   const close = gainTo(glue, 1);
-  close.connect(gainTo(room, 0.12));
+  close.connect(gainTo(room, 0.18));
   const far = gainTo(glue, 1);
-  far.connect(gainTo(room, 0.45));
+  far.connect(gainTo(room, 0.68));
   const duck = gainTo(far, 1);
 
   const hiss = buffer(2, 1, (data) => { for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1; });

@@ -8,6 +8,7 @@ import bmesh
 from mathutils import Matrix, Vector
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import clay  # noqa: E402
 from clay import main, rgb  # noqa: E402
 from sculpt import blend, lathe, paint, settle, tube  # noqa: E402
 
@@ -68,13 +69,14 @@ def pocket_watch(m):
     # Crown and bow at twelve o'clock.
     m.cyl((0, 1.6, 0.27), 0.17, 0.34, BRASS_LIGHT, sides=10, bevel=0.03, rot=(90, 0, 0))
     tube(m, [(0.34 * math.cos(a), 1.98 + 0.34 * math.sin(a), 0.24) for a in (i * math.tau / 12 for i in range(12))], 0.075, BRASS, sides=5, closed=True)
+    n = 5 if clay.LIGHT else 7
     path = [(0.25, 2.3), (0.62, 2.5), (1.02, 2.52), (1.4, 2.36), (1.7, 2.06), (1.92, 1.7)]
     for i, (px, py) in enumerate(path):
         nx, ny = path[min(i + 1, len(path) - 1)]
         ox, oy = path[max(i - 1, 0)]
         turn = math.degrees(math.atan2(ny - oy, nx - ox))
         flat = i % 2 == 0
-        points = [(0.25 * math.cos(a), 0.14 * math.sin(a), 0) for a in (k * math.tau / 7 for k in range(7))]
+        points = [(0.25 * math.cos(a), 0.14 * math.sin(a), 0) for a in (k * math.tau / n for k in range(n))]
         tube(m, points, 0.06, BRASS if flat else BRASS_LIGHT, sides=4, closed=True, at=(px, py, 0.1 if flat else 0.15), rot=(0 if flat else 35, 0, turn))
 
 

@@ -2,14 +2,12 @@
 // clouds, and the train that drives a finished Destination ticket. Cheap on
 // purpose: a few instanced meshes, no physics.
 import * as T from 'three';
-import type { RouteId } from '@rallare/engine';
+import { placements } from './baked.js';
 import { boats, clouds, LAND_TOP, SEA, WINDMILL_HUB } from './content.js';
-import { clay } from './materials.js';
-import { copiesOf, type Models } from './models.js';
-import type { WagonKind } from './berths.js';
-import { RAIL_TOP, WAGON_SIZE } from './railway.js';
-import { alongTrack, type Point, type Track } from './tracks.js';
-import type { Placement } from './world.js';
+import { JOURNEY, JOURNEY_TRAIN } from './journey.js';
+import { copiesOf, painted, place, type Models } from './models.js';
+import { RAIL_TOP, Shadows, WAGON_SIZE } from './railway.js';
+import type { Point } from './tracks.js';
 
 const dummy = new T.Object3D();
 const UP = new T.Vector3(0, 1, 0);
@@ -20,11 +18,8 @@ export class Puffs {
   private readonly live: { at: T.Vector3; go: T.Vector3; born: number; life: number; size: number; fall: number; colour: T.Color }[] = [];
 
   constructor(capacity = 180) {
-    const material = new T.MeshStandardMaterial({ roughness: 0.9, envMapIntensity: 1.1 });
-    this.mesh = copiesOf(new T.IcosahedronGeometry(1, 1), material, capacity);
-    this.mesh.castShadow = this.mesh.receiveShadow = false;
+    this.mesh = copiesOf(painted(new T.IcosahedronGeometry(1, 1), '#ffffff', true), capacity);
     this.mesh.count = 0;
-    this.mesh.setColorAt(0, new T.Color());
   }
 
   add(x: number, y: number, z: number, go: [number, number, number], size: number, life: number, colour = '#fff7e8', now = performance.now(), fall = 0): void {
@@ -70,12 +65,9 @@ export class Puffs {
       dummy.quaternion.identity();
       dummy.scale.setScalar(p.size * (p.fall ? 1 - u ** 4 : Math.min(1, 0.45 + u * 3) * (1 - u ** 2.4)) + 0.0001);
       dummy.updateMatrix();
-      this.mesh.setMatrixAt(n, dummy.matrix);
-      this.mesh.setColorAt(n++, p.colour);
+      place(this.mesh, n++, dummy.matrix, p.colour);
     }
     this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     return n > 0;
   }
 }
@@ -85,13 +77,11 @@ export class Drift {
   readonly group = new T.Group();
   private readonly movers: { mesh: T.InstancedMesh; index: number; pose(t: number): void }[] = [];
 
-  useModels(models: Models, placements: Placement[]): void {
-    const material = clay();
+  useModels(models: Models): void {
     const add = (name: string, poses: ((t: number) => void)[]) => {
-      const geometry = models.get(name)?.clay;
+      const geometry = models.get(name);
       if (!geometry || poses.length === 0) return;
-      const mesh = copiesOf(geometry, material, poses.length);
-      mesh.castShadow = false;
+      const mesh = copiesOf(geometry, poses.length);
       poses.forEach((pose, index) => this.movers.push({ mesh, index, pose }));
       this.group.add(mesh);
     };
@@ -125,39 +115,14 @@ export class Drift {
   }
 
   update(t: number): void {
-    const touched = new Set<T.InstancedMesh>();
     for (const m of this.movers) {
       m.pose(t);
       dummy.updateMatrix();
-      m.mesh.setMatrixAt(m.index, dummy.matrix);
-      touched.add(m.mesh);
+      place(m.mesh, m.index, dummy.matrix);
     }
     dummy.rotation.set(0, 0, 0, 'XYZ');
-    for (const mesh of touched) mesh.instanceMatrix.needsUpdate = true;
   }
 }
-
-/** The way through a chain of Routes in travel order, as one smooth line from Station to Station. */
-export function journeyPoints(routes: RouteId[], tracks: Map<RouteId, Track>, stations: Map<string, Point>): Point[] {
-  const list = routes.map((id) => tracks.get(id)).filter((t): t is Track => t !== undefined);
-  if (list.length === 0) return [];
-  const first = list[0]!.route;
-  const second = list[1]?.route;
-  // Start in the City the second Route does not touch.
-  let city = second && (first.a === second.a || first.a === second.b) ? first.b : first.a;
-  const line: Point[] = [stations.get(city)!];
-  for (const track of list) {
-    const along = alongTrack(track, 0);
-    if (track.route.a !== city) along.reverse();
-    line.push(...along);
-    city = track.route.a === city ? track.route.b : track.route.a;
-    line.push(stations.get(city)!);
-  }
-  return line;
-}
-
-const JOURNEY = { ms: 4200, fade: 700, size: 1.55, height: 1.02 };
-const JOURNEY_TRAIN: WagonKind[] = ['loco', 'coach', 'freight', 'caboose'];
 
 /** A big bright train on a ribbon of light, above the trains that stand on the Routes. */
 export class JourneyTrain {
@@ -167,9 +132,9 @@ export class JourneyTrain {
   private colour = '#ffffff';
   private puffed = 0;
   private ended = false;
-  private readonly wagons: { clay: T.Mesh | null; tint: T.Mesh | null }[] = [];
+  private readonly wagons: T.InstancedMesh[] = [];
+  private readonly shadows = new Shadows(JOURNEY_TRAIN.length);
   private readonly ribbon: T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
-  private readonly tint = clay({ roughness: 0.38 });
 
   constructor(private readonly puffs: Puffs) {
     this.ribbon = new T.Mesh(new T.BufferGeometry(), new T.ShaderMaterial({
@@ -191,22 +156,16 @@ export class JourneyTrain {
     }));
     this.ribbon.renderOrder = 4;
     this.ribbon.frustumCulled = false;
-    this.group.add(this.ribbon);
+    this.group.add(this.ribbon, this.shadows.mesh);
     this.group.visible = false;
   }
 
   useModels(models: Models): void {
     for (const kind of JOURNEY_TRAIN) {
       const model = models.get(kind);
-      const mesh = (geometry: T.BufferGeometry | null | undefined, material: T.Material) => {
-        if (!geometry) return null;
-        const m = new T.Mesh(geometry, material);
-        m.castShadow = true;
-        this.group.add(m);
-        return m;
-      };
-      this.wagons.push({ clay: mesh(model?.clay, clay()), tint: mesh(model?.tint, this.tint) });
+      if (model) this.wagons.push(copiesOf(model, 1));
     }
+    if (this.wagons.length > 0) this.group.add(...this.wagons);
   }
 
   start(points: Point[], colour: string, now: number): void {
@@ -217,7 +176,6 @@ export class JourneyTrain {
     this.colour = colour;
     this.puffed = 0;
     this.ended = false;
-    this.tint.color.set(colour);
     this.ribbon.material.uniforms.colour!.value.set(colour);
     this.ribbon.geometry.dispose();
     this.ribbon.geometry = this.strip(points.length * 6);
@@ -240,6 +198,8 @@ export class JourneyTrain {
     this.ribbon.material.uniforms.head!.value = Math.min(1, eased + 0.4 / length);
     this.ribbon.material.uniforms.fade!.value = 1 - over;
     const grow = Math.min(1, t * 9) * (1 - over ** 2);
+    const paint = new T.Color(this.colour);
+    this.shadows.mesh.count = this.wagons.length;
     this.wagons.forEach((wagon, i) => {
       const at = T.MathUtils.clamp(eased - i * step, 0, 1);
       const p = curve.getPointAt(at);
@@ -249,12 +209,12 @@ export class JourneyTrain {
       const waiting = eased - i * step < 0;
       const hop = 0.07 * Math.abs(Math.sin(now * 0.017 - i * 0.9)) * (u < 1 ? 1 : 0);
       const size = waiting ? 0.0001 : JOURNEY.size * grow;
-      for (const mesh of [wagon.clay, wagon.tint]) {
-        if (!mesh) continue;
-        mesh.position.set(p.x, RAIL_TOP + JOURNEY.height + hop, p.z);
-        mesh.quaternion.setFromAxisAngle(UP, -heading);
-        mesh.scale.copy(WAGON_SIZE).multiplyScalar(size);
-      }
+      dummy.position.set(p.x, RAIL_TOP + JOURNEY.height + hop, p.z);
+      dummy.quaternion.setFromAxisAngle(UP, -heading);
+      dummy.scale.copy(WAGON_SIZE).multiplyScalar(size);
+      dummy.updateMatrix();
+      place(wagon, 0, dummy.matrix, paint);
+      this.shadows.put(i, p.x, p.z, heading, JOURNEY.height + hop, size);
       if (i === 0 && u < 1 && now - this.puffed > 70) {
         this.puffed = now;
         this.puffs.smoke(p.x + Math.cos(heading) * 0.45, RAIL_TOP + JOURNEY.height + 1.7, p.z + Math.sin(heading) * 0.45, 0.3);

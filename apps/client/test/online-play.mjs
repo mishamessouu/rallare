@@ -100,7 +100,9 @@ async function acted(p, what, action) {
 const canAct = (p) => (last(p)?.legal.length ?? 0) > 0;
 
 async function keepTickets(p) {
-  await p.page.waitForSelector('[data-action="keep"]:not(:disabled)', { timeout: 30_000 });
+  await p.page.waitForSelector('[data-keep]', { timeout: 30_000 });
+  for (const ticket of await p.page.locator('[data-keep]').all()) await ticket.dispatchEvent('click');
+  await p.page.waitForSelector('[data-action="keep"]:not(:disabled)');
   await acted(p, 'keeping tickets', () => click(p, '[data-action="keep"]'));
 }
 

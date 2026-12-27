@@ -1,8 +1,9 @@
 // The Train cards on screen: one card, your fanned hand, and the Market with
 // the Deck. The pictures are in public/cards; the plain Card colour shows
 // until a picture has loaded.
-import { memo, type CSSProperties, type MouseEvent } from 'react';
+import { memo, type CSSProperties } from 'react';
 import { CARD_COLORS, type Card, type Hand } from '@rallare/engine';
+import { once } from './double-click.js';
 import type { LogLine, Payment, SeatState } from './table-state.js';
 import type { Mode } from './mode.js';
 import { t } from './messages.js';
@@ -17,15 +18,6 @@ export function drawnIn(line: LogLine | undefined, s: SeatState): Card | 'deck' 
   if (!line || who === undefined) return null;
   return line.text === LOG.deckCard(who) ? 'deck' : CARDS.find((c) => line.text === LOG.marketCard(who, c)) ?? null;
 }
-
-const DOUBLE_CLICK_MS = 400;
-let clickedAt = -Infinity;
-/** A click handler that ignores the second half of a double click, so nobody spends a draw they did not choose. */
-export const once = (act: () => void) => (e: MouseEvent) => {
-  if (e.detail > 1 && e.timeStamp - clickedAt < DOUBLE_CLICK_MS) return;
-  clickedAt = e.timeStamp;
-  act();
-};
 
 /** Distinct Colour symbol per Card colour so colour alone never carries meaning (pillar 3, #16). */
 export function CardSymbol({ card }: { card: Card }) {
@@ -63,7 +55,7 @@ const IN_GROUP = 0.17;
 const NEXT_GROUP = 0.6;
 
 /** Your hand: a fan at the bottom of the screen, grouped by colour. The cards of `paying` stand up. */
-export function HandFan({ hand, width, cardWidth, paying }: { hand: Hand; width: number; cardWidth: number; paying: Payment | null }) {
+export const HandFan = memo(function HandFan({ hand, width, cardWidth, paying }: { hand: Hand; width: number; cardWidth: number; paying: Payment | null }) {
   const groups = CARDS.filter((c) => hand[c] > 0);
   const total = handSize(hand);
   const cards: { card: Card; i: number; last: boolean; x: number }[] = [];
@@ -106,10 +98,10 @@ export function HandFan({ hand, width, cardWidth, paying }: { hand: Hand; width:
       })}
     </section>
   );
-}
+});
 
 /** The five Market cards and the Deck. `fresh[i]` counts how often place `i` got a new card, so each new one flips in. */
-export function MarketPanel({ s, mode, fresh, onMarket, onDeck }: {
+export const MarketPanel = memo(function MarketPanel({ s, mode, fresh, onMarket, onDeck }: {
   s: SeatState; mode: Mode; fresh: readonly number[]; onMarket: (index: number) => void; onDeck: () => void;
 }) {
   const live = mode === 'turn' || mode === 'second' || mode === 'claim';
@@ -151,4 +143,4 @@ export function MarketPanel({ s, mode, fresh, onMarket, onDeck }: {
       </button>
     </section>
   );
-}
+});

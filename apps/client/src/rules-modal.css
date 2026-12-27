@@ -1,5 +1,5 @@
 /* The Rules card. */
-.rules-back { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: #2e180d99; animation: rules-in 0.18s ease-out; }
+.rules-back { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; display: grid; place-items: center; padding: 16px; background: #2e180d99; animation: rules-in 0.18s ease-out; }
 .rules-modal.rules-sheet {
   box-sizing: border-box; width: min(920px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 20px 28px 24px; border-radius: 26px;
   background: #fff6df; color: #2f3b36; font-size: 15px; line-height: 1.4; box-shadow: 0 6px 0 #c8a26f, 0 26px 60px #1c0d0580;

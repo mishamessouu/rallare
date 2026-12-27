@@ -16,9 +16,8 @@ export class Rescue extends Component<{ children: ReactNode }, { error: Error | 
   override state = { error: null };
   static getDerivedStateFromError(error: Error) { return { error }; }
 
-  override componentDidCatch(error: Error) {
+  override componentDidCatch() {
     document.getElementById('boot')?.remove();
-    if (noWebGL(error)) return;
     try {
       if (Date.now() - Number(sessionStorage.getItem(RELOADED)) < 60_000) return;
       sessionStorage.setItem(RELOADED, String(Date.now()));
@@ -27,16 +26,13 @@ export class Rescue extends Component<{ children: ReactNode }, { error: Error | 
   }
 
   override render() {
-    const { error } = this.state;
-    if (!error) return this.props.children;
+    if (!this.state.error) return this.props.children;
     return (
       <main className="notice rescue" role="alert">
-        <h1>{noWebGL(error) ? t.no3dTitle : t.brokenTitle}</h1>
-        <p>{noWebGL(error) ? t.no3dText : t.brokenText}</p>
+        <h1>{t.brokenTitle}</h1>
+        <p>{t.brokenText}</p>
         <button type="button" className="clay-button" onClick={() => location.reload()}>{t.loadAgain}</button>
       </main>
     );
   }
 }
-
-const noWebGL = (error: Error) => /webgl/i.test(error.message);

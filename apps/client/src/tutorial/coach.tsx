@@ -40,6 +40,11 @@ export function Coach({ room, onAgain, exit, hasRoom }: { room: TutorialRoom; on
 
   useEffect(() => { if (hint) sound.play('error'); }, [hint, tries]);
 
+  // On a phone the tickets are a row that scrolls sideways: bring the one this step talks about into sight.
+  useEffect(() => {
+    if (step.highlight === 'tickets') document.querySelector(`[data-ticket="${step.ticket}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [step]);
+
   const isNext = step.do.kind !== 'act' && !atEnd;
   const mood: Mood = broken || hint ? 'oops' : watching || atEnd || step.id === 'ticketDone' ? 'cheer' : 'smile';
   const words = broken ? [TUTORIAL_UI.broken] : hint ? [hint] : watching && text.after ? [text.after] : text.lines;
@@ -59,7 +64,7 @@ export function Coach({ room, onAgain, exit, hasRoom }: { room: TutorialRoom; on
         data-coach={step.id}
         data-watching={watching}
       >
-        <Foreman mood={mood} />
+        <Foreman key={step.id} mood={mood} />
         <div className="tut-body">
           <div className="tut-words" key={`${step.id}:${watching}:${tries}`} data-hint={hint ? tries : undefined} aria-live="polite">
             {watching || hint || broken ? null : <h2>{text.title}</h2>}
@@ -77,11 +82,11 @@ export function Coach({ room, onAgain, exit, hasRoom }: { room: TutorialRoom; on
           ) : null}
         </div>
         <div className="tut-rail" role="progressbar" aria-valuemin={0} aria-valuemax={coach.count} aria-valuenow={coach.index + 1} aria-label={TUTORIAL_UI.step(coach.index + 1, coach.count)}>
-          <span style={{ width: `${done * 100}%` }} />
-          <svg viewBox="0 0 34 24" style={{ left: `${done * 100}%` }} aria-hidden="true">
+          <span style={{ transform: `scaleX(${done})` }} />
+          <i style={{ transform: `translateX(${done * 100}%)` }}><svg viewBox="0 0 34 24" aria-hidden="true">
             <path d="M3 3h12v4h9V3h5v5q3 1 3 5v5H3z" fill="#c9482f" /><rect x="6" y="6" width="6" height="5" rx="1" fill="#ffe9b8" />
             <circle cx="9" cy="19" r="4" fill="#3b2a20" /><circle cx="18" cy="19" r="4" fill="#3b2a20" /><circle cx="27" cy="19" r="4" fill="#3b2a20" />
-          </svg>
+          </svg></i>
         </div>
         {atEnd || broken ? null : <a className="tut-leave" href={exit} data-coach-action="leave">{TUTORIAL_UI.leave}</a>}
       </section>
@@ -91,8 +96,13 @@ export function Coach({ room, onAgain, exit, hasRoom }: { room: TutorialRoom; on
 
 function point(el: HTMLDivElement | null, target: Target | null): void {
   if (!el) return;
-  el.hidden = target === null;
-  if (!target) return;
+  if (!target) { el.hidden = true; return; }
+  if (el.dataset.key !== target.key) {
+    // A new thing to look at: laid out again from hidden, the ring and the arrow start to move again.
+    el.hidden = true;
+    void el.offsetWidth;
+  }
+  el.hidden = false;
   // Glide with a target that moves, jump to a new one.
   el.classList.toggle('glide', el.dataset.key === target.key);
   el.dataset.key = target.key;
@@ -107,24 +117,31 @@ function point(el: HTMLDivElement | null, target: Target | null): void {
   el.style.height = `${target.height + 2 * pad}px`;
 }
 
-/** Puts the card on the left, right above whatever the table shows at the bottom there. */
+/** Puts the card on the left, right above whatever the table shows at the bottom there, and never over the target. */
 function place(el: HTMLElement | null, target: Target | null, step: TutorialStep): void {
   if (!el) return;
   const rect = (panel: string) => document.querySelector(`[data-panel="${panel}"]`)?.getBoundingClientRect();
   const { offsetWidth: width, offsetHeight: height } = el;
-  // The ending counts the scores on its own stage; the foreman comes back after it.
-  el.classList.toggle('away', document.querySelector('.ceremony') !== null);
+  // The Final round and the ending have the stage for themselves; the foreman comes back after them.
+  el.classList.toggle('away', document.querySelector('.ceremony, .m-final') !== null);
   let top: number;
+  let aside = false;
   if (step.id === 'welcome') {
     top = (window.innerHeight - height) / 2;
   } else {
     const panels = ['tray', 'tickets', 'market', 'choose', 'claim'].map(rect).filter((r) => r !== undefined);
-    // Panels in the upper half, such as the tickets on a phone, are not below the card.
-    const below = panels.filter((r) => r.height > 0 && r.left < width + GAP && r.top > window.innerHeight * 0.4).map((r) => r.top);
-    top = Math.min(window.innerHeight, ...below) - height - GAP;
+    // The tickets on a phone stand at the top: they are not below the card.
+    const below = panels.filter((r) => r.height > 0 && r.left < width + GAP && r.top > window.innerHeight * 0.25).map((r) => r.top);
+    top = Math.max(4, Math.min(window.innerHeight, ...below) - height - GAP);
     const inTheWay = target && target.x < width + 2 * GAP && target.y + target.height > top - GAP && target.y < top + height;
-    if (inTheWay) top = Math.max(GAP, target.y - height - 60);
+    if (inTheWay) {
+      top = target.y - height - 60;
+      // No room above it on a phone held sideways: then the card stands on the other side.
+      aside = top < GAP && target.x + target.width < window.innerWidth - width - 2 * GAP;
+      top = Math.max(GAP, top);
+    }
   }
+  el.classList.toggle('aside', aside);
   el.style.setProperty('--top', `${Math.round(top)}px`);
 }
 

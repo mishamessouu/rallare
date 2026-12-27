@@ -26,9 +26,15 @@ export function applyPose(camera: T.PerspectiveCamera, pose: CameraPose, width: 
   camera.position.setFromSphericalCoords(pose.distance, Math.max(0.01, pose.tilt), pose.turn).add(pose.target);
   camera.up.set(0, 1, 0);
   camera.lookAt(pose.target);
-  camera.near = Math.max(1, pose.distance * 0.25);
-  camera.far = pose.distance + 160;
+  nearPlane(camera, pose.distance);
   shiftLens(camera, pose.shiftX, pose.shiftY, width, height);
+}
+
+/** What the camera sees starts closer when the camera is closer, or it would cut off the front of the board. */
+export function nearPlane(camera: T.PerspectiveCamera, distance: number): void {
+  camera.near = Math.max(1, distance * 0.25);
+  camera.far = distance + 160;
+  camera.updateProjectionMatrix();
 }
 
 export function shiftLens(camera: T.PerspectiveCamera, x: number, y: number, width: number, height: number): void {

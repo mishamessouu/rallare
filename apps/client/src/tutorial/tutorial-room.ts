@@ -51,11 +51,14 @@ export class TutorialRoom implements RoomLink {
     return () => { this.listeners.delete(listener); };
   };
 
-  send(action: Action): void {
+  send(action: Action): boolean {
+    let sent = false;
     this.guard(() => {
-      if (this.run.act(action).ok) this.follow();
+      sent = this.run.act(action).ok;
+      if (sent) this.follow();
       else this.hint();
     });
+    return sent;
   }
 
   /** The learner pressed the button on the coach card. */

@@ -6,9 +6,10 @@
 .m-points { position: absolute; width: max-content; translate: -50% -50%; display: grid; justify-items: center; animation: m-rise 1.5s cubic-bezier(.2, .9, .3, 1) both; }
 .m-points strong {
   font: 700 58px/1 var(--font-display); letter-spacing: -1px; color: var(--c);
-  -webkit-text-stroke: 9px #fff6df; paint-order: stroke fill; filter: drop-shadow(0 3px 0 #3e2619aa) drop-shadow(0 8px 12px #0006);
-  animation: m-pop .5s cubic-bezier(.2, 1.7, .4, 1) both;
+  -webkit-text-stroke: 9px #fff6df; paint-order: stroke fill;
+  animation: m-pop .5s cubic-bezier(.2, 1.7, .4, 1) backwards;
 }
+.m-points strong i { display: block; font-style: normal; filter: drop-shadow(0 3px 0 #3e2619aa) drop-shadow(0 8px 12px #0006); }
 .m-points span {
   position: relative; margin-top: -3px; white-space: nowrap; background: color-mix(in srgb, var(--c) 76%, #3a2417); color: #fff; font-weight: 700; font-size: 13.5px;
   padding: 3px 11px; border-radius: 99px; border: 2px solid #fff6df; box-shadow: 0 3px 8px #0005; text-shadow: 0 1px 2px #0006;
@@ -29,11 +30,19 @@
 @keyframes m-turn { 0% { transform: scale(.2); opacity: 0; } 16% { transform: scale(1.1) rotate(-1.5deg); opacity: 1; } 26%, 78% { transform: none; opacity: 1; } 100% { transform: scale(.4) translateY(40px); opacity: 0; } }
 @keyframes m-in-left { from { transform: translateX(-60px); opacity: 0; } }
 
+/* The paper of a Destination ticket, here and in the ending: two punched notches with a lip. All of it is background and
+   box-shadow, because a drop-shadow filter on a thing that moves is worked out again in every frame. */
+.m-ticket, .act-ticket {
+  background:
+    radial-gradient(circle at 0 50%, #0000 12px, #fff6df 13px) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, #0000 12px, #fff6df 13px) right / 51% 100% no-repeat,
+    radial-gradient(circle at 0 calc(50% + 4px), #2c1a1055 12px, #b99168 13px) left / 51% 100% no-repeat, radial-gradient(circle at 100% calc(50% + 4px), #2c1a1055 12px, #b99168 13px) right / 51% 100% no-repeat;
+  border-radius: 14px; box-shadow: 0 4px 0 #b99168, 0 16px 50px #2c1a10a0;
+}
+
 /* A finished Destination ticket */
 .m-ticket {
   position: absolute; top: max(84px, 9.5%); left: 50%; width: min(430px, calc(100vw - 40px)); margin-left: calc(min(430px, 100vw - 40px) / -2); padding: 18px 104px 18px 34px;
-  background: radial-gradient(circle at 0 50%, transparent 11px, #fff6df 12px) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 11px, #fff6df 12px) right / 51% 100% no-repeat;
-  border-radius: 14px; filter: drop-shadow(0 4px 0 #b99168) drop-shadow(0 16px 26px #2c1a1088); color: var(--ink); animation: m-ticket 2.45s both;
+  color: var(--ink); animation: m-ticket 2.45s both;
 }
 .m-ticket::before { content: ""; position: absolute; inset: 7px 18px; border: 2px dashed color-mix(in srgb, var(--c) 60%, #fff6df); border-radius: 8px; }
 .m-ticket small { display: block; font-size: 11px; font-weight: 900; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted); }
@@ -41,7 +50,7 @@
 .m-ticket h2 i { flex: 0 1 34px; min-width: 14px; height: 7px; border: solid var(--c); border-width: 2.5px 0; }
 .m-ticket b { font: 800 34px/1 var(--font-display); color: var(--c); }
 .m-ticket .stamp { position: absolute; right: 16px; top: 50%; width: 86px; margin-top: -43px; }
-.stamp { fill: none; stroke: #2f8a4a; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; transform: rotate(-14deg); animation: m-stamp .32s .42s cubic-bezier(.3, 0, .6, 1) both; }
+.stamp { fill: none; stroke: #2f8a4a; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; transform: rotate(-14deg); animation: m-stamp .32s .42s cubic-bezier(.3, 0, .6, 1) backwards; }
 .stamp .thin { stroke-width: 1.6; }
 .stamp path { stroke-width: 7; }
 .stamp.no { stroke: #b3301f; }
@@ -57,8 +66,8 @@
   background: repeating-linear-gradient(115deg, #ffd838 0 26px, #3a2417 26px 52px); box-shadow: 0 14px 40px #000a; animation: m-final 2.45s both;
 }
 .m-final > div { background: linear-gradient(#c25139, #9b3b29); padding: 16px 8% 20px; }
-.m-final strong { display: block; font: 800 clamp(46px, 9vw, 112px)/1 var(--font-display); letter-spacing: -.035em; text-shadow: 0 5px 0 #6d2417; animation: m-slam .5s .12s cubic-bezier(.2, 1.4, .4, 1) both; }
-.m-final p { margin: 8px 0 0; font-size: clamp(14px, 1.7vw, 21px); font-weight: 800; animation: m-in-left .4s .4s ease-out both; }
+.m-final strong { display: block; font: 800 clamp(46px, 9vw, 112px)/1 var(--font-display); letter-spacing: -.035em; text-shadow: 0 5px 0 #6d2417; animation: m-slam .5s .12s cubic-bezier(.2, 1.4, .4, 1) backwards; }
+.m-final p { margin: 8px 0 0; font-size: clamp(14px, 1.7vw, 21px); font-weight: 800; animation: m-in-left .4s .4s ease-out backwards; }
 @keyframes m-slam { from { transform: scale(2.1); opacity: 0; } }
 @keyframes m-final { 0% { transform: translateX(-105%) rotate(-2.2deg); } 13%, 84% { transform: rotate(-2.2deg); } 100% { transform: translateX(105%) rotate(-2.2deg); } }
 

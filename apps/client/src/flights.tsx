@@ -1,8 +1,8 @@
 // Cards that fly: from the Market or the Deck to your hand, or to the plate of
 // the Player who drew. It compares each table state with the last one and
 // moves plain DOM nodes with the Web Animations API. It never blocks a click.
-import { useLayoutEffect, useRef } from 'react';
-import type { Action, Card } from '@rallare/engine';
+import { memo, useLayoutEffect, useRef } from 'react';
+import type { Action, Card, PlayerId } from '@rallare/engine';
 import type { SeatState } from './table-state.js';
 import { CARDS, drawnIn } from './cards.js';
 import { sound } from './sound.js';
@@ -21,16 +21,15 @@ export function changedPlaces(before: readonly Card[], after: readonly Card[]): 
   return after.flatMap((card, i) => (before[i] === card ? [] : [i]));
 }
 
-function sourceOf(old: SeatState, s: SeatState): Source {
-  const changed = changedPlaces(old.view.market, s.view.market);
-  if (changed.length > 0) return changed[0]!;
-  // The new Market card can have the same colour as the taken one. Then only the log knows.
-  const drawn = drawnIn(s.log.at(-1), s);
-  const same = old.view.market.findIndex((c) => c === drawn);
-  return same >= 0 ? same : 'deck';
+/** Where the card that `player` drew last came from. The log names it; the Market can change in other places too, when it is dealt again. */
+export function sourceOf(old: SeatState, s: SeatState, player: PlayerId): Source {
+  const drawn = drawnIn(s.log.findLast((line) => line.player === player), s);
+  const places = old.view.market.flatMap((card, i) => (card === drawn ? [i] : []));
+  // The new Market card can have the same colour as the taken one.
+  return places.find((i) => s.view.market[i] !== drawn) ?? places[0] ?? 'deck';
 }
 
-export function Flights({ s, lastDraw }: { s: SeatState; lastDraw: React.RefObject<Action | null> }) {
+export const Flights = memo(function Flights({ s, lastDraw }: { s: SeatState; lastDraw: React.RefObject<Action | null> }) {
   const layer = useRef<HTMLDivElement | null>(null);
   const before = useRef(s);
 
@@ -77,7 +76,7 @@ export function Flights({ s, lastDraw }: { s: SeatState; lastDraw: React.RefObje
     if (gained.length === 1) {
       const card = gained[0]!;
       const drawn = lastDraw.current;
-      const from: Source = drawn?.type === 'drawMarket' ? drawn.index : drawn?.type === 'drawDeck' ? 'deck' : sourceOf(old, s);
+      const from: Source = drawn?.type === 'drawMarket' ? drawn.index : drawn?.type === 'drawDeck' ? 'deck' : sourceOf(old, s, s.you);
       fly(card, placeOf(from), find(`[data-hand="${card}"] .card:last-of-type`), { hidden: from === 'deck', landing: true });
       sound.play(card === 'wild' ? 'wild' : from === 'deck' ? 'deck' : 'card');
     }
@@ -90,7 +89,7 @@ export function Flights({ s, lastDraw }: { s: SeatState; lastDraw: React.RefObje
       const plate = find(`[data-seat="${o.id}"]`);
       const cards = o.handSize - was.handSize;
       if (cards > 0 && cards <= 2) {
-        const from = sourceOf(old, s);
+        const from = sourceOf(old, s, o.id);
         const face = from === 'deck' ? 'back' : (old.view.market[from] ?? 'back');
         fly(face, placeOf(from), plate);
         if (cards === 2) fly('back', placeOf('deck'), plate, { delay: GAP_MS });
@@ -102,4 +101,4 @@ export function Flights({ s, lastDraw }: { s: SeatState; lastDraw: React.RefObje
   }, [s, lastDraw]);
 
   return <div className="flights" ref={layer} aria-hidden="true" />;
-}
+});

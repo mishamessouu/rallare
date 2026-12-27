@@ -38,7 +38,7 @@ class PretendRoom implements RoomLink {
     if (m.type === 'remove') this.lobby((l) => ({ seats: l.seats.filter((s) => s.id !== m.seat) }));
     if (m.type === 'join') this.lobby((l) => ({ you: 'me', seats: [...l.seats, { ...seat(l.seats.length), id: 'me', name: m.name, ready: false }] }));
   }
-  send(): void {}
+  send(): boolean { return false; }
   playAgain(): void {}
   backToLobby(): void {}
   refuse(): void {}

@@ -26,6 +26,7 @@ let shown = '';
 export function EndScreen({
   s,
   lobbyReady,
+  online,
   onHide,
   onPlayAgain,
   onHighlight,
@@ -33,6 +34,7 @@ export function EndScreen({
   s: SeatState;
   /** Somebody else already went back to the Lobby to play again. */
   lobbyReady: boolean;
+  online: boolean;
   onHide: () => void;
   onPlayAgain: () => void;
   /** Lights these Routes on the Board, or none. */
@@ -45,7 +47,7 @@ export function EndScreen({
   return (
     <>
       {done
-        ? <FinalTable s={s} lobbyReady={lobbyReady} onHide={onHide} onAgain={onPlayAgain} />
+        ? <FinalTable s={s} lobbyReady={lobbyReady} online={online} onHide={onHide} onAgain={onPlayAgain} />
         : <Ceremony s={s} onWinner={() => setParty(true)} onDone={finish} onHighlight={onHighlight} />}
       {party ? <WinnerConfetti s={s} /> : null}
     </>
@@ -168,7 +170,7 @@ function headline(s: SeatState, winners: PlayerId[]): string {
 function Winner({ s, players, total }: { s: SeatState; players: PlayerId[]; total: number }) {
   return (
     <div className="act-winner" style={{ ['--c' as string]: colorOf(s, players[0] ?? '') }}>
-      <Engine />
+      <span className="act-bounce"><Engine /></span>
       <h1>{headline(s, players)}</h1>
       <p>{t.endingWinnerScore(total)}</p>
     </div>
@@ -182,7 +184,7 @@ function Count({ value, ms, wait }: { value: number; ms: number; wait: number })
   useEffect(() => {
     const el = ref.current!;
     const from = now.current;
-    const show = (n: number) => { now.current = n; el.textContent = signless(n); };
+    const show = (n: number) => { now.current = n; const text = signless(n); if (el.textContent !== text) el.textContent = text; };
     if (calm() || from === value) { show(value); return; }
     const begin = performance.now() + wait;
     let frame = requestAnimationFrame(function roll(time) {
@@ -209,7 +211,7 @@ function Engine() {
   );
 }
 
-function FinalTable({ s, lobbyReady, onHide, onAgain }: { s: SeatState; lobbyReady: boolean; onHide: () => void; onAgain: () => void }) {
+function FinalTable({ s, lobbyReady, online, onHide, onAgain }: { s: SeatState; lobbyReady: boolean; online: boolean; onHide: () => void; onAgain: () => void }) {
   const scores = (s.final ?? []).slice().sort((a, b) => a.rank - b.rank);
   const winners = scores.filter((x) => x.rank === 1).map((x) => x.player);
   const facts = useMemo(() => factsOf(s), [s]);
@@ -245,7 +247,7 @@ function FinalTable({ s, lobbyReady, onHide, onAgain }: { s: SeatState; lobbyRea
         <div className="end-buttons">
           {lobbyReady ? <p className="end-friend" role="status">{t.friendWantsAgain}</p> : null}
           <button type="button" className="ghost" onClick={onHide}>{t.showBoard}</button>
-          <button type="button" className="primary" data-action="again" onClick={onAgain}>{t.playAgain}</button>
+          <button type="button" className="primary" data-action="again" disabled={!online} onClick={onAgain}>{t.playAgain}</button>
         </div>
       </div>
     </div>

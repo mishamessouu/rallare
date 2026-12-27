@@ -7,7 +7,7 @@
   border: 0; border-radius: 16px; padding: 15px 22px 18px; font: inherit; font-size: 19px; font-weight: 800; line-height: 1.1;
   color: #fff8e6; background: linear-gradient(#d2593f, #bb4a33); cursor: pointer; text-decoration: none; text-align: center; white-space: nowrap;
   box-shadow: inset 0 2px 0 #ffffff40, inset 0 -5px 0 #8c3424, 0 5px 12px #2a150a40;
-  transition: transform 0.12s, box-shadow 0.12s, filter 0.12s;
+  transition: transform 0.12s;
 }
 .clay-button:hover:not(:disabled) { filter: brightness(1.07); transform: translateY(-1px); }
 .clay-button:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 2px 0 #ffffff30, inset 0 -2px 0 #8c3424, 0 2px 5px #2a150a40; }

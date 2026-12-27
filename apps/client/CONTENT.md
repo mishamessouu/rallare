@@ -30,7 +30,9 @@ a Track behind it.
 2. Use a kind that `growth` in `src/board/content.ts` knows, or add one: how
    many tries the scatter makes, and the plants with their share, sizes,
    radius, height and tints.
-3. The ground colours are soft blots in `PAINTED` in `src/board/relief.ts`.
+3. The ground colours are soft blots in `PAINTED` in `bake/relief.ts`.
+4. Bake the Board again: the ground, the light and the places of the Props are
+   pictures and numbers that the game only shows. `art/README.md` says how.
 
 The scatter is seeded, so every Player sees the same board. It keeps Props off
 Slots, Stations, rivers and the coast, so a small region may get few of them.
@@ -46,9 +48,12 @@ outside the land outline.
 
 | File in `src/board/` | What |
 |------|------|
-| `Stage.tsx` | The canvas. The only file a screen imports |
+| `Stage.tsx` | The only file a screen imports. It shows the 3D board or the Photo board |
+| `stage-3d.tsx` | The canvas of the 3D board |
 | `Board.tsx` | Joins everything: pointer, labels, camera, frames |
-| `world.ts`, `relief.ts`, `sea.ts`, `table.ts` | What stands still, and the sea |
+| `world.ts`, `sea.ts` | What stands still, and the sea |
+| `materials.ts` | The clay, the baked pictures and the cloud shadows |
+| `baked.ts` | What the bake wrote down: where every Prop stands |
 | `railway.ts`, `tracks.ts` | Tracks, Colour symbols, glows, trains and the Claim animation |
 | `life.ts` | Smoke, boats, windmills, and the train of a finished Destination ticket |
 | `beacons.ts` | Ticket flags and the light on the two Cities of a ticket |

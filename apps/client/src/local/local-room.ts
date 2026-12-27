@@ -68,10 +68,10 @@ export class LocalRoom implements RoomLink {
     return () => this.listeners.delete(listener);
   };
 
-  send(action: Action): void {
+  send(action: Action): boolean {
     const result = this.host.act(this.options.you, action);
-    if (!result.ok) { this.refuse(result.error.code); return; }
-    this.changed();
+    if (result.ok) this.changed(); else this.refuse(result.error.code);
+    return result.ok;
   }
 
   sendLobby(): void { /* a local Game has no Lobby */ }

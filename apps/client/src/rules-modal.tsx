@@ -1,26 +1,28 @@
 // The Rules card: every rule a Player needs, read in a minute. Opens over any
 // screen. Its numbers come from the rules config, never from the text.
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { DEFAULT_RULES, FIXED_RULES } from '@rallare/engine';
 import { t } from './messages.js';
+import { codeFromPath, tutorialPath } from './room-link.js';
 import './rules-modal.css';
 
 const RULES = DEFAULT_RULES;
 const POINTS = Object.entries(RULES.routePoints).map(([length, points]) => ({ length: Number(length), points })).sort((a, b) => a.length - b.length);
 
 export function RulesModal({ onClose }: { onClose: () => void }) {
+  const card = useRef<HTMLDialogElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
+  // A modal dialog: the browser keeps the focus inside, whatever the page behind it does, and gives it back at the end.
+  useLayoutEffect(() => {
+    const dialog = card.current!;
+    dialog.showModal();
     close.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => { window.removeEventListener('keydown', onKey); before?.focus?.(); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => dialog.close();
+  }, []);
 
   const learning = location.pathname.startsWith('/tutorial');
   return (
-    <div className="rules-back" role="dialog" aria-modal="true" aria-label={t.rulesModalTitle} onClick={onClose}>
+    <dialog ref={card} className="rules-back" aria-modal="true" aria-label={t.rulesModalTitle} onClick={onClose} onCancel={(e) => { e.preventDefault(); onClose(); }}>
       <article className="rules-modal rules-sheet" onClick={(e) => e.stopPropagation()}>
         <h2>{t.rulesModalTitle}</h2>
         <p className="rules-goal">{t.rulesGoal}</p>
@@ -46,11 +48,11 @@ export function RulesModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <footer>
-          {learning ? null : <a href="/tutorial" target={location.pathname === '/' ? undefined : '_blank'} rel="noopener">{t.learnLink}</a>}
+          {learning ? null : <a href={tutorialPath(codeFromPath(location.pathname))} target={location.pathname === '/' ? undefined : '_blank'} rel="noopener">{t.learnLink}</a>}
           <button ref={close} type="button" className="clay-button" onClick={onClose}>{t.rulesClose}</button>
         </footer>
       </article>
-    </div>
+    </dialog>
   );
 }
 

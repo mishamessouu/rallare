@@ -1,4 +1,4 @@
-// Makes the small model files the Board loads: art/out/*.glb (from Blender) to
+// Makes the small model files the Board loads: art/out/light/*.glb (from Blender) to
 // apps/client/public/models/*.glb, with meshopt compression.
 //   node art/pack.mjs            every model
 //   node art/pack.mjs loco pine  only these
@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const from = fileURLToPath(new URL('out/', import.meta.url));
+const from = fileURLToPath(new URL('out/light/', import.meta.url));
 const to = fileURLToPath(new URL('../apps/client/public/models/', import.meta.url));
 const cli = fileURLToPath(new URL('../node_modules/gltfpack/cli.js', import.meta.url));
 mkdirSync(to, { recursive: true });

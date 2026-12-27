@@ -1,10 +1,9 @@
-// A painted height field in Board coordinates. The coastline clips the surface;
-// the same height sampler seats the Kit's Props and grades the railway corridors.
+// The ground as a height field with painted colours, in Board coordinates. The
+// same heights seat the Props and keep the ground flat under the Tracks.
 import * as T from 'three';
-import land from './land.json';
-import { LAND_TOP } from './content.js';
-import { underClouds } from './materials.js';
-import { LAT_SCALE, project, type Point } from './tracks.js';
+import land from '../src/board/land.json';
+import { LAND_TOP } from '../src/board/content.js';
+import { LAT_SCALE, project, type Point } from '../src/board/tracks.js';
 
 const width = 64, depth = 39;
 const left = -32, north = -18.5;
@@ -63,7 +62,10 @@ const PAINTED = [
 const smooth = (lo: number, hi: number, v: number) => T.MathUtils.smoothstep(v,lo,hi);
 const bell = (v: number) => Math.exp(-v*v);
 
-export function relief(slots: Point[], stations: Point[], bumpMap: T.Texture) {
+/** Pixels for one Board unit in the picture of the fields. */
+const FINE = 56;
+
+export function relief(slots: Point[], stations: Point[]) {
   const cv = document.createElement('canvas');
   const scale = 20;
   cv.width = width*scale;
@@ -137,25 +139,46 @@ export function relief(slots: Point[], stations: Point[], bumpMap: T.Texture) {
     return LAND_TOP-0.035 - (mask[pixel+2] ?? 0)/255*0.14 + elevation*grade*((mask[pixel+3]??0)-(mask[pixel]??0))/255;
   }
   // Wheat and fallow fields follow survey parcels across the Great Plains.
-  g.fillStyle = '#ffffff';
-  g.fill(coast);
+  const picture = document.createElement('canvas');
+  picture.width = width*FINE;
+  picture.height = depth*FINE;
+  const f = picture.getContext('2d')!;
+  f.fillStyle = '#ffffff';
+  f.fillRect(0,0,picture.width,picture.height);
+  f.setTransform(FINE,0,0,FINE,-left*FINE,-north*FINE);
   let seed = 727;
   const rand = () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  g.save();
+  f.save();
   const plains = land.regions.find(r => r.kind==='plains');
-  g.clip(plains ? path(plains.polygon,true) : new Path2D());
-  g.rotate(-0.15);
+  f.clip(plains ? path(plains.polygon,true) : new Path2D());
+  f.rotate(-0.15);
   for(let x=-15;x<10;x+=1.02) for(let z=-20;z<20;z+=0.68) {
     if (rand() < 0.14+0.38*smooth(0,5,Math.abs(x+2))) continue;
     const ink = ['#eac576','#c8ae65','#ded494','#b4bc77','#b3c18e'];
-    g.globalAlpha = 0.22 * bell((x+3)/4.3) * bell((z+3)/12);
-    g.fillStyle = ink[Math.floor(rand()*ink.length)]!;
-    g.fillRect(x,z,0.995,0.65);
-    g.strokeStyle = '#ffffff55';
-    g.lineWidth = 0.023;
-    for(let k=1;k<6;k++) {g.beginPath();g.moveTo(x+k/6,z);g.lineTo(x+k/6,z+0.65);g.stroke();}
+    f.globalAlpha = 0.42 * bell((x+3)/4.3) * bell((z+3)/12);
+    f.fillStyle = ink[Math.floor(rand()*ink.length)]!;
+    f.fillRect(x,z,0.995,0.65);
+    f.strokeStyle = '#ffffff55';
+    f.lineWidth = 0.023;
+    for(let k=1;k<6;k++) {f.beginPath();f.moveTo(x+k/6,z);f.lineTo(x+k/6,z+0.65);f.stroke();}
   }
-  g.restore();
+  f.restore();
+  // Green fields between the great lakes and the Ohio, where few Props stand.
+  f.save();
+  f.clip(path(land.outline,true));
+  f.rotate(0.12);
+  for(let x=0;x<20;x+=1.3) for(let z=-10;z<8;z+=0.86) {
+    const near = bell((x-10)/5.5) * bell((z+3.2)/3.4);
+    if (rand() < 0.25 || near < 0.12) continue;
+    const ink = ['#8fc060','#b9d679','#d6cf7c','#7fb35c','#c9dc8c'];
+    f.globalAlpha = 0.38 * near;
+    f.fillStyle = ink[Math.floor(rand()*ink.length)]!;
+    f.fillRect(x,z,1.25,0.81);
+    f.strokeStyle = '#4d7a3355';
+    f.lineWidth = 0.035;
+    for(let k=1;k<5;k++) {f.beginPath();f.moveTo(x+0.08,z+k*0.162);f.lineTo(x+1.17,z+k*0.162);f.stroke();}
+  }
+  f.restore();
   const geo = new T.PlaneGeometry(width,depth,256,156);
   geo.rotateX(-Math.PI/2);
   geo.translate(left+width/2,0,north+depth/2);
@@ -187,6 +210,11 @@ export function relief(slots: Point[], stations: Point[], bumpMap: T.Texture) {
     base.lerp(shade.set(SAND), smooth(0.02,0.6,(mask[pixel+2] ?? 0)/255));
     colors.push(base.r,base.g,base.b);
   }
+  // On the last cells the mask can miss the coast by a pixel, and a hill would stand on the beach. They lie flat.
+  const wide=257;
+  for(let i=0;i<verts.count;i++) {
+    if ([-wide-1,-wide,-wide+1,-1,1,wide-1,wide,wide+1].some(step => !inland[i+step])) verts.setY(i,Math.min(verts.getY(i),LAND_TOP-0.17));
+  }
   // The mesh edge ends inside the sandy extrusion. The shelf hides its last
   // grid cell, so no transparent texel or cut triangle defines the coastline.
   const triangles: number[] = [];
@@ -195,16 +223,8 @@ export function relief(slots: Point[], stations: Point[], bumpMap: T.Texture) {
     const a=indices.getX(i), b=indices.getX(i+1), c=indices.getX(i+2);
     if (inland[a] && inland[b] && inland[c]) triangles.push(a,b,c);
   }
-  geo.setIndex(triangles);
-  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  geo.computeVertexNormals();
-  const map=new T.CanvasTexture(cv);
-  map.colorSpace=T.SRGBColorSpace;
-  map.anisotropy=8;
-  const mesh=new T.Mesh(geo,underClouds(new T.MeshStandardMaterial({map,vertexColors:true,bumpMap,bumpScale:0.05,roughness:0.88,envMapIntensity:0.5})));
-  mesh.receiveShadow=true;
-  const positions: number[] = [], uv: number[] = [];
-  function vertex(v: T.Vector2) { positions.push(v.x, LAND_TOP + 0.025, v.y); uv.push(v.x/5,v.y/5); }
+  const positions: number[] = [];
+  function vertex(v: T.Vector2) { positions.push(v.x, LAND_TOP + 0.025, v.y); }
   channels.forEach((points, river) => {
     const banks = points.map((point,i) => {
       const along = points[Math.min(i+1,points.length-1)]!.clone().sub(points[Math.max(0,i-1)]!).normalize();
@@ -227,24 +247,11 @@ export function relief(slots: Point[], stations: Point[], bumpMap: T.Texture) {
       for (const index of face) vertex(contour[index]!);
     }
   }
-  const waterGeo = new T.BufferGeometry();
-  waterGeo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  waterGeo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  waterGeo.computeVertexNormals();
-  const surface = new T.Mesh(waterGeo,underClouds(new T.MeshStandardMaterial({
-    color:'#2f9fb3', roughness:0.16, metalness:0.05, bumpMap, bumpScale:0.018, side:T.DoubleSide,
-  })));
-  function crossesRiver(slot: Point & {heading:number}, length:number) {
-    const dx=Math.cos(slot.heading), dz=Math.sin(slot.heading);
-    return channels.some(points => points.some((b,i) => {
-      if (!i) return false;
-      const a=points[i-1]!;
-      const ax=a.x-slot.x, az=a.y-slot.z;
-      const sideA=az*dx-ax*dz, sideB=(b.y-slot.z)*dx-(b.x-slot.x)*dz;
-      if (sideA*sideB>0 || sideA===sideB) return false;
-      const t=sideA/(sideA-sideB);
-      return Math.abs((ax+t*(b.x-a.x))*dx+(az+t*(b.y-a.y))*dz)<=length/2;
-    }));
-  }
-  return {mesh,height,surface,crossesRiver,channels};
+  return {
+    land: { position: [...verts.array], colour: colors, index: triangles },
+    fields: { picture, rect: [left, north, width, depth] },
+    water: positions,
+    height,
+    rivers: channels.flat(),
+  };
 }

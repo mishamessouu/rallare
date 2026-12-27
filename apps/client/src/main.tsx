@@ -3,7 +3,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Home, rememberRoom } from './home.js';
-import { codeFromPath } from './room-link.js';
+import { codeFromPath, isRoomPath } from './room-link.js';
 import { RoomClient, useRoom } from './room.js';
 import { Optional, Rescue } from './safety.js';
 import { sound } from './sound.js';
@@ -27,12 +27,13 @@ function Arrived() {
   return null;
 }
 
-/** The Board behind the words is decoration: without WebGL the page works without it. */
+/** The Board behind the words is decoration: the page works without it. */
 function Behind() {
   return <Optional><Suspense fallback={null}><Backdrop /></Suspense></Optional>;
 }
 
-function RoomPage({ code }: { code: string }) {
+/** Without a `code` the Join link was damaged: the page says that there is no such Room. */
+function RoomPage({ code }: { code: string | null }) {
   const [room] = useState(() => {
     const client = new RoomClient(code);
     client.connect();
@@ -42,7 +43,7 @@ function RoomPage({ code }: { code: string }) {
   const playing = snap.state !== null;
   const inLobby = snap.lobby !== null && !playing;
   const seated = playing || Boolean(snap.lobby?.you);
-  useEffect(() => { if (seated) rememberRoom(code); }, [seated, code]);
+  useEffect(() => { if (seated && code) rememberRoom(code); }, [seated, code]);
   // Everybody at the table hears the Game start, not only the Host.
   const [wasInLobby, setWasInLobby] = useState(false);
   useEffect(() => {
@@ -73,7 +74,7 @@ function Pages() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
   const code = codeFromPath(path);
-  if (code) return <RoomPage key={code} code={code} />;
+  if (code || isRoomPath(path)) return <RoomPage key={code} code={code} />;
   if (/^\/tutorial\/?$/.test(path)) return <Suspense fallback={null}><TutorialPage /><Arrived /></Suspense>;
   const enter = (next: string) => {
     history.pushState(null, '', `/r/${next}`);

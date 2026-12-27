@@ -9,6 +9,7 @@ import sys
 import bmesh
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import clay  # noqa: E402
 from clay import main  # noqa: E402
 from sculpt import paint  # noqa: E402
 
@@ -20,6 +21,8 @@ ADOBE, ADOBE_LIGHT = '#d98a50', '#eaa869'
 
 def knob(m, at, radius, colour):
     """A small ball."""
+    if clay.LIGHT:
+        return m.ball(at, radius, colour)
     m.lathe([(radius * math.sin(math.pi * i / 5), -radius * math.cos(math.pi * i / 5)) for i in range(6)], colour, at=at, sides=9)
 
 
@@ -50,8 +53,9 @@ def spire(m, at, width, height, colour, ball=GOLD):
 
 def clock(m, x, y, z, radius):
     """A clock face to the south."""
-    m.cyl((x, y, z), radius, 0.04, DARK, sides=16, bevel=0, rot=(90, 0, 0))
-    m.cyl((x, y - 0.012, z), radius * 0.8, 0.04, WHITE, sides=16, bevel=0, rot=(90, 0, 0))
+    thick = 0.03 if clay.LIGHT else 0.04
+    m.cyl((x, y, z), radius, thick, DARK, sides=16, bevel=0, rot=(90, 0, 0))
+    m.cyl((x, y - 0.012, z), radius * 0.8, thick, WHITE, sides=16, bevel=0, rot=(90, 0, 0))
     m.box((x, y - 0.035, z + radius * 0.28), (0.022, 0.01, radius * 0.6), DARK, bevel=0)
     m.box((x + radius * 0.22, y - 0.035, z), (radius * 0.5, 0.01, 0.022), DARK, bevel=0)
 
@@ -111,7 +115,8 @@ def station_port(m):
     m.box((0, -0.09, 0.3), (0.4, 0.32, 0.42), WHITE, bevel=0.025, segments=1)
     front_gable(m, (0, -0.08, 0.5), 0.42, 0.42, 0.24, BLUE, WHITE)
     # A lifebuoy where another Station has its clock
-    ring = m.tube([(0.115 * math.cos(a), -0.27, 0.46 + 0.115 * math.sin(a)) for a in (math.tau * i / 16 for i in range(16))], 0.042, WHITE, closed=True)
+    n = 8 if clay.LIGHT else 16
+    ring = m.tube([(0.115 * math.cos(a), -0.27, 0.46 + 0.115 * math.sin(a)) for a in (math.tau * i / n for i in range(n))], 0.042, WHITE, closed=True)
     m.paint(ring, lambda c: RED if int((math.atan2(c.z - 0.46, c.x) + math.tau) / (math.pi / 4)) % 2 else WHITE)
     door(m, 0, -0.255, 0.1, 0.15, 0.19, BLUE)
     for x in (-0.29, 0.29):
@@ -206,6 +211,8 @@ def shaded(build, height):
 
     def run(m):
         build(m)
+        if clay.LIGHT:
+            return  # light.py takes away what nobody sees and bakes real shade
         for mesh in m.parts['clay']:
             bm = bmesh.new()
             bm.from_mesh(mesh)

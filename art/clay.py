@@ -1,13 +1,15 @@
 """Shared helpers for the Claytable models. Every script in art/ uses them.
 
 Run a script with Blender (no window):
-    blender -b --factory-startup -P art/trains.py -- [--preview DIR] [name ...]
+    blender -b --factory-startup -P art/trains.py -- [--preview DIR] [--light] [name ...]
 
 A model is built from simple shapes. `Model` collects them in two groups:
   clay  keeps the colours you give it (vertex colours)
   tint  is white, and the Board colours it for each copy (the Player colour, the Route colour)
 Axes while modelling: +X is forward (east), +Y is north, +Z is up, the ground is z = 0.
-Files go to art/out/. Then `node art/pack.mjs` makes the small copies the Board loads.
+Every model is made twice. The detailed one goes to art/out/, for pictures (the Photo, the cards). The light one goes
+to art/out/light/: fewer sides, no bevels, no hidden triangles, and soft corner shade in its colours (light.py).
+`node art/pack.mjs` makes the small files the Board loads from the light ones.
 The GLB comes out as three.js wants it: +X east, +Y up, +Z south.
 """
 import math
@@ -20,6 +22,16 @@ from mathutils import Matrix, Vector
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'art', 'out')
+
+LIGHT = False
+"""True while the light models are made. Read it as `clay.LIGHT`."""
+
+
+def around(sides, radius):
+    """How many sides a round shape needs. On the Board a small one is only a few pixels wide."""
+    if not LIGHT:
+        return sides
+    return min(sides, next((n for limit, n in ((0.09, 6), (0.2, 8), (0.4, 12), (0.7, 14)) if radius < limit), 16))
 
 
 def rgb(hex_colour):
@@ -43,6 +55,8 @@ class Model:
 
     def _add(self, bm, colour, bevel, smooth, matrix, segments=2):
         """`colour` is a hex colour, or 'tint'."""
+        if LIGHT:
+            bevel = 0
         if bevel > 0:
             edges = [e for e in bm.edges if e.is_manifold and e.calc_face_angle(0) > math.radians(35)]
             bmesh.ops.bevel(bm, geom=edges, offset=bevel, segments=segments, profile=0.6, affect='EDGES', clamp_overlap=True)
@@ -77,13 +91,24 @@ class Model:
     def cyl(self, at, radius, height, colour, top=None, sides=14, bevel=0.012, rot=(0, 0, 0)):
         """An upright cylinder, or a cone when `top` (the upper radius) differs. Turn it with `rot`."""
         bm = bmesh.new()
+        sides = around(sides, max(radius, top or 0))
         bmesh.ops.create_cone(bm, cap_ends=True, segments=sides, radius1=radius, radius2=radius if top is None else top, depth=height)
         return self._add(bm, colour, bevel, True, self.place(at, rot), 1)
 
+    @staticmethod
+    def lump(mesh):
+        """Says that this shape is round all over: the light model then never shows its corners."""
+        mesh.attributes.new('lump', 'BOOLEAN', 'FACE').data.foreach_set('value', [True] * len(mesh.polygons))
+        return mesh
+
     def ball(self, at, radii, colour, detail=2, rot=(0, 0, 0)):
         bm = bmesh.new()
-        bmesh.ops.create_icosphere(bm, subdivisions=detail, radius=1)
-        return self._add(bm, colour, 0, True, self.place(at, rot, radii if isinstance(radii, tuple) else (radii,) * 3))
+        big = max(radii) if isinstance(radii, tuple) else radii
+        if LIGHT and big < 0.07:
+            bmesh.ops.create_uvsphere(bm, u_segments=4, v_segments=2, radius=1)
+        else:
+            bmesh.ops.create_icosphere(bm, subdivisions=1 if LIGHT and big < 0.4 else detail, radius=1)
+        return self.lump(self._add(bm, colour, 0, True, self.place(at, rot, radii if isinstance(radii, tuple) else (radii,) * 3)))
 
     def prism(self, points, depth, colour, at=(0, 0, 0), rot=(0, 0, 0), bevel=0.012):
         """A flat outline in the X-Z plane, pushed `depth` along Y and centred. Good for roofs, signs and arches."""
@@ -97,6 +122,7 @@ class Model:
     def lathe(self, profile, colour, at=(0, 0, 0), rot=(0, 0, 0), sides=16):
         """A turned shape: `profile` is [(radius, z), ...] from the bottom up. Good for domes, bells and balloons."""
         bm = bmesh.new()
+        sides = around(sides, max(r for r, _ in profile))
         rings = []
         for r, z in profile:
             if r <= 0.0001:
@@ -119,6 +145,7 @@ class Model:
         path = [Vector(p) for p in points]
         n = len(path)
         radii = radius if isinstance(radius, (list, tuple)) else [radius] * n
+        sides = min(sides, 3 if max(radii) < 0.03 else 4 if max(radii) < 0.06 else 6) if LIGHT else sides
         span = [max(p[i] for p in path) - min(p[i] for p in path) for i in range(3)]
         across = Vector([1.0 if i == span.index(min(span)) else 0.0 for i in range(3)])
         rings = []
@@ -194,10 +221,14 @@ class Model:
         self.parts = {'clay': [], 'tint': []}
         return objects
 
-    def save(self, folder=OUT):
+    def save(self, folder=None):
         """Write <folder>/<name>.glb and print its size. Returns the objects, so you can render them."""
+        folder = folder or (os.path.join(OUT, 'light') if LIGHT else OUT)
         os.makedirs(folder, exist_ok=True)
         objects = self._join()
+        if LIGHT:
+            from light import lighten
+            lighten(objects, self.name)
         path = os.path.join(folder, self.name + '.glb')
         bpy.ops.export_scene.gltf(
             filepath=path, export_format='GLB', export_yup=True, export_apply=True,
@@ -279,17 +310,21 @@ def render(path, tint='#0f9d9a', size=(640, 480), view=(1.0, -1.5, 1.0), backgro
 
 
 def main(builders):
-    """`builders` is {name: function(Model)}. Builds all of them, or the ones named after `--`."""
+    """`builders` is {name: function(Model)}. Builds all of them, or the ones named after `--`: first the detailed
+    model, then the light one. With --light only the light one."""
+    global LIGHT
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     preview = None
     if '--preview' in args:
         at = args.index('--preview')
         preview = args[at + 1]
         del args[at:at + 2]
-    for name in args or builders:
-        model = Model(name)
-        builders[name](model)
-        model.save()
-        if preview:
-            os.makedirs(preview, exist_ok=True)
-            render(os.path.join(preview, name + '.png'))
+    kinds = [True] if '--light' in args else [False, True]
+    for name in [a for a in args if a != '--light'] or builders:
+        for LIGHT in kinds:
+            model = Model(name)
+            builders[name](model)
+            model.save()
+            if preview:
+                os.makedirs(preview, exist_ok=True)
+                render(os.path.join(preview, name + ('-light' if LIGHT else '') + '.png'))

@@ -2,9 +2,11 @@
 // Lobby with its four Seats, and the screens for a Room you cannot be in.
 // The live Board stands behind all of them (main.tsx).
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import type { GoneReason, LobbyErrorCode, LobbySeat, LobbyState, RoomLink } from './table-state.js';
 import { TrainIcon, Wordmark } from './brand.js';
-import { joinLink, loadName, loadToken, NAME_MAX, saveName } from './room-link.js';
+import { once } from './double-click.js';
+import { joinLink, loadName, loadToken, NAME_MAX, saveName, tutorialPath } from './room-link.js';
 import { t } from './messages.js';
 import { sound } from './sound.js';
 import './home.css';
@@ -32,7 +34,7 @@ function Offline() {
 function Learn({ code, onOpenRules }: { code: string; onOpenRules: () => void }) {
   return (
     <nav className="lobby-learn">
-      <a href={`/tutorial?room=${code}`} target="_blank" rel="noopener" data-learn>{t.learnLink}</a>
+      <a href={tutorialPath(code)} target="_blank" rel="noopener" data-learn>{t.learnLink}</a>
       <button type="button" data-action="rules" onClick={onOpenRules}>{t.rulesButton}</button>
     </nav>
   );
@@ -126,7 +128,7 @@ export function LobbyScreen({ room, lobby, error, onOpenRules }: ScreenProps) {
       : waiting.length > 0 ? t.lobbyWaitingReady(t.and(waiting))
         : isHost ? t.lobbyAllReady
           : t.lobbyWaitingHost(seats.find((s) => s.id === lobby.host)?.name ?? t.hostBadge);
-  const startLabel = !enough ? t.startNeedPlayers : waiting.length > 0 ? t.startNeedReady(t.and(waiting)) : t.startGame;
+  const startLabel = !enough ? t.startNeedPlayers : waiting.length > 0 ? t.startNeedReady(waiting) : t.startGame;
 
   return (
     <main className="lobby">
@@ -155,7 +157,7 @@ export function LobbyScreen({ room, lobby, error, onOpenRules }: ScreenProps) {
               type="button"
               className={`clay-button ${me.ready ? 'quiet' : 'green'}`}
               data-action="ready"
-              onClick={() => { sound.play('click'); room.sendLobby({ type: 'ready', ready: !me.ready }); }}
+              onClick={once(() => { sound.play('click'); room.sendLobby({ type: 'ready', ready: !me.ready }); })}
             >
               {me.ready ? t.notReadyYet : t.markReady}
             </button>
@@ -174,6 +176,8 @@ export function LobbyScreen({ room, lobby, error, onOpenRules }: ScreenProps) {
 /** The one way to bring friends: the Join link. A phone opens its own share sheet, a computer copies. */
 function Invite({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
+  /** The browser refused to copy: the link stands there to copy by hand. */
+  const [byHand, setByHand] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const link = joinLink(code);
   const share = typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -182,17 +186,19 @@ function Invite({ code }: { code: string }) {
     try {
       await navigator.clipboard.writeText(link);
     } catch {
-      // No clipboard here: select the link, so the person can copy it.
+      // No clipboard here: show and select the link. Then the older command may copy it, or else the person can.
+      flushSync(() => setByHand(true));
       field.current?.select();
       if (!document.execCommand('copy')) return;
     }
+    setByHand(false);
     sound.play('click');
     setCopied(true);
     setTimeout(() => setCopied(false), 2400);
   };
 
   return (
-    <div className="lobby-invite">
+    <div className={`lobby-invite${byHand ? ' by-hand' : ''}`}>
       <div className="lobby-invite-words">
         <h1>{t.inviteTitle}</h1>
         <p>{t.inviteHint} <b data-room-code>{code}</b></p>
@@ -204,6 +210,7 @@ function Invite({ code }: { code: string }) {
       <button type="button" className={`clay-button${copied ? ' green' : share ? ' quiet' : ''}`} data-action="copy" onClick={() => void copy()}>
         {copied ? t.copiedLink : t.copyLink}
       </button>
+      {byHand ? <p className="lobby-error" role="alert">{t.copyByHand}</p> : null}
     </div>
   );
 }

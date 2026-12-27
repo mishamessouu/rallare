@@ -8,6 +8,7 @@ import bmesh
 from mathutils import Vector
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import clay  # noqa: E402
 from clay import main  # noqa: E402
 from sculpt import blend, blob, facets, paint, settle, stack, tube  # noqa: E402
 
@@ -26,23 +27,27 @@ def ring(sides, radius, z, seed, rough=0.1, star=0.0, squash=1.0, centre=(0, 0))
 
 
 def tree(m):
-    m.cyl((0, 0, 0.2), 0.085, 0.42, BARK, top=0.065, sides=7, bevel=0)
+    m.cyl((0, 0, 0.2), 0.085, 0.42, BARK, top=0.065, sides=4 if clay.LIGHT else 7, bevel=0)
+    if clay.LIGHT:  # 105 copies: four lumps say the same as five
+        for at, radii in [((0, 0.03, 0.66), (0.27, 0.26, 0.35)), ((-0.2, -0.04, 0.5), 0.21), ((0.21, 0.04, 0.54), 0.2), ((0.07, -0.18, 0.47), 0.2)]:
+            m.ball(at, radii, 'tint', rot=(8, 13, 0))
+        return settle(m, 0.88, dark=0.42)
     blob(m, [((0, 0.02, 0.58), (0.27, 0.26, 0.25)), ((-0.2, -0.04, 0.5), 0.19), ((0.21, 0.06, 0.53), 0.19),
              ((0.08, -0.18, 0.47), 0.18), ((0.02, 0.03, 0.8), 0.2)], 'tint', faces=250, voxel=0.026, smooth=2)
     settle(m, 0.88, dark=0.42)
 
 
 def tree_tall(m):
-    m.cyl((0, 0, 0.2), 0.075, 0.42, '#d9c7a4', top=0.055, sides=7, bevel=0)
+    m.cyl((0, 0, 0.2), 0.075, 0.42, '#d9c7a4', top=0.055, sides=4 if clay.LIGHT else 7, bevel=0)
     blob(m, [((0.02, 0, 0.5), (0.25, 0.24, 0.17)), ((-0.03, 0, 0.74), (0.215, 0.21, 0.17)), ((0.015, 0, 0.96), (0.165, 0.16, 0.16)),
-             ((0, 0, 1.14), (0.095, 0.095, 0.13))], 'tint', faces=235, voxel=0.024, smooth=1)
+             ((0, 0, 1.14), (0.095, 0.095, 0.13))], 'tint', faces=235, voxel=0.024, smooth=1, loose=True)
     settle(m, 1.15, dark=0.42)
 
 
 def pine(m):
-    m.cyl((0, 0, 0.1), 0.085, 0.24, BARK_DARK, sides=7, bevel=0)
+    m.cyl((0, 0, 0.1), 0.085, 0.24, BARK_DARK, sides=3 if clay.LIGHT else 7, bevel=0)
     for j, (z, radius, height) in enumerate([(0.16, 0.38, 0.36), (0.42, 0.29, 0.34), (0.67, 0.2, 0.42)]):
-        sides = 14
+        sides = (10, 10, 6)[j] if clay.LIGHT else 14
         out, tip = [], []
         for i in range(sides):
             a = (i + j * 0.7) * math.tau / sides
@@ -50,7 +55,8 @@ def pine(m):
             c, s, drop = math.cos(a), math.sin(a), 0 if i % 2 == 0 else 0.03
             out.append((r * c, r * s, z + 0.03 + drop))
             tip.append((r * 0.62 * c, r * 0.62 * s, z + height * 0.42))
-        skirt = stack(m, [out, tip, [(0, 0, z + height)]], 'tint', flat=False)
+        rings = [out, [(0, 0, z + height)]] if clay.LIGHT else [out, tip, [(0, 0, z + height)]]
+        skirt = stack(m, rings, 'tint', flat=False)
 
         def change(co, _normal, old, z=z, height=height, last=j == 2):
             """Light at the rim, dark where the next skirt covers it."""
@@ -98,7 +104,7 @@ def cactus(m):
 
 def bush(m):
     blob(m, [((0, 0.02, 0.14), (0.2, 0.18, 0.16)), ((-0.18, -0.03, 0.1), 0.13), ((0.18, 0.02, 0.11), 0.14), ((0.04, -0.13, 0.08), 0.12)],
-         'tint', faces=190, voxel=0.024, smooth=1, cut=0.0)
+         'tint', faces=190, voxel=0.024, smooth=1, cut=0.0, loose=True)
     settle(m, 0.27, dark=0.45)
 
 
@@ -124,7 +130,7 @@ BANDS = ['#d9804a', '#b8482f', '#eda565', '#a83d2a', '#e08d52']
 
 def butte(m, centre, radius, levels, seed, squash=0.8):
     """Red bands, one on the other, with a sandy slope at the foot."""
-    sides = 14
+    sides = 10 if clay.LIGHT else 14
     x, y = centre
     stack(m, [ring(sides, radius * 1.34, 0, seed, 0.05, 0, squash, centre), ring(sides, radius * 1.0, levels[0] * 1.6, seed, 0.05, 0.03, squash, centre)],
           '#d98a4e', bevel=0.015)
@@ -177,7 +183,8 @@ def peak(m, centre, radius, height, seed, snow=0.56, sides=12, lean=(0.06, 0.03)
     rim = [at(edge[i], i, 0.0) for i in range(sides)]
     lip = [at(edge[i] + 0.02, i, 0.045) for i in range(sides)]
     high = [at(0.84, i, 0.035) for i in range(sides)]
-    stack(m, [rim, lip, high, [(cx + lean[0], cy + lean[1], height * 1.05)]], white)
+    top = [(cx + lean[0], cy + lean[1], height * 1.05)]
+    stack(m, [lip, top] if clay.LIGHT else [rim, lip, high, top], white)
 
 
 def mountain(m):
@@ -200,10 +207,12 @@ def wheat(m):
     for x, y in [(-0.03, -0.2), (-0.36, -0.13), (0.36, -0.03)]:
         m.cyl((x, y, 0.1), 0.055, 0.17, '#ffd766', top=0, sides=5, bevel=0)
     for x, y, size, turn in [(-0.24, 0.0, 1.0, 0), (0.2, 0.16, 0.95, 0.3), (0.13, -0.2, 0.9, 0.7)]:
+        n = 6 if clay.LIGHT else 10
+
         def level(r, z, inner=1.0, drop=0.0):
             """A ring where every second point is pulled in and down."""
-            return [(x + size * r * (inner if k % 2 else 1) * math.cos(k * math.tau / 10 + turn),
-                     y + size * r * (inner if k % 2 else 1) * math.sin(k * math.tau / 10 + turn), size * (z - (drop if k % 2 else 0))) for k in range(10)]
+            return [(x + size * r * (inner if k % 2 else 1) * math.cos(k * math.tau / n + turn),
+                     y + size * r * (inner if k % 2 else 1) * math.sin(k * math.tau / n + turn), size * (z - (drop if k % 2 else 0))) for k in range(n)]
         sheaf = stack(m, [level(0.12, 0.05), level(0.06, 0.24), level(0.21, 0.52, 0.56, 0.12), [(x, y, size * 0.45)]], '#ffffff', flat=False)
         blend(sheaf, '#d29a38', '#ffe486', 0.22, 0.46)
         stack(m, [level(0.085, 0.2), level(0.085, 0.27)], '#c23b2c', flat=False, cap=False)
@@ -266,7 +275,7 @@ def bison(m):
         return tuple((p + (q - p) * t) * k for p, q in zip(a, b))
     paint(lump, coat)
     for x, y in [(-0.25, 0.08), (-0.25, -0.08), (0.14, 0.09), (0.14, -0.09)]:
-        m.cyl((x, y, 0.09), 0.045, 0.2, '#4a2a1a', top=0.055, sides=7, bevel=0)
+        m.cyl((x, y, 0.09), 0.045, 0.2, '#4a2a1a', top=0.055, sides=4 if clay.LIGHT else 7, bevel=0)
     for side in (-1, 1):
         tube(m, [(0.34, side * 0.08, 0.32), (0.36, side * 0.17, 0.34), (0.37, side * 0.18, 0.44)], [0.03, 0.026, 0.008], '#fff0cf', sides=6)
         m.ball((0.45, side * 0.075, 0.25), 0.018, '#1c100a', detail=1)
@@ -276,7 +285,7 @@ def bison(m):
 def sail(m, corners, bulge, colour, stripe=None):
     """A thick triangle of cloth, blown out to the south. Corners: foot at the mast, far foot, top."""
     a, b, c = (Vector(p) for p in corners)
-    steps = 5
+    steps = 3 if clay.LIGHT else 5
     bm = bmesh.new()
 
     def point(u, v, back):
@@ -335,10 +344,11 @@ def whale(m):
     tube(m, [(0.3, 0, 0.34), (0.3, 0, 0.52), (0.3, 0, 0.62)], [0.03, 0.035, 0.05], '#e9f8fb', sides=7)
     for x, y, z, r in [(0.3, 0, 0.7, 0.08), (0.19, 0, 0.66, 0.065), (0.41, 0, 0.66, 0.065), (0.13, 0, 0.57, 0.045), (0.47, 0, 0.57, 0.045)]:
         m.ball((x, y, z), r, '#f6fdff', detail=1)
+    n = 3 if clay.LIGHT else 6
     for start, stop, reach in [(200, 262, 1.0), (285, 350, 1.0), (20, 75, 1.0), (215, 250, 1.22), (300, 335, 1.2)]:
-        steps = [math.radians(start + (stop - start) * i / 6) for i in range(7)]
+        steps = [math.radians(start + (stop - start) * i / n) for i in range(n + 1)]
         tube(m, [(0.06 + 0.66 * reach * math.cos(a), 0.37 * reach * math.sin(a), 0.0) for a in steps],
-             [0.008, 0.03, 0.042, 0.046, 0.042, 0.03, 0.008], '#e6f6f8', sides=5, flat=0.6)
+             [0.008, 0.03, 0.042, 0.046, 0.042, 0.03, 0.008][::6 // n], '#e6f6f8', sides=5, flat=0.6)
 
 
 def cloud(m):

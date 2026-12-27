@@ -1,152 +1,102 @@
-// The surfaces and the light around them: clay, its fine grain, the soft room
-// the glossy parts reflect, and cloud shadows that drift over everything.
+// How everything on the 3D Board is painted. The light on the ground is already
+// in its picture (art/board.py). The models get the same light from one cheap
+// formula, so both look alike. No lamp, shadow map or reflection of three.js is used.
 import * as T from 'three';
+import type { FromAbove } from './baked.js';
 
 /** Seconds since the Board started, for everything that moves by itself. The Board writes it. */
 export const clock = { value: 0 };
 
-/** Lets soft cloud shadows drift over a surface: they dim the sun, not the sky. */
-export function underClouds<M extends T.Material>(material: M): M {
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.time = clock;
-    shader.vertexShader = shader.vertexShader
-      .replace('void main() {', 'varying vec2 vGround;\nvoid main() {')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vec4 onGround = vec4(position, 1.0);
-        #ifdef USE_INSTANCING
-          onGround = instanceMatrix * onGround;
-        #endif
-        vGround = (modelMatrix * onGround).xz;`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `uniform float time; varying vec2 vGround;
-        float cloudShade() {
-          vec2 p = vGround * 0.13 + vec2(-time * 0.022, time * 0.007);
-          float c = sin(p.x + 1.7 * sin(p.y * 0.8)) * sin(p.y * 1.3 + 1.2 * sin(p.x * 0.7)) + 0.35 * sin(p.x * 2.9 + p.y * 2.1);
-          return 1.0 - 0.36 * smoothstep(0.42, 0.95, c);
-        }
-        void main() {`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        float cloud = cloudShade();
-        reflectedLight.directDiffuse *= cloud;
-        reflectedLight.directSpecular *= cloud;`);
-  };
-  material.customProgramCacheKey = () => 'under-clouds';
-  return material;
-}
+/** Where the sun stands, seen from the Board: the same place as in art/board.py. */
+export const SUN = new T.Vector3(-34, 33, 15);
 
-/** Painted clay: the models carry their colours in the vertices. */
-export function clay(options: T.MeshStandardMaterialParameters = {}): T.MeshStandardMaterial {
-  return underClouds(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.02, envMapIntensity: 0.8, ...options }));
-}
-
-function makeRng(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = (1664525 * s + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-}
+/** Soft cloud shadows that drift over the board. Worked out in the points only, so they cost almost nothing. */
+export const CLOUDS = `
+  uniform float time;
+  vec3 underClouds(vec2 p) {
+    float inside = (1.0 - smoothstep(26.0, 32.0, abs(p.x))) * (1.0 - smoothstep(14.0, 19.0, abs(p.y - 1.2)));
+    p = p * 0.13 + vec2(-time * 0.022, time * 0.007);
+    float c = sin(p.x + 1.7 * sin(p.y * 0.8)) * sin(p.y * 1.3 + 1.2 * sin(p.x * 0.7)) + 0.35 * sin(p.x * 2.9 + p.y * 2.1);
+    return mix(vec3(1.0), vec3(0.86, 0.89, 0.93), inside * smoothstep(0.42, 0.95, c));
+  }`;
 
 /**
- * Generates a warm studio IBL cubemap (sunlit sky dome, warm oak bounce floor,
- * and three softbox panels) so every MeshStandardMaterial catches realistic sheen.
+ * Painted clay, for every model. `paint` is the colour of a point with the shade
+ * of its corners in it; its fourth number says how much of the copy's own colour it takes.
+ * The numbers for sun, sky and warm ground are those of the bake.
  */
-export function createStudioEnvironment(gl: T.WebGLRenderer): T.Texture {
-  const pmrem = new T.PMREMGenerator(gl);
-  pmrem.compileEquirectangularShader();
+export const clay = new T.ShaderMaterial({
+  uniforms: { time: clock, sun: { value: SUN.clone().normalize() } },
+  vertexShader: `${CLOUDS}
+    uniform vec3 sun;
+    attribute vec4 paint;
+    varying vec3 vLight; varying vec3 vNormal; varying vec3 vHalf; varying vec3 vShade;
+    void main() {
+      vec4 at = vec4(position, 1.0);
+      vec3 n = normal;
+      vec3 colour = paint.rgb;
+      #ifdef USE_INSTANCING
+        at = instanceMatrix * at;
+        n = mat3(instanceMatrix) * n;
+      #endif
+      #ifdef USE_INSTANCING_COLOR
+        colour *= mix(vec3(1.0), instanceColor, paint.a);
+      #endif
+      at = modelMatrix * at;
+      vNormal = normalize(mat3(modelMatrix) * n);
+      vHalf = normalize(sun + normalize(cameraPosition - at.xyz));
+      float lit = max(0.0, (dot(vNormal, sun) + 0.12) / 1.12);
+      vec3 around = mix(vec3(0.33, 0.25, 0.14), vec3(0.37, 0.46, 0.59), 0.5 + 0.5 * vNormal.y);
+      vLight = colour * (vec3(1.25, 0.895, 0.476) * lit + around);
+      vShade = underClouds(at.xz);
+      gl_Position = projectionMatrix * viewMatrix * at;
+    }`,
+  fragmentShader: `
+    varying vec3 vLight; varying vec3 vNormal; varying vec3 vHalf; varying vec3 vShade;
+    void main() {
+      // The soft shine of clay.
+      float shine = max(0.0, dot(normalize(vNormal), normalize(vHalf)));
+      shine *= shine; shine *= shine; shine *= shine; shine *= shine;
+      vec3 light = vLight + vec3(0.10, 0.08, 0.05) * shine;
+      // From light to picture, the same as in art/board.py.
+      float peak = max(light.r, max(light.g, light.b));
+      float low = peak > 0.76 ? 1.0 - 0.0576 / (peak - 0.52) : peak;
+      light *= low / max(peak, 0.0001);
+      light = mix(vec3(low), light, 1.0 / (0.15 * (peak - low) + 1.0));
+      gl_FragColor = vec4(light, 1.0);
+      #include <colorspace_fragment>
+      gl_FragColor.rgb *= vShade;
+    }`,
+});
 
-  const envScene = new T.Scene();
-  envScene.background = new T.Color('#d8e6ee');
-
-  const disposables: (T.BufferGeometry | T.Material)[] = [];
-  const track = <G extends T.BufferGeometry | T.Material>(x: G): G => { disposables.push(x); return x; };
-
-  // Warm tabletop bounce floor
-  const floor = new T.Mesh(
-    track(new T.PlaneGeometry(40, 40)),
-    track(new T.MeshBasicMaterial({ color: '#9a7052' })),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -6;
-  envScene.add(floor);
-
-  // Soft sunlit sky ceiling
-  const sky = new T.Mesh(
-    track(new T.PlaneGeometry(40, 40)),
-    track(new T.MeshBasicMaterial({ color: '#eef5fc' })),
-  );
-  sky.rotation.x = Math.PI / 2;
-  sky.position.y = 14;
-  envScene.add(sky);
-
-  // Warm key softbox (top-west, matching the sun)
-  const keyPanel = new T.Mesh(
-    track(new T.PlaneGeometry(14, 10)),
-    track(new T.MeshBasicMaterial({ color: new T.Color('#fff5dd').multiplyScalar(2.4) })),
-  );
-  keyPanel.position.set(-12, 11, 8);
-  keyPanel.lookAt(0, 0, 0);
-  envScene.add(keyPanel);
-
-  // Cool sky fill softbox (east)
-  const fillPanel = new T.Mesh(
-    track(new T.PlaneGeometry(12, 8)),
-    track(new T.MeshBasicMaterial({ color: new T.Color('#d7ecff').multiplyScalar(1.5) })),
-  );
-  fillPanel.position.set(14, 8, 6);
-  fillPanel.lookAt(0, 0, 0);
-  envScene.add(fillPanel);
-
-  // Golden rim backlight panel (north-east)
-  const rimPanel = new T.Mesh(
-    track(new T.PlaneGeometry(14, 6)),
-    track(new T.MeshBasicMaterial({ color: new T.Color('#ffe4ad').multiplyScalar(1.9) })),
-  );
-  rimPanel.position.set(8, 7, -14);
-  rimPanel.lookAt(0, 0, 0);
-  envScene.add(rimPanel);
-
-  const rt = pmrem.fromScene(envScene, 0.035);
-  for (const d of disposables) d.dispose();
-  pmrem.dispose();
-  return rt.texture;
+/** A baked picture laid on the Board from straight above. It is drawn as it is: the light is in it. */
+export function picture(map: T.Texture, rect: FromAbove): T.ShaderMaterial {
+  return new T.ShaderMaterial({
+    uniforms: { map: { value: map }, rect: { value: new T.Vector4(...rect) }, time: clock },
+    vertexShader: `${CLOUDS}
+      uniform vec4 rect;
+      varying vec2 vUv; varying vec3 vShade;
+      void main() {
+        vec4 at = modelMatrix * vec4(position, 1.0);
+        vUv = (at.xz - rect.xy) / rect.zw;
+        vShade = underClouds(at.xz);
+        gl_Position = projectionMatrix * viewMatrix * at;
+      }`,
+    fragmentShader: `
+      uniform sampler2D map;
+      varying vec2 vUv; varying vec3 vShade;
+      void main() { gl_FragColor = vec4(texture2D(map, vUv).rgb * vShade, 1.0); }`,
+  });
 }
 
-/** Subtle matte polymer-clay micro-bump texture so sculpted pieces feel handmade. */
-export function createClayBumpTexture(size = 256): T.CanvasTexture {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = size;
-  const g = cv.getContext('2d')!;
-  const rand = makeRng(4091);
-
-  g.fillStyle = '#808080';
-  g.fillRect(0, 0, size, size);
-
-  // Soft cloudy clay undulations
-  for (let i = 0; i < 420; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const r = 6 + rand() * 18;
-    const v = rand() < 0.5 ? 148 : 108;
-    const grad = g.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, `rgba(${v},${v},${v},0.16)`);
-    grad.addColorStop(1, `rgba(${v},${v},${v},0)`);
-    g.fillStyle = grad;
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fill();
-  }
-
-  // Fine tactile grain specks
-  for (let i = 0; i < 2400; i++) {
-    const v = 112 + Math.floor(rand() * 32);
-    g.fillStyle = `rgba(${v},${v},${v},0.22)`;
-    g.fillRect(rand() * size, rand() * size, 1.5, 1.5);
-  }
-
-  const tex = new T.CanvasTexture(cv);
-  tex.wrapS = tex.wrapT = T.RepeatWrapping;
-  tex.repeat.set(3, 3);
-  return tex;
-}
-
+/** For meshes with their light in their points. */
+export const ownLight = new T.ShaderMaterial({
+  vertexShader: `
+    #include <colorspace_pars_fragment>
+    attribute vec4 paint; varying vec4 vPaint;
+    void main() {
+      vPaint = sRGBTransferOETF(vec4(paint.rgb, 1.0));
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: 'varying vec4 vPaint; void main() { gl_FragColor = vPaint; }',
+});

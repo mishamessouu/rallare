@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { US_MAP } from '@rallare/maps';
 import land from '../src/board/land.json';
 import { cityPoint } from '../src/board/tracks.js';
-import { inside } from '../src/board/world.js';
+import { inside } from '../bake/scatter.js';
 
 describe('the land of the Claytable US Map', () => {
   it('holds every City of the US Map', () => {

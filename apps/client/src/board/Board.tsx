@@ -8,16 +8,18 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { CityId, PlayerId, RouteId } from '@rallare/engine';
 import { sound } from '../sound.js';
 import { Beacons } from './beacons.js';
-import { applyPose, cinematicPose, keepOnMap, mixPoses, readPose, shiftLens, viewPose, type CameraPose, type Rect } from './camera.js';
-import { LAND_TOP } from './content.js';
+import { applyPose, cinematicPose, keepOnMap, mixPoses, nearPlane, readPose, shiftLens, viewPose, type CameraPose, type Rect } from './camera.js';
+import { LAND_TOP, seatClay, SLOT_TOP } from './content.js';
 import { placeLabels, type LabelBox } from './labels.js';
-import { Drift, journeyPoints, JourneyTrain, Puffs } from './life.js';
-import { clock, createStudioEnvironment } from './materials.js';
+import { journeyPoints } from './journey.js';
+import { Drift, JourneyTrain, Puffs } from './life.js';
+import { clock } from './materials.js';
 import { loadModels } from './models.js';
 import { WAGON_KINDS } from './berths.js';
-import { RAIL_TOP, Railway, seatClay } from './railway.js';
+import { RAIL_TOP, Railway } from './railway.js';
 import type { ViewId } from './views.js';
-import { SLOT_TOP, slotAt, type World } from './world.js';
+import { slotAt } from './tracks.js';
+import { loadGround, type World } from './world.js';
 
 export type { Rect } from './camera.js';
 
@@ -67,6 +69,12 @@ export interface BoardProps {
   journey?: Journey | null;
   /** The front page: nobody plays, the camera drifts slowly, and nothing can be clicked. */
   attract?: boolean;
+  /** Everything stands on the Board and it can be shown. */
+  onReady?: (() => void) | undefined;
+  /** Even with the fewest pixels this computer draws the 3D board too slowly. */
+  onTooSlow?: (() => void) | undefined;
+  /** This computer is slow: draw at most this many pixels for each CSS pixel. */
+  onSharpness?: (most: number) => void;
   onRoute: (route: RouteId) => void;
   onHover: (route: RouteId | null, x: number, y: number) => void;
 }
@@ -75,9 +83,13 @@ export interface BoardProps {
 const GLIDE_MS = 620;
 /** When nothing happens the Board still breathes, at this many frames per second. */
 const AMBIENT_FPS = 30;
+/** With the fewest pixels and still under this many frames per second for so long: too slow. */
+const TOO_SLOW = { fps: 20, ms: 4000 };
 const NUDGE_MS = 380;
 
 interface BoardDebug {
+  /** Which of the two boards this is. */
+  kind: '3d' | 'photo';
   /** Where the middle Slot of a Track is on screen, in CSS pixels. */
   where(route: RouteId): { x: number; y: number } | null;
   /** How many Claim animations run now. */
@@ -86,8 +98,9 @@ interface BoardDebug {
   lit(): RouteId[];
   claimed(): RouteId[];
   skip(): void;
-  /** Draw calls of the last frame. */
+  /** Draw calls and triangles of the last frame. */
   calls(): number;
+  triangles(): number;
 }
 declare global {
   interface Window { __board?: BoardDebug }
@@ -98,7 +111,7 @@ const calm = () => lessMotion.matches;
 
 export function Board(props: BoardProps) {
   const { world, attract = false } = props;
-  const { gl, scene, size, invalidate, setDpr } = useThree();
+  const { gl, size, invalidate } = useThree();
   const camera = useThree((s) => s.camera) as T.PerspectiveCamera;
   const latest = useRef(props);
   latest.current = props;
@@ -125,44 +138,40 @@ export function Board(props: BoardProps) {
   const lastSize = useRef('');
   const lastView = useRef(new T.Matrix4());
   const viewMat = useMemo(() => new T.Matrix4(), []);
-  const perf = useRef({ last: 0, count: 0, slow: 0, fast: 0, before: 0 });
+  const perf = useRef({ last: 0, count: 0, before: 0, from: Infinity, ms: 0, work: 0, frames: 0, slowMs: 0, told: false });
+  /** The size of each City label. The browser tells it when it changes, so nothing here asks for the layout. */
+  const labelSizes = useRef(new Map<Element, { w: number; h: number }>());
+  const labelWatch = useMemo(() => new ResizeObserver((changes) => {
+    for (const { target, borderBoxSize: [box] } of changes) labelSizes.current.set(target, { w: Math.ceil(box!.inlineSize) + 1, h: Math.ceil(box!.blockSize) + 1 });
+    lastView.current.identity();
+    invalidate();
+  }), [invalidate]);
+  useEffect(() => () => labelWatch.disconnect(), [labelWatch]);
 
-  // The soft room that glossy clay, water and brass reflect. Shadows are drawn only when something moves.
+  // After sleep the graphics card can forget what was drawn on it.
   useEffect(() => {
-    let env: T.Texture | null = null;
-    const furnish = () => {
-      env?.dispose();
-      scene.environment = env = createStudioEnvironment(gl);
-      gl.shadowMap.needsUpdate = true;
-      dirty.current = true;
-      invalidate();
-    };
-    scene.environmentIntensity = 0.55;
-    gl.shadowMap.autoUpdate = false;
-    furnish();
-    // After sleep the graphics card can forget what was drawn on it.
     const canvas = gl.domElement;
-    canvas.addEventListener('webglcontextrestored', furnish);
-    return () => {
-      canvas.removeEventListener('webglcontextrestored', furnish);
-      if (scene.environment === env) scene.environment = null;
-      env?.dispose();
-    };
-  }, [gl, scene, invalidate]);
+    const again = () => invalidate();
+    canvas.addEventListener('webglcontextrestored', again);
+    return () => canvas.removeEventListener('webglcontextrestored', again);
+  }, [gl, invalidate]);
 
-  // The land shows at once. The models follow when they are here.
+  // Everything shows at once: without the Props the ground would wear shadows of nothing.
   useEffect(() => {
     let gone = false;
-    void loadModels([...world.models, ...WAGON_KINDS, 'track', 'sailboat', 'whale', 'cloud', 'balloon', 'windmill-blades']).then((models) => {
+    Promise.all([loadGround(), loadModels([...world.models, ...WAGON_KINDS, 'track', 'sailboat', 'whale', 'cloud', 'balloon', 'windmill-blades'])]).then(([ground, models]) => {
       if (gone) return;
-      world.dress(models);
+      world.dress(ground, models);
       railway.useModels(models);
-      drift.useModels(models, world.placements);
+      drift.useModels(models);
       journey.useModels(models);
       dirty.current = true;
+      // The first pictures are slow on every computer.
+      perf.current.from = performance.now() + 1500;
       document.body.dataset.board = 'ready';
+      latest.current.onReady?.();
       invalidate();
-    });
+    }).catch(() => { if (!gone) latest.current.onTooSlow?.(); });
     return () => { gone = true; };
   }, [world, railway, drift, journey, invalidate]);
 
@@ -170,9 +179,9 @@ export function Board(props: BoardProps) {
   // timer keeps the sea and the boats alive, and rests with a hidden tab.
   useEffect(() => {
     if (calm()) return;
-    const timer = setInterval(() => { if (!document.hidden) invalidate(); }, 1000 / (attract ? 60 : AMBIENT_FPS));
+    const timer = setInterval(() => { if (!document.hidden) invalidate(); }, 1000 / AMBIENT_FPS);
     return () => clearInterval(timer);
-  }, [attract, invalidate]);
+  }, [invalidate]);
 
   // Routes already claimed on load just stand there. New ones get the Claim animation.
   useEffect(() => {
@@ -199,9 +208,13 @@ export function Board(props: BoardProps) {
 
   useEffect(() => {
     beacons.show(props.marks, props.focusCities);
+    invalidate();
+  }, [beacons, props.marks, props.focusCities, invalidate]);
+
+  useEffect(() => {
     dirty.current = true;
     invalidate();
-  }, [beacons, props.lit, props.selected, props.externalHover, props.colors, props.marks, props.path, props.focusCities, props.lastClaim, invalidate]);
+  }, [props.lit, props.selected, props.externalHover, props.colors, props.marks, props.path, props.focusCities, props.lastClaim, invalidate]);
 
   const journeyId = props.journey?.id;
   useEffect(() => {
@@ -238,6 +251,7 @@ export function Board(props: BoardProps) {
         const before = c.target.clone();
         keepOnMap(c.target, camera.position.distanceTo(c.target), whole.current);
         camera.position.add(c.target.clone().sub(before));
+        nearPlane(camera, camera.position.distanceTo(c.target));
       }
       // Full speed while the Map moves, and `keepSpeed` watches it.
       busyUntil.current = Math.max(busyUntil.current, performance.now() + 200);
@@ -358,8 +372,9 @@ export function Board(props: BoardProps) {
   // Read-only handles for tools and tests: where a Track is on screen, and the draw calls.
   useEffect(() => {
     if (attract) return;
-    window.__board = {
-      where(route) {
+    const handles = window.__board = {
+      kind: '3d' as const,
+      where(route: RouteId) {
         const slots = world.tracks.get(route)?.slots;
         const mid = slots?.[Math.floor(slots.length / 2)];
         if (!mid) return null;
@@ -372,8 +387,10 @@ export function Board(props: BoardProps) {
       claimed: () => Object.keys(latest.current.claims),
       skip,
       calls: () => gl.info.render.calls,
+      triangles: () => gl.info.render.triangles,
     };
-    return () => { delete window.__board; };
+    // The Photo board may have taken over already.
+    return () => { if (window.__board === handles) delete window.__board; };
   }, [attract, camera, gl, world, railway]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useFrame(() => {
@@ -417,7 +434,6 @@ export function Board(props: BoardProps) {
     if (changed || falling || wasMoving.current || p.selected) railway.drawTrains(now);
     wasMoving.current = falling;
     const travelling = journey.update(now);
-    if (changed || falling || travelling || p.selected) gl.shadowMap.needsUpdate = true;
 
     if (!calm()) {
       drift.update(clock.value);
@@ -456,12 +472,19 @@ export function Board(props: BoardProps) {
     const s = perf.current;
     const took = s.before ? now - s.before : Infinity;
     s.before = busy ? now : 0;
-    if (!busy || took > 5000) return;
-    // A very slow frame counts for more, so a very slow computer does not wait a minute for help.
-    if (took > 26) s.slow += Math.min(8, took / 26); else s.fast++;
-    if (s.slow + s.fast < 40) return;
-    if (s.slow > s.fast && gl.getPixelRatio() > 1) setDpr(Math.max(1, gl.getPixelRatio() - 0.3));
-    s.slow = s.fast = 0;
+    if (!busy || now < s.from || took > 5000) return;
+    s.ms += took;
+    // One long stop, when the computer did something else, says little.
+    s.work += Math.min(took, 100);
+    s.frames++;
+    if (s.ms < 1000) return;
+    const each = s.work / s.frames;
+    const few = gl.getPixelRatio() <= 1;
+    // The front page asks for fewer frames than a moving Map does.
+    if (each > (attract ? 45 : 26) && !few) latest.current.onSharpness?.(Math.max(1, gl.getPixelRatio() - 0.25));
+    s.slowMs = few && each > 1000 / TOO_SLOW.fps ? s.slowMs + s.ms : 0;
+    if (s.slowMs > TOO_SLOW.ms && !s.told) { s.told = true; latest.current.onTooSlow?.(); }
+    s.ms = s.work = s.frames = 0;
   }
 
   /** Moves the City labels. Only when the camera or the words changed. */
@@ -473,6 +496,8 @@ export function Board(props: BoardProps) {
     for (const [city, at] of world.stations) {
       const el = p.labels.current?.get(city);
       if (!el) continue;
+      const box = labelSizes.current.get(el);
+      if (!box) { labelWatch.observe(el); continue; }
       anchor.set(at.x, LAND_TOP + 0.45, at.z).project(camera);
       edge.set(at.x + 0.6, LAND_TOP + 0.45, at.z).project(camera);
       station = Math.max(7, (Math.abs(edge.x - anchor.x) / 2) * size.width);
@@ -480,8 +505,7 @@ export function Board(props: BoardProps) {
       const y = ((1 - anchor.y) / 2) * size.height;
       const offscreen = x < 0 || x > size.width || y < 0 || y > size.height;
       if (offscreen) { el.style.visibility = 'hidden'; el.dataset.side = 'outside'; continue; }
-      // offsetWidth rounds; one pixel more keeps fractional widths from touching.
-      boxes.push({ id: city, x, y, w: el.offsetWidth + 1, h: el.offsetHeight + 1, first: p.focusCities.has(city) || p.marks.some((m) => m.city === city), now: el.dataset.side, el });
+      boxes.push({ id: city, x, y, ...box, first: p.focusCities.has(city) || p.marks.some((m) => m.city === city), now: el.dataset.side, el });
     }
     const bounds = size.width <= 900 ? p.freeRect() : undefined;
     const sights = world.sights.map((s) => {
@@ -498,23 +522,6 @@ export function Board(props: BoardProps) {
 
   return (
     <>
-      <hemisphereLight args={['#cfe4ff', '#c98f57', 0.75]} />
-      <directionalLight
-        castShadow
-        position={[-34, 33, 15]}
-        color="#ffdca6"
-        intensity={2.9}
-        shadow-mapSize={[2048, 2048]}
-        shadow-radius={3.5}
-        shadow-camera-far={130}
-        shadow-camera-left={-40}
-        shadow-camera-right={40}
-        shadow-camera-top={30}
-        shadow-camera-bottom={-30}
-        shadow-normalBias={0.04}
-        shadow-bias={-0.0003}
-      />
-      <directionalLight position={[24, 14, -22]} color="#ffc98a" intensity={0.5} />
       <primitive object={world.group} />
       <primitive object={railway.group} />
       <primitive object={beacons.group} />

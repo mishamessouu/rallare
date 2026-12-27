@@ -25,8 +25,6 @@ export const en = {
   // The page itself failed
   brokenTitle: 'Something went off the rails',
   brokenText: 'A part of the game did not load. Your Seat is safe.',
-  no3dTitle: 'This browser cannot draw the Board',
-  no3dText: 'The game needs 3D graphics (WebGL). Turn on hardware acceleration in the browser settings, or open the same link in Chrome or Safari.',
   loadAgain: 'Load again',
 
   // Join screen and Lobby
@@ -42,6 +40,7 @@ export const en = {
   inviteHint: 'Send them this link. The Room code works too:',
   copyLink: 'Copy link',
   copiedLink: 'Copied!',
+  copyByHand: 'This browser does not let the page copy. Copy the link above by hand.',
   shareLink: 'Share link',
   shareText: 'Come and build railways with me in rallare.',
   hostBadge: 'Host',
@@ -57,7 +56,8 @@ export const en = {
   notReadyYet: 'Not Ready yet',
   startGame: 'Start the Game',
   startNeedPlayers: 'Waiting for a friend',
-  startNeedReady: (who: string) => `Waiting for ${who}`,
+  /** Beside it the Lobby names them all. */
+  startNeedReady: (names: string[]) => names.length === 1 ? `Waiting for ${names[0]}` : `Waiting for ${names.length} friends`,
   leaveRoom: 'Leave',
   lobbyNeedPlayers: 'Send the link to a friend. Two of you are enough to play.',
   lobbyWaitingReady: (who: string) => `Waiting for ${who} to get Ready.`,
@@ -175,6 +175,7 @@ export const en = {
   planDrop: 'Drop this plan',
   planTaken: (who: string, route: string) => `${who} took ${route}, the Route you planned.`,
   planClosed: (route: string) => `${route}, the Route you planned, is closed now.`,
+  planTooLong: (route: string) => `You have too few Train pieces left for ${route}, the Route you planned.`,
   turnClaimCount: (n: number) => `${plural(n, 'Route', 'Routes')} to claim`,
   claimForTickets: (n: number) => `${n} of them on the way of your tickets`,
   claimForTicket: 'On the way of your ticket',
@@ -294,6 +295,7 @@ export const en = {
   soundName: 'Sound',
   musicName: 'Music',
   bigLabels: 'All City names',
+  board3d: '3D board',
   stats: (fps: number, calls: number) => `${fps} FPS / ${calls} CALLS`,
 
   // End screen
