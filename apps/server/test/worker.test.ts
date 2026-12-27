@@ -47,7 +47,7 @@ class Client {
 }
 
 describe('pages', () => {
-  it.each(['/', '/r/KXMRT', '/tutorial'])('serves the client at %s with security headers', async (path) => {
+  it.each(['/', '/r/KXMRT', '/r/KXMRT.', '/tutorial'])('serves the client at %s with security headers', async (path) => {
     const response = await fetch(server.base + path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
     expect(await response.text()).toContain('<title>rallare</title>');
     expect(response.headers.get('Content-Security-Policy')).toContain("default-src 'self'");

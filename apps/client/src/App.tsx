@@ -6,6 +6,7 @@ import type { Action, CityId, PlayerId, RouteId, TicketId } from '@rallare/engin
 import { US_MAP } from '@rallare/maps';
 import type { RoomLink, SeatProblem, SeatState } from './table-state.js';
 import type { Rect, TicketMark } from './board/Board.js';
+import { howToDraw } from './board/how-to-draw.js';
 import { Stage, type Journey } from './board/Stage.js';
 import { viewByKey, type ViewId } from './board/views.js';
 import { HandFan, MarketPanel } from './cards.js';
@@ -364,7 +365,8 @@ function Table({
       }
       if (target?.matches('input:not([type="radio"]):not([type="checkbox"]), textarea')) return;
       const preset = viewByKey(e.key);
-      if (preset) selectView(preset);
+      // The Photo board has no view from the top.
+      if (preset && (preset !== 'top' || howToDraw.snapshot() === '3d')) selectView(preset);
       else if (e.key === 'l' || e.key === 'L') toggleLabels();
     };
     window.addEventListener('keydown', onKey);

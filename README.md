@@ -3,7 +3,7 @@
 A browser board game about building railways. Two to four players claim train
 routes between real cities, race to connect their secret destinations, and
 fight for the longest line. It plays in desktop Chrome and Safari, with a 3D
-board.
+board, or with a Photo of it on a computer without a graphics card.
 
 The name comes from the Swedish word for the workers who built the railways.
 
@@ -12,7 +12,7 @@ The name comes from the Swedish word for the workers who built the railways.
 ## Status
 
 The game is playable from start to end. Two to four friends meet in a Room
-through one link, choose names and colours, and play the full rules on a 3D
+through one link, choose names and colours, and play the full rules on a
 clay map of the United States, each in their own browser. A reload, a lost
 Connection or a server restart does not lose the Game. There is a tutorial at
 `/tutorial`. No accounts, no Bots, and no Turn timer: the Game waits for a
@@ -74,7 +74,7 @@ The scope and the plan are in [`docs/roadmap.md`](docs/roadmap.md).
 | `npm run typecheck` | Checks the types |
 | `npm run build` | Builds the client into `apps/client/dist` |
 | `npm run dev -w apps/client` | The client alone on port 8141, reloading as you type. It uses the server from `npm run dev` |
-| `npm run size -w apps/client` | Checks that the first download stays under 1 MB gzip |
+| `npm run size -w apps/client` | Checks the download of both boards against pillar 2 |
 | `npm run test:online -w apps/client` | A whole Game in headless browsers on the Photo board. With `GPU=1`: on the 3D board |
 | `node apps/client/test/speed.mjs` | How heavy the game is on a computer without a graphics card |
 | `npm run dev -w apps/hotseat` | The flat hot-seat table on port 8120: one screen that you pass around |

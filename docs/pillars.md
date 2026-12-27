@@ -25,8 +25,9 @@ A Join link puts a person in a Seat with no account and no install.
 
 - From opening the Join link to the first rendered Board: under 3 seconds
   on a normal home connection.
-- First download: under 1 MB gzip, 3D engine included. The Claytable
-  prototype is about 310 kB.
+- First download, until the Board is on screen: under 1 MB gzip. That is the
+  words and the small Photo, about 300 kB. With the sharp pictures, the 3D
+  engine and the models that follow: under 1.5 MB for either board.
 
 ## 3. Readable at a glance
 

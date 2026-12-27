@@ -18,19 +18,23 @@ const Stage3D = lazy(() => import('./stage-3d.js'));
 
 export function Stage(props: StageProps) {
   const kind = useSyncExternalStore(howToDraw.subscribe, howToDraw.snapshot);
+  return kind === 'photo' ? <PhotoBoard {...props} /> : <OverPhoto {...props} />;
+}
+
+/** The 3D board. The small Photo holds its place until it is ready and has faded in, and while the graphics card is away. */
+function OverPhoto(props: StageProps) {
   const [ready, setReady] = useState(false);
-  const onReady = useCallback(() => setReady(true), []);
+  const [covered, setCovered] = useState(false);
   // The Game goes on in the same place: only the picture changes.
   const onTooSlow = useCallback(() => { if (!howToDraw.asked()) howToDraw.show('photo', true); }, []);
   const onLost = useCallback(() => howToDraw.show('photo', false), []);
-  if (kind === 'photo') return <PhotoBoard {...props} />;
   return (
     <>
-      <SmallPhoto {...props} gone={ready} />
+      {ready && covered ? null : <SmallPhoto {...props} />}
       <IfItFails onFail={onLost}>
         <Suspense fallback={null}>
-          <div className="stage-3d" style={{ position: 'absolute', inset: 0, opacity: ready ? 1 : 0, transition: 'opacity .5s' }}>
-            <Stage3D {...props} onReady={onReady} onTooSlow={onTooSlow} onLost={onLost} />
+          <div className="stage-3d" style={{ position: 'absolute', inset: 0, opacity: ready ? 1 : 0, transition: 'opacity .5s' }} onTransitionEnd={() => setCovered(ready)}>
+            <Stage3D {...props} onReady={setReady} onTooSlow={onTooSlow} onLost={onLost} />
           </div>
         </Suspense>
       </IfItFails>

@@ -13,7 +13,7 @@ import { journeyPoints } from './journey.js';
 import { placeLabels, type LabelBox } from './labels.js';
 import { layOut } from './layout.js';
 import { fromPhoto, onPhoto, PHOTO } from './photo-camera.js';
-import { canvasOf, loadFiles } from './photo-files.js';
+import { canvasOf, files, haveSmallPhoto, loadFiles } from './photo-files.js';
 import { around, chimneyOf, Drift, drawPath, drawWaiting, Falling, Puffs, Trip, type Moment } from './photo-life.js';
 import { PhotoPainter, type Box, type PhotoState } from './photo-paint.js';
 import { drift, fitView, keepOnMap, mixViews, sameView, zoomAt, type PhotoView } from './photo-view.js';
@@ -31,7 +31,7 @@ const LIGHT_FPS = 20;
 const NUDGE_MS = 380;
 /** More pixels than this cost more than they show. */
 const MOST_PIXELS = 3_200_000;
-const FILL = { position: 'absolute', inset: 0, overflow: 'hidden' } as const;
+const FILL = { position: 'absolute', inset: 0, overflow: 'hidden', background: '#3a2418' } as const;
 
 const lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const calm = () => lessMotion.matches;
@@ -39,24 +39,24 @@ const calm = () => lessMotion.matches;
 /** The view a table opens with. On a tall phone the whole Map would be tiny: open closer, and let the Player move it. */
 function openingView(props: { attract?: boolean; viewId: ViewId; resetKey: number; freeRect: () => Rect }, width: number, height: number): PhotoView {
   const free = props.freeRect();
-  if (props.attract) return drift(0, free);
+  if (props.attract) return drift(calm() ? 0 : performance.now() / 1000, free);
   const fit = fitView(props.viewId, width, height, free);
   if (props.resetKey > 0 || props.viewId !== 'full' || free.right - free.left >= free.bottom - free.top) return fit;
   return zoomAt(fit, (free.left + free.right) / 2, (free.top + free.bottom) / 2, 1.95, fit);
 }
 
 /** The small Photo, while the 3D board is on its way. */
-export function SmallPhoto(props: StageProps & { gone: boolean }) {
+export function SmallPhoto(props: StageProps) {
   const [view, setView] = useState<PhotoView | null>(null);
   useLayoutEffect(() => setView(openingView(props, window.innerWidth, window.innerHeight)), []); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!view || props.gone) return null;
+  if (!view) return null;
   const { width, height, table, centre } = PHOTO;
   const at = (l: number, t: number, w: number, h: number) => ({ position: 'absolute', left: view.x + l * view.scale, top: view.y + t * view.scale, width: w * view.scale, height: h * view.scale, maxWidth: 'none' }) as const;
   const wide = [table.width * table.scale, table.height * table.scale] as const;
   return (
-    <div style={{ ...FILL, background: '#3a2418' }}>
+    <div style={FILL}>
       <img alt="" src="/board/table.webp" style={at(centre.x - wide[0] / 2, centre.y - wide[1] / 2, ...wide)} />
-      <img alt="" src="/board/photo-small.webp" style={at(0, 0, width, height)} />
+      <img alt="" src="/board/photo-small.webp" onLoad={(e) => haveSmallPhoto(e.currentTarget)} style={at(0, 0, width, height)} />
     </div>
   );
 }
@@ -76,9 +76,15 @@ export function PhotoBoard(props: StageProps) {
     return () => { t.stop(); table.current = null; };
   }, []);
   useEffect(() => table.current!.update(props));
-  useEffect(() => table.current!.look(), [props.viewId, props.resetKey, props.layoutKey]);
-  const journeyId = props.journey?.id;
-  useEffect(() => table.current!.travel(), [journeyId]);
+  // The window or a City label has a new size. Through React, so the panels have moved before the Map looks for its place between them.
+  const [sizes, setSizes] = useState(0);
+  useEffect(() => {
+    // It can still answer once after the Board is gone.
+    const watch = new ResizeObserver(() => { if (table.current?.resized()) setSizes((n) => n + 1); });
+    for (const el of [root.current!, ...latest.current.labels.current?.values() ?? []]) watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  useEffect(() => table.current!.look(), [props.viewId, props.resetKey, props.layoutKey, sizes]);
 
   return <div ref={root} className="photo-board" data-board-kind="photo" style={{ ...FILL, touchAction: 'none', cursor: props.attract ? undefined : 'grab' }} />;
 }
@@ -148,13 +154,10 @@ class PhotoTable {
     this.falling.claim(props.claims, performance.now(), true);
     this.measure();
     this.view = this.goal = openingView(props, this.width, this.height);
-    const watch = new ResizeObserver(() => this.resize());
-    watch.observe(root);
-    this.undo.push(() => watch.disconnect());
 
-    const files = loadFiles(() => this.change());
-    this.undo.push(files.stop);
-    files.done.then(() => { if (!this.gone) document.body.dataset.board = 'ready'; }, onBroken);
+    const loading = loadFiles(() => this.change());
+    this.undo.push(loading.stop);
+    loading.done.then(() => { if (!this.gone) document.body.dataset.board = 'ready'; }, onBroken);
 
     const ambient = setInterval(() => { if (!document.hidden && !calm() && this.lively) this.wake(); }, 1000 / AMBIENT_FPS);
     this.undo.push(() => clearInterval(ambient));
@@ -178,6 +181,7 @@ class PhotoTable {
     if (props.claims !== old.claims) this.falling.claim(props.claims, performance.now(), props.attract || calm());
     const keys = ['claims', 'colors', 'lit', 'selected', 'externalHover', 'path', 'focusCities', 'lastClaim', 'marks', 'myColor'] as const;
     if (keys.some((key) => props[key] !== old[key])) this.change();
+    if (props.journey?.id !== old.journey?.id) this.travel();
   }
 
   /** Paint everything again. */
@@ -188,7 +192,7 @@ class PhotoTable {
   }
 
   /** A Journey begins. */
-  travel(): void {
+  private travel(): void {
     const run = this.props.journey;
     if (!run || calm()) return;
     this.trip.start(journeyPoints(run.routes, this.layout.tracks, this.layout.stations), seatClay(run.color), performance.now());
@@ -196,13 +200,22 @@ class PhotoTable {
     this.wake();
   }
 
-  /** Goes to the chosen view: at once on load, in a glide when the Player asks for another one. */
+  /** The labels look for new places. True if the board itself has a new size. */
+  resized(): boolean {
+    this.crowded = true;
+    this.wake();
+    return this.root.clientWidth !== this.width || this.root.clientHeight !== this.height;
+  }
+
+  /** Goes to the chosen view: at once on load and in a new window, in a glide when the Player asks for another one. */
   look(): void {
-    if (this.props.attract) return;
+    const resized = this.resized();
+    if (resized) this.measure();
+    else if (this.props.attract) return;
     this.free = this.props.freeRect();
     this.wholeView = fitView('full', this.width, this.height, this.free);
     const to = openingView(this.props, this.width, this.height);
-    if (this.before === 0 || calm()) this.jump(to);
+    if (resized || this.before === 0 || calm()) this.jump(to);
     else this.glide = { from: this.view, to, started: performance.now() };
     this.wake();
   }
@@ -218,20 +231,6 @@ class PhotoTable {
     this.height = Math.max(1, this.root.clientHeight);
     const sharp = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MOST_PIXELS / (this.width * this.height)));
     this.dpr = this.lively ? Math.max(1, sharp) : 1;
-    this.still.width = Math.round(this.width * this.dpr);
-    this.still.height = Math.round(this.height * this.dpr);
-  }
-
-  private resize(): void {
-    if (this.root.clientWidth === this.width && this.root.clientHeight === this.height) return;
-    this.measure();
-    if (!this.props.attract) {
-      this.free = this.props.freeRect();
-      this.wholeView = fitView('full', this.width, this.height, this.free);
-    }
-    this.jump(openingView(this.props, this.width, this.height));
-    // An emptied canvas must never be seen.
-    this.paint(performance.now());
   }
 
   private skip(): void {
@@ -259,6 +258,8 @@ class PhotoTable {
 
   private readonly tick = (): void => {
     this.frame = 0;
+    // Trains and symbols on nothing look broken. The first Photo wakes this again.
+    if (files.photo.length === 0) return;
     const now = performance.now();
     const took = this.before ? now - this.before : 16;
     const wasBusy = this.busy;
@@ -339,6 +340,8 @@ class PhotoTable {
     }
     this.dirty = false;
     this.sharp = !moving;
+    // A canvas with a new size is empty, so it gets its size only here, right before it is painted.
+    setSize(this.still, this.width * this.dpr, this.height * this.dpr);
     const g = this.still.getContext('2d', { alpha: false })!;
     this.drawn = this.painter[moving ? 'moving' : 'still'](g, this.view, this.width, this.height, this.dpr, this.state);
     this.drifters.place(this.view, this.dpr, calm() ? 0 : now / 1000, !moving, this.width, this.height);
@@ -375,8 +378,7 @@ class PhotoTable {
       if (this.liveBox) { this.liveBox = null; this.live.style.display = 'none'; }
     } else {
       const { live, dpr } = this;
-      const [w, h] = [Math.round((box.r - box.l) * dpr), Math.round((box.b - box.t) * dpr)];
-      if (live.width !== w || live.height !== h) { live.width = w; live.height = h; }
+      setSize(live, (box.r - box.l) * dpr, (box.b - box.t) * dpr);
       const old = this.liveBox;
       if (!old || old.l !== box.l || old.t !== box.t || old.r !== box.r || old.b !== box.b) {
         live.style.cssText = `position:absolute;left:${box.l}px;top:${box.t}px;width:${box.r - box.l}px;height:${box.b - box.t}px;pointer-events:none`;
@@ -384,7 +386,7 @@ class PhotoTable {
       }
       const g = live.getContext('2d')!;
       g.setTransform(1, 0, 0, 1, 0, 0);
-      g.clearRect(0, 0, w, h);
+      g.clearRect(0, 0, live.width, live.height);
       const m: Moment = { g, view: { scale: this.view.scale, x: this.view.x - box.l, y: this.view.y - box.t }, dpr, now };
       const { state } = this;
       if (light && !calm()) drawPath(m, this.painter, state, cities);
@@ -562,6 +564,8 @@ class PhotoTable {
     };
     on('pointerup', up);
     on('pointercancel', up);
+    // The right button moves the Map too, as it turns the 3D board. A menu would swallow the moment it is let go.
+    on('contextmenu', (e) => e.preventDefault());
     on('pointerleave', () => { point(null); this.props.onHover(null, 0, 0); });
     on('wheel', (e) => {
       e.preventDefault();
@@ -599,4 +603,10 @@ class PhotoTable {
     };
     this.undo.push(() => { if (window.__board === handles) delete window.__board; });
   }
+}
+
+/** A new size empties a canvas, so only when it is new. */
+function setSize(canvas: HTMLCanvasElement, width: number, height: number): void {
+  const [w, h] = [Math.round(width), Math.round(height)];
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
 }

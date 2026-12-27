@@ -57,7 +57,7 @@ and 64 for the sprites.
 |------|------|
 | `photo.webp`, `photo-small.webp`, `table.webp` | The Board and the Table through the camera of `photo-camera.ts` |
 | `ground.webp`, `tabletop.webp` | The ground and the Table from straight above, with the shadows of the things that stand on them |
-| `ground.glb` | `land` and `sea` wear `ground.webp`. `sides` (cliffs and tray) has its light in its points |
+| `ground.glb` | `land` wears `ground.webp`. `sides` (cliffs and tray) has its light in its points |
 | `trains.webp`, `extras.webp` | Sprites for the Photo. `baked.ts` tells how to read them |
 
 The pictures are finished: show them without light and without tone mapping.
@@ -86,7 +86,7 @@ changes the clay colours.
 | `trains.py` | `loco`, `coach`, `freight`, `caboose` (at most 1.04 long, 0.5 wide, 0.9 high, wheels on z = 0, body in `tint`), `track` (one Slot: exactly 1.1 along X, 0.62 wide, at most 0.16 high: ballast, wooden sleepers, two steel rails, and a flat inlay between the rails in `tint`; must read as an empty track, never as a train) |
 | `cities.py` | `station`, `station-adobe`, `station-port`, `station-grand` (radius at most 0.6), `house`, `townhouse`, `adobe-house`, `tower`, `warehouse` (radius at most 0.4) |
 | `landmarks.py` | `needle` (Seattle), `gate-bridge` (San Francisco), `ferris-wheel` (Los Angeles), `casino` (Las Vegas), `arch` (St. Louis), `statue` (New York), `skyscrapers` (Chicago), `capitol` (Washington), `oil-derrick` (Houston), `rocket` (Miami), `steamboat` (New Orleans), `guitar` (Nashville), `balloon` (Albuquerque, its middle at z = 0), `silo` (Fargo), `lighthouse` |
-| `nature.py` | `tree`, `tree-tall` (crown in `tint`), `pine` (crown in `tint`), `palm`, `cactus`, `bush` (`tint`), `rock`, `mesa`, `mountain`, `mountain-small`, `wheat`, `barn`, `windmill` (no blades), `windmill-blades` (the hub at the origin, turning about Y), `bison`, `sailboat`, `whale`, `cloud` |
+| `nature.py` | `tree`, `tree-tall` (crown in `tint`), `pine` (crown in `tint`), `palm`, `cactus`, `bush` (`tint`), `rock`, `mesa`, `mountain`, `mountain-small`, `wheat`, `barn`, `bison`, `sailboat`, `whale`, `cloud` |
 | `table.py` | `mug`, `pocket-watch`, `ticket-punch`, `card-stack`, `spare-trains` (`tint`), `lamp` |
 | `board.py` | Not a model: the baked Board, see above |
 | `cards.py` | Pictures, not models: the Train card art in `apps/client/public/cards/` |

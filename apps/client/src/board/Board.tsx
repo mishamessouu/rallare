@@ -163,7 +163,7 @@ export function Board(props: BoardProps) {
   // Everything shows at once: without the Props the ground would wear shadows of nothing.
   useEffect(() => {
     let gone = false;
-    Promise.all([loadGround(), loadModels([...world.models, ...WAGON_KINDS, 'track', 'sailboat', 'whale', 'cloud', 'balloon', ...(world.models.includes('windmill') ? ['windmill-blades'] : [])])]).then(([ground, models]) => {
+    Promise.all([loadGround(), loadModels([...world.models, ...WAGON_KINDS, 'track', 'sailboat', 'whale', 'cloud', 'balloon'])]).then(([ground, models]) => {
       if (gone) return;
       world.dress(ground, models);
       railway.useModels(models);
@@ -221,9 +221,12 @@ export function Board(props: BoardProps) {
   }, [props.lit, props.selected, props.externalHover, props.colors, props.marks, props.path, props.focusCities, props.lastClaim, invalidate]);
 
   const journeyId = props.journey?.id;
+  /** The last Journey that began. One from before this board is over. */
+  const begun = useRef(journeyId);
   useEffect(() => {
     const run = latest.current.journey;
-    if (!run || calm()) return;
+    if (!run || run.id === begun.current || calm()) return;
+    begun.current = run.id;
     journey.start(journeyPoints(run.routes, world.tracks, world.stations), seatClay(run.color), performance.now());
     if (!latest.current.attract) sound.play('whistle');
     invalidate();
@@ -262,7 +265,13 @@ export function Board(props: BoardProps) {
       invalidate();
     });
     controls.current = c;
-    return () => { c.dispose(); controls.current = null; };
+    return () => {
+      c.dispose();
+      // The canvas has left the page by now, so the controls no longer find the page and leave this listener on it.
+      // It would keep the whole board in memory.
+      document.removeEventListener('keydown', (c as unknown as { _interceptControlDown: () => void })._interceptControlDown, { capture: true });
+      controls.current = null;
+    };
   }, [attract, camera, gl, invalidate]);
 
   const settle = (next: CameraPose) => {

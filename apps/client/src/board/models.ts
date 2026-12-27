@@ -1,16 +1,17 @@
 // Loads the clay models of the Kit (art/README.md) once, all at the same time.
-// A model that does not arrive comes back as null: the Board goes on without it, and the next Board asks again.
+// If one does not arrive, all of it fails: the Photo board takes over, and the next 3D board asks again.
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clay } from './materials.js';
+import { retry } from './retry.js';
 
 /** One mesh for each model. The fourth number of `paint` is 1 where the Board colours each copy (the `tint` part), else 0. */
 export type Models = ReadonlyMap<string, T.BufferGeometry>;
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const cache = new Map<string, Promise<T.BufferGeometry | null>>();
+const cache = new Map<string, Promise<T.BufferGeometry>>();
 
 /** gltfpack stores small integers and a node transform. Plain floats are easier to merge and instance. */
 function plain(mesh: T.Mesh, tinted: boolean): T.BufferGeometry {
@@ -35,14 +36,7 @@ function plain(mesh: T.Mesh, tinted: boolean): T.BufferGeometry {
   return to;
 }
 
-async function retry<V>(ask: () => Promise<V>): Promise<V> {
-  for (const pause of [400, 1500]) {
-    try { return await ask(); } catch { await new Promise((done) => setTimeout(done, pause)); }
-  }
-  return ask();
-}
-
-/** A file of `public/`. Asks up to three times: one bad moment of the network must not cost a model. */
+/** A file of `public/`. */
 const url = (file: string) => import.meta.env.BASE_URL + file;
 export const loadGltf = (file: string) => retry(() => loader.loadAsync(url(file)));
 export async function loadPicture(file: string): Promise<T.Texture> {
@@ -53,7 +47,7 @@ export async function loadPicture(file: string): Promise<T.Texture> {
   return map;
 }
 
-function load(name: string): Promise<T.BufferGeometry | null> {
+function load(name: string): Promise<T.BufferGeometry> {
   let model = cache.get(name);
   if (!model) {
     model = loadGltf(`models/${name}.glb`).then((gltf) => {
@@ -63,15 +57,14 @@ function load(name: string): Promise<T.BufferGeometry | null> {
         if (mesh.isMesh) parts.push(plain(mesh, [mesh.name, mesh.parent?.name, (mesh.material as T.Material).name].includes('tint')));
       });
       return mergeGeometries(parts);
-    }).catch(() => { cache.delete(name); return null; });
+    }).catch((error: unknown) => { cache.delete(name); throw error; });
     cache.set(name, model);
   }
   return model;
 }
 
 export async function loadModels(names: Iterable<string>): Promise<Models> {
-  const loaded = await Promise.all([...new Set(names)].map(async (name) => [name, await load(name)] as const));
-  return new Map(loaded.filter((pair): pair is readonly [string, T.BufferGeometry] => pair[1] !== null));
+  return new Map(await Promise.all([...new Set(names)].map(async (name) => [name, await load(name)] as const)));
 }
 
 /** Gives a simple shape one colour in its points, as the clay wants. With `tinted` the Board colours each copy. */

@@ -28,10 +28,8 @@ export function buildWorld(map: GameMap): World {
     // Neighbours share a mesh, so a close look draws only the part that it shows.
     const parts = new Map<string, Parameters<typeof bake>[0]>();
     const add = (part: string, p: Placement) => {
-      const model = models.get(p.model);
-      if (!model) return;
       if (!parts.has(part)) parts.set(part, []);
-      parts.get(part)!.push({ model, matrix: matrixOf(p), tint: new T.Color(p.tint) });
+      parts.get(part)!.push({ model: models.get(p.model)!, matrix: matrixOf(p), tint: new T.Color(p.tint) });
     };
     for (const p of placements) add(`${Math.floor((p.x + 30) / 20)} ${p.z > 1 ? 'south' : 'north'}`, p);
     for (const p of onTable) add('table', p);
@@ -58,7 +56,8 @@ export async function loadGround(): Promise<Ground> {
   };
   const sides = part('sides', ownLight);
   sides.geometry.setAttribute('paint', sides.geometry.attributes.color!);
-  // Much bigger than its picture: the picture's edge goes on to the horizon.
+  // Much bigger than its picture: the wood goes on in the mirror, so no seam shows.
+  tabletop.wrapS = tabletop.wrapT = T.MirroredRepeatWrapping;
   const table = new T.Mesh(new T.PlaneGeometry(400, 400).rotateX(-Math.PI / 2).translate(0, TABLE_TOP, 0), picture(tabletop, TABLETOP_RECT));
   return [table, sides, part('land', picture(ground, GROUND_RECT)), makeSea(ground)];
 }

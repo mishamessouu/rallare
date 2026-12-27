@@ -88,7 +88,7 @@ export class PhotoPainter {
     const rails = [...this.rails].filter(([, r]) => inSight(r.box));
     const { claims, colors, path, lit, selected, hovered } = state;
     // The smallest Photo that still has a pixel for every pixel of the screen.
-    let drawn = this.picture(g, view, dpr, seen, files.photo.filter((p) => p.per >= k).at(-1) ?? files.photo[0]);
+    let drawn = this.picture(g, view, dpr, seen, files.photo.filter((p) => p.per >= k).at(-1) ?? files.photo[0]!);
 
     g.setTransform(k, 0, 0, k, view.x * dpr, view.y * dpr);
     const ring = (rail: Rail, from: number, to: number, colour: string, alpha: number) => {
@@ -155,7 +155,7 @@ export class PhotoPainter {
   }
 
   /** The Photo, and the wide Table where the Photo ends. */
-  private picture(g: CanvasRenderingContext2D, view: PhotoView, dpr: number, seen: Box, photo: Picture | undefined): number {
+  private picture(g: CanvasRenderingContext2D, view: PhotoView, dpr: number, seen: Box, photo: Picture): number {
     const { width, height, table, centre } = PHOTO;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
@@ -171,12 +171,12 @@ export class PhotoPainter {
       return 1;
     };
     let drawn = 0;
-    if (seen.l < 0 || seen.t < 0 || seen.r > width || seen.b > height || !photo) {
+    if (seen.l < 0 || seen.t < 0 || seen.r > width || seen.b > height) {
       const { scale } = table;
       const wide = (table.width * scale) / 2;
       const high = (table.height * scale) / 2;
       const [l, t, r, b] = [centre.x - wide, centre.y - high, centre.x + wide, centre.y + high];
-      if (!photo || !files.table || seen.l < l || seen.t < t || seen.r > r || seen.b > b) {
+      if (!files.table || seen.l < l || seen.t < t || seen.r > r || seen.b > b) {
         g.fillStyle = '#3a2418';
         g.fillRect(0, 0, g.canvas.width, g.canvas.height);
       }
@@ -184,8 +184,7 @@ export class PhotoPainter {
       const e = 3;
       if (files.table) for (const box of [{ l, t, r, b: e }, { l, t: height - e, r, b }, { l, t: 0, r: e, b: height }, { l: width - e, t: 0, r, b: height }]) drawn += put(files.table, 1 / scale, l, t, box);
     }
-    if (photo) drawn += put(photo.image, photo.per, 0, 0, { l: 0, t: 0, r: width, b: height });
-    return drawn;
+    return drawn + put(photo.image, photo.per, 0, 0, { l: 0, t: 0, r: width, b: height });
   }
 
   private symbol(g: CanvasRenderingContext2D, view: PhotoView, dpr: number, rail: Rail): number {

@@ -5,4 +5,4 @@ The Board uses Claytable: rounded clay Props on a wooden game board with a visib
 ## Consequences
 
 - Tracks curve so that every Slot has the same length. Straight lines between real Cities gave Slots of different lengths in every prototype.
-- New Props, Cities, and Terrain regions are data, not code. The Kit's content guide comes with the client.
+- New Props, Cities, and Terrain regions are data, not code. They show after a new bake (ADR-0007). The Kit's content guide is `apps/client/CONTENT.md`.

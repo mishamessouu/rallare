@@ -7,7 +7,7 @@ Rules, Rooms, and Board. `GLOSSARY-MAP.md` names them and their seams.
 packages/engine   Rules: the pure engine (setup, apply, view, legalActions, score)
 packages/maps     Rules: Map JSON files and the Map validator
 apps/server       Rooms: Cloudflare Worker, one Durable Object for each Room
-apps/client       Board: the 3D Claytable client on React Three Fiber (ADR-0006)
+apps/client       Board: the Claytable client: a 3D board and a Photo board (ADR-0006, ADR-0007)
 prototypes        Throwaway prototypes we learn from. Never imported.
 ```
 
@@ -72,8 +72,10 @@ The full message protocol is in `apps/server/PROTOCOL.md`.
 The client renders a Player view and turns clicks into Actions. It holds no
 rules: it highlights the legal Actions the server sends. The Look is
 Claytable (ADR-0004): every Route is drawn as a curved Track with Slots of
-equal length, and Props come from a data-driven Kit. It runs on React Three
-Fiber (ADR-0006). Every word on screen comes from `src/messages.ts` or
+equal length, and Props come from a data-driven Kit. Blender lights everything
+that stands still once (ADR-0007). `src/board/Stage.tsx` shows it as the 3D board
+on React Three Fiber (ADR-0006), or as the Photo board, in Canvas 2D, on a
+computer without a graphics card. Every word on screen comes from `src/messages.ts` or
 `src/words.ts`, and every Card colour has a symbol.
 
 Every screen reads the shapes in `apps/client/src/table-state.ts`. They come

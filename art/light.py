@@ -10,10 +10,10 @@ from mathutils.bvhtree import BVHTree
 FACE_SOUTH = {
     'station', 'station-adobe', 'station-port', 'station-grand', 'house', 'townhouse', 'adobe-house', 'tower', 'warehouse',
     'needle', 'ferris-wheel', 'casino', 'arch', 'statue', 'skyscrapers', 'capitol', 'oil-derrick', 'rocket', 'steamboat',
-    'guitar', 'silo', 'lighthouse', 'mesa', 'mountain', 'mountain-small', 'wheat', 'barn', 'windmill',
+    'guitar', 'silo', 'lighthouse', 'mesa', 'mountain', 'mountain-small', 'wheat', 'barn',
 }
 """These always look south (content.ts, world.ts) and the camera never goes round to the north: their backs go."""
-IN_THE_AIR = {'balloon', 'cloud', 'windmill-blades'}
+IN_THE_AIR = {'balloon', 'cloud'}
 """No ground below them."""
 
 REACH = 0.55

@@ -32,7 +32,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (!pathname.startsWith('/rooms')) {
     // A page address gets the one page. A missing file is a 404, so no browser keeps the page in its place.
-    return pathname.includes('.') ? new Response('Not found', { status: 404 }) : env.ASSETS.fetch(new URL('/', request.url));
+    return /\.\w+$/.test(pathname) ? new Response('Not found', { status: 404 }) : env.ASSETS.fetch(new URL('/', request.url));
   }
 
   const code = /^\/rooms\/([^/]+)\/connection$/.exec(pathname)?.[1];

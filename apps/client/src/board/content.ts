@@ -136,7 +136,7 @@ export const growth: Record<string, { tries: number; big: number; plants: Growth
     big: 18,
     plants: [
       { model: 'wheat', share: 3.4, size: [0.85, 1.15], radius: 0.42, tall: 0.35, group: [2, 5] },
-      { model: 'windmill', share: 1.1, size: [0.9, 1.05], radius: 0.4, tall: 1.5 },
+      { model: 'silo', share: 1.1, size: [0.9, 1.05], radius: 0.4, tall: 1.5 },
       { model: 'barn', share: 0.9, size: [0.85, 1], radius: 0.6, tall: 0.8 },
       { model: 'bison', share: 0.9, size: [0.8, 1.05], radius: 0.36, tall: 0.45, group: [2, 4] },
       { ...tree, share: 0.8, group: [2, 3] },
@@ -148,11 +148,8 @@ export const growth: Record<string, { tries: number; big: number; plants: Growth
   woods: { tries: 130, big: 1, plants: [tree, tallTree, bush, { ...pine, share: 0.6 }] },
 };
 
-/** Where the blades of a windmill turn, at size 1. */
-export const WINDMILL_HUB = { y: 0.98, z: 0.3 };
-
 /** What moves on the sea and in the air. `z` and `x` are board units. */
-export const boats: { model: string; x: number; z: number; size: number; heading: number }[] = [
+export const boats: { model: 'sailboat' | 'whale'; x: number; z: number; size: number; heading: number }[] = [
   { model: 'sailboat', x: -27.6, z: 9.6, size: 1.2, heading: 0.35 },
   { model: 'sailboat', x: -23.4, z: 13.4, size: 1.0, heading: -0.3 },
   { model: 'sailboat', x: 23.6, z: 6.2, size: 1.2, heading: 0.5 },

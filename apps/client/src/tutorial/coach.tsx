@@ -40,9 +40,10 @@ export function Coach({ room, onAgain, exit, hasRoom }: { room: TutorialRoom; on
 
   useEffect(() => { if (hint) sound.play('error'); }, [hint, tries]);
 
-  // On a phone the tickets are a row that scrolls sideways: bring the one this step talks about into sight.
+  // On a phone the tickets are a row that scrolls sideways: bring the one this step talks about into sight, or else the pile at its start.
   useEffect(() => {
-    if (step.highlight === 'tickets') document.querySelector(`[data-ticket="${step.ticket}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    const at = step.highlight === 'tickets' ? `[data-ticket="${step.ticket}"]` : '[data-action="draw-tickets"]';
+    document.querySelector(at)?.scrollIntoView({ block: 'nearest', inline: 'center' });
   }, [step]);
 
   const isNext = step.do.kind !== 'act' && !atEnd;

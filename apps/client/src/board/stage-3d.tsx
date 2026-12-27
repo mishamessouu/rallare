@@ -11,7 +11,14 @@ import { buildWorld } from './world.js';
 /** After sleep a browser gives the graphics card back by itself. If it takes longer than this, it will not. */
 const PATIENCE_MS = 4000;
 
-export default function Stage3D({ alwaysDraw = false, onLost, ...board }: StageProps & Pick<BoardProps, 'onReady' | 'onTooSlow'> & { onLost: () => void }) {
+interface Stage3DProps extends StageProps, Pick<BoardProps, 'onTooSlow'> {
+  /** True when the whole Board shows, false when the graphics card has gone away. */
+  onReady: (ready: boolean) => void;
+  /** The graphics card does not come back. */
+  onLost: () => void;
+}
+
+export default function Stage3D({ alwaysDraw = false, onReady, onLost, ...board }: Stage3DProps) {
   const world = useMemo(() => buildWorld(US_MAP), []);
   // Kept here, because the canvas goes back to its own `dpr` each time it renders.
   const [sharpest, setSharpest] = useState(1.5);
@@ -23,19 +30,19 @@ export default function Stage3D({ alwaysDraw = false, onLost, ...board }: StageP
       camera={{ fov: LENS, position: [0, 80, 50], near: 1, far: 400 }}
       gl={{ antialias: true, stencil: false }}
     >
-      <Lost onLost={onLost} />
-      <Board world={world} {...board} onSharpness={setSharpest} />
+      <Lost onReady={onReady} onLost={onLost} />
+      <Board world={world} {...board} onReady={() => onReady(true)} onSharpness={setSharpest} />
     </Canvas>
   );
 }
 
-/** Tells when the graphics card is gone for good. */
-function Lost({ onLost }: { onLost: () => void }) {
+/** Tells when the graphics card goes away and comes back, or is gone for good. */
+function Lost({ onReady, onLost }: Pick<Stage3DProps, 'onReady' | 'onLost'>) {
   const canvas = useThree((s) => s.gl.domElement);
   useEffect(() => {
     let timer = 0;
-    const lost = () => { clearTimeout(timer); timer = window.setTimeout(onLost, PATIENCE_MS); };
-    const back = () => clearTimeout(timer);
+    const lost = () => { onReady(false); clearTimeout(timer); timer = window.setTimeout(onLost, PATIENCE_MS); };
+    const back = () => { clearTimeout(timer); onReady(true); };
     canvas.addEventListener('webglcontextlost', lost);
     canvas.addEventListener('webglcontextrestored', back);
     return () => {
@@ -43,6 +50,6 @@ function Lost({ onLost }: { onLost: () => void }) {
       canvas.removeEventListener('webglcontextlost', lost);
       canvas.removeEventListener('webglcontextrestored', back);
     };
-  }, [canvas, onLost]);
+  }, [canvas, onReady, onLost]);
   return null;
 }

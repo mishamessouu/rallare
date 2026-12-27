@@ -671,7 +671,7 @@ def step_tabletop(scene, groups):
 
 
 def step_glb(scene, groups):
-    """ground.glb: `land` and `sea` wear ground.webp, laid on from above. `sides` are the steep parts, which that
+    """ground.glb: `land` wears ground.webp, laid on from above. `sides` are the steep parts, which that
     picture cannot show: their light is in their points, already as the eye should see it."""
     for ob in groups['solids']:
         ob.hide_render = True
@@ -734,12 +734,8 @@ def step_glb(scene, groups):
     bpy.ops.object.modifier_apply(modifier='fewer')
     select(land, tops)
     bpy.ops.object.join()
-    water = next(o for o in groups['ground'] if o.name == 'sea').copy()
-    water.data = water.data.copy()
-    bpy.context.scene.collection.objects.link(water)
 
-    west, north, width, depth = GROUND[0]
-    for ob, name in ((land, 'land'), (water, 'sea'), (sides, 'sides')):
+    for ob, name in ((land, 'land'), (sides, 'sides')):
         for old in [o for o in bpy.data.objects if o.name == name and o != ob]:
             old.name = 'fine ' + name
         ob.name = ob.data.name = name
@@ -754,24 +750,16 @@ def step_glb(scene, groups):
             continue
         while mesh.color_attributes:
             mesh.color_attributes.remove(mesh.color_attributes[0])
-        corner = np.empty(len(mesh.loops), np.int32)
-        mesh.loops.foreach_get('vertex_index', corner)
-        co = np.empty(len(mesh.vertices) * 3, np.float32)
-        mesh.vertices.foreach_get('co', co)
-        co = co.reshape(-1, 3)[corner]
-        uv = np.stack([(co[:, 0] - west) / width, 1 - (-co[:, 1] - north) / depth], axis=1)
-        mesh.uv_layers.new(name='picture').data.foreach_set('uv', uv.astype(np.float32).ravel())
-    select(land, water, sides)
+    select(land, sides)
     big = os.path.join(WORK, 'ground.glb')
-    bpy.ops.export_scene.gltf(filepath=big, export_format='GLB', use_selection=True, export_yup=True, export_normals=False, export_texcoords=True,
+    bpy.ops.export_scene.gltf(filepath=big, export_format='GLB', use_selection=True, export_yup=True, export_normals=False, export_texcoords=False,
                               export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False)
     small = os.path.join(PUBLIC, 'ground.glb')
     cli = os.path.join(ROOT, 'node_modules', 'gltfpack', 'cli.js')
-    # -kv: keep the picture's place on the mesh, though the file has no picture. -vtf: as plain numbers, or it would need a picture to be read.
-    subprocess.run(['node', cli, '-i', big, '-o', small, '-cc', '-kn', '-km', '-kv', '-vtf', '-vc', '12'], check=True)
-    count = {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in (land, water, sides)}
+    subprocess.run(['node', cli, '-i', big, '-o', small, '-cc', '-kn', '-km', '-vc', '12'], check=True)
+    count = {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in (land, sides)}
     print(f'MODEL ground.glb: triangles {count}, {os.path.getsize(small) / 1000:.0f} kB')
-    for ob in (land, water, sides):
+    for ob in (land, sides):
         bpy.data.objects.remove(ob)
     for ob in groups['solids']:
         ob.hide_render = False
@@ -868,13 +856,6 @@ def step_extras(scene):
         model(name, [b['heading'] for b in scene['boats'] if b['model'] == name], catch=True)
     model('cloud', [0])
     model('balloon', [0])
-
-    def blades(i, at):
-        obs = models.put('windmill-blades', at, 0, 1)
-        for ob in obs:
-            ob.rotation_euler = (0, i * math.tau / 4 / 8, 0)
-        return obs
-    entries['windmill-blades'] = (60, look(row(scene, 60, 8, blades, floor=False)))
 
     def shadow(i, at):
         obs = models.put('coach', at, i * math.tau / HEADINGS, scene['sizes']['wagon'])

@@ -3,6 +3,7 @@
 import { trainSprites } from './baked.js';
 import { colourWagon, lightOf } from './photo-colour.js';
 import { PHOTO } from './photo-camera.js';
+import { retry } from './retry.js';
 
 /** A picture that is ready to draw. `per` is how many of its pixels show one Photo pixel. */
 export interface Picture { image: CanvasImageSource; per: number }
@@ -28,13 +29,16 @@ export function loadFiles(onMore: () => void): { done: Promise<void>; stop: () =
   return { done: loading, stop: () => waiting.delete(onMore) };
 }
 
+/** The small Photo is here. The 3D board shows it while it loads, so then the Photo board can start with it at once. */
+export function haveSmallPhoto(image: CanvasImageSource): void {
+  if (files.photo.length === 0) files.photo = [{ image, per: 1280 / PHOTO.width }];
+}
+
 async function load(): Promise<void> {
   const more = () => { for (const f of waiting) f(); };
-  const small = picture('photo-small').then((image) => {
-    if (files.photo.length === 0) files.photo = [{ image, per: 1280 / PHOTO.width }];
-    more();
-  });
-  const rest = [
+  // The small Photo alone first: on a slow line the others would hold it back.
+  if (files.photo.length === 0) await picture('photo-small').then((image) => { haveSmallPhoto(image); more(); }, () => {});
+  await Promise.allSettled([
     picture('photo').then((image) => {
       const half = shrink(image, PHOTO.width / 2, PHOTO.height / 2);
       files.photo = [{ image, per: 1 }, { image: half, per: 0.5 }, { image: shrink(half, PHOTO.width / 4, PHOTO.height / 4), per: 0.25 }];
@@ -43,13 +47,12 @@ async function load(): Promise<void> {
     picture('table').then((image) => { files.table = image; more(); }),
     picture('extras').then((image) => { files.extras = image; more(); }),
     picture('trains').then((image) => { files.trains = new Trains(image); more(); }),
-  ];
-  const [first, sharp] = await Promise.allSettled([small, ...rest]);
-  if (first!.status === 'rejected' && sharp!.status === 'rejected') throw first!.reason;
+  ]);
+  if (files.photo.length === 0) throw new Error('The Photo of the Board did not arrive.');
 }
 
 /** The browser unpacks the picture beside the page, so nothing stops while it does. */
-async function picture(name: string): Promise<ImageBitmap | HTMLImageElement> {
+const picture = (name: string) => retry(async (): Promise<ImageBitmap | HTMLImageElement> => {
   const url = `/board/${name}.webp`;
   if (typeof createImageBitmap === 'function') {
     const answer = await fetch(url);
@@ -60,7 +63,7 @@ async function picture(name: string): Promise<ImageBitmap | HTMLImageElement> {
   image.src = url;
   await image.decode();
   return image;
-}
+});
 
 function shrink(image: CanvasImageSource, width: number, height: number): HTMLCanvasElement {
   const small = canvasOf(width, height);

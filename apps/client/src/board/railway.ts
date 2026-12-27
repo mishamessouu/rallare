@@ -6,7 +6,7 @@ import type { PlayerId, RouteColor, RouteId } from '@rallare/engine';
 import { berthsOf, dropPose, dropTime, WAGON_KINDS, type Berth, type WagonKind } from './berths.js';
 import { LAND_TOP, RAIL_TOP, ROUTE_CLAY, seatClay } from './content.js';
 import { clock, SUN } from './materials.js';
-import { copiesOf, painted, place, type Models } from './models.js';
+import { copiesOf, place, type Models } from './models.js';
 import { drawSymbol, SYMBOLS } from './symbols.js';
 import { alongTrack, type Track } from './tracks.js';
 
@@ -173,11 +173,11 @@ export class Railway {
       this.berths.push(...list);
     }
 
-    // Simple shapes, for a model that does not arrive.
-    this.bed = copiesOf(painted(new T.BoxGeometry(0.98, 0.1, 0.34).translate(0, 0.08, 0), '#ffffff', true), this.berths.length);
-    const box = painted(new T.BoxGeometry(1, 0.6, 0.46).translate(0, 0.36, 0), '#ffffff', true);
+    // Empty until the models are here.
+    const empty = new T.BufferGeometry();
+    this.bed = copiesOf(empty, this.berths.length);
     this.wagons = Object.fromEntries(WAGON_KINDS.map((kind) => {
-      const mesh = copiesOf(box, Math.max(1, this.berths.filter((b) => b.kind === kind).length));
+      const mesh = copiesOf(empty, Math.max(1, this.berths.filter((b) => b.kind === kind).length));
       mesh.count = 0;
       return [kind, mesh];
     })) as Record<WagonKind, T.InstancedMesh>;
@@ -188,19 +188,16 @@ export class Railway {
     this.group.add(this.bed, ...Object.values(this.wagons), this.shadows.mesh, this.symbols, this.makeGlow());
   }
 
-  /** Swaps the simple shapes for the clay models. */
   useModels(models: Models): void {
-    const track = models.get('track')?.clone();
-    if (track) {
-      // The inlay is wider than the rest of the Track.
-      const { position, paint } = track.attributes;
-      const wide = INLAY_SIZE.clone().divide(TRACK_SIZE);
-      for (let i = 0; i < position!.count; i++) {
-        if (paint!.getW(i) > 0) position!.setXYZ(i, position!.getX(i) * wide.x, position!.getY(i) * wide.y, position!.getZ(i) * wide.z);
-      }
-      this.bed.geometry = track;
+    const track = models.get('track')!.clone();
+    // The inlay is wider than the rest of the Track.
+    const { position, paint } = track.attributes;
+    const wide = INLAY_SIZE.clone().divide(TRACK_SIZE);
+    for (let i = 0; i < position!.count; i++) {
+      if (paint!.getW(i) > 0) position!.setXYZ(i, position!.getX(i) * wide.x, position!.getY(i) * wide.y, position!.getZ(i) * wide.z);
     }
-    for (const kind of WAGON_KINDS) this.wagons[kind].geometry = models.get(kind) ?? this.wagons[kind].geometry;
+    this.bed.geometry = track;
+    for (const kind of WAGON_KINDS) this.wagons[kind].geometry = models.get(kind)!;
   }
 
   /** Starts the Claim animation of new Claims. With `still`, their trains just stand there. */

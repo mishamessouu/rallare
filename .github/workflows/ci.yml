@@ -15,7 +15,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
-      # Pillar 2: the first download stays under 1 MB gzip.
+      # Pillar 2: how much each board downloads.
       - run: npm run size -w apps/client
       # Includes whole Games of 2, 3 and 4 Players against the real server in local workerd.
       - run: npm test

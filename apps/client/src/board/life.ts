@@ -1,9 +1,8 @@
-// Everything that moves by itself: smoke, boats, a balloon, windmills and
+// Everything that moves by itself: smoke, boats, a balloon and
 // clouds, and the train that drives a finished Destination ticket. Cheap on
 // purpose: a few instanced meshes, no physics.
 import * as T from 'three';
-import { placements } from './baked.js';
-import { boats, clouds, LAND_TOP, SEA, WINDMILL_HUB } from './content.js';
+import { boats, clouds, LAND_TOP, SEA } from './content.js';
 import { JOURNEY, JOURNEY_TRAIN } from './journey.js';
 import { copiesOf, painted, place, type Models } from './models.js';
 import { RAIL_TOP, Shadows, WAGON_SIZE } from './railway.js';
@@ -72,16 +71,14 @@ export class Puffs {
   }
 }
 
-/** Boats, clouds, the balloon and the windmill blades. */
+/** Boats, clouds and the balloon. */
 export class Drift {
   readonly group = new T.Group();
   private readonly movers: { mesh: T.InstancedMesh; index: number; pose(t: number): void }[] = [];
 
   useModels(models: Models): void {
     const add = (name: string, poses: ((t: number) => void)[]) => {
-      const geometry = models.get(name);
-      if (!geometry || poses.length === 0) return;
-      const mesh = copiesOf(geometry, poses.length);
+      const mesh = copiesOf(models.get(name)!, poses.length);
       poses.forEach((pose, index) => this.movers.push({ mesh, index, pose }));
       this.group.add(mesh);
     };
@@ -106,11 +103,6 @@ export class Drift {
       dummy.rotation.set(0.04 * Math.sin(t * 0.9), t * 0.12, 0.04 * Math.sin(t * 0.7));
       dummy.scale.setScalar(1.15);
     }]);
-    add('windmill-blades', placements.filter((p) => p.model === 'windmill').map((p, i) => (t: number) => {
-      dummy.position.set(p.x - Math.sin(p.heading) * WINDMILL_HUB.z * p.size, p.y + WINDMILL_HUB.y * p.size, p.z + Math.cos(p.heading) * WINDMILL_HUB.z * p.size);
-      dummy.rotation.set(0, -p.heading, -t * (0.9 + 0.13 * (i % 4)) - i, 'YXZ');
-      dummy.scale.setScalar(p.size);
-    }));
     this.update(0);
   }
 
@@ -161,11 +153,8 @@ export class JourneyTrain {
   }
 
   useModels(models: Models): void {
-    for (const kind of JOURNEY_TRAIN) {
-      const model = models.get(kind);
-      if (model) this.wagons.push(copiesOf(model, 1));
-    }
-    if (this.wagons.length > 0) this.group.add(...this.wagons);
+    this.wagons.push(...JOURNEY_TRAIN.map((kind) => copiesOf(models.get(kind)!, 1)));
+    this.group.add(...this.wagons);
   }
 
   start(points: Point[], colour: string, now: number): void {

@@ -158,7 +158,8 @@ export const TableMenu = memo(function TableMenu({ viewId, onSelectView, compact
           {toggle('labels', t.bigLabels, !compactLabels, onToggleLabels)}
           {howToDraw.card() ? toggle('board-3d', t.board3d, board === '3d', () => howToDraw.show(board === '3d' ? 'photo' : '3d', true)) : null}
           <div className="menu-views" role="group" aria-label={t.viewsTitle}>
-            {VIEW_ORDER.map((id) => (
+            {/* The Photo is always seen from the same side. */}
+            {VIEW_ORDER.filter((id) => board === '3d' || id !== 'top').map((id) => (
               <button key={id} type="button" data-view={id} aria-pressed={viewId === id} title={t.viewTitle(t.views[id], VIEWS[id].key)} onClick={() => onSelectView(id)}>
                 {t.shortViews[id]}
               </button>

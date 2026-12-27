@@ -1,5 +1,8 @@
 # The Board runs on React Three Fiber
 
+> Changed by ADR-0007: this is now only the 3D board, its light is baked, and it
+> has no post effects. The Photo board does not use three.js.
+
 The Board uses three.js through React Three Fiber, with React for the screens
 around the 3D table (lobby, hand, tickets, scores). We built the same
 diorama Look on three engines with the same model and the same written spec:

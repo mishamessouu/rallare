@@ -31,9 +31,9 @@ export function tutorialPath(code: string | null): string {
   return code ? `/tutorial?room=${code}` : '/tutorial';
 }
 
-/** The Room code in what a person typed or pasted, a whole Join link too, or null. */
+/** The Room code in what a person typed or pasted, a whole Join link too, or null. The full stop of a sentence often comes along. */
 export function cleanCode(typed: string): string | null {
-  const code = (/\/r\/([^/?#]+)/.exec(typed)?.[1] ?? typed).replace(/[\s-]/g, '').toUpperCase();
+  const code = (/\/r\/([^/?#]+)/.exec(typed)?.[1] ?? typed).replace(/[\s.-]/g, '').toUpperCase();
   return CODE.test(code) ? code : null;
 }
 

@@ -237,33 +237,6 @@ def barn(m):
     settle(m, 0.3, dark=0.72)
 
 
-def windmill(m):
-    turn = (0, 0, 22.5)
-    m.cyl((0, 0, 0.07), 0.35, 0.14, '#b3a696', sides=8, bevel=0.025, rot=turn)
-    # Shingles in four steps, each a little over the one below.
-    for i, ink in enumerate(['#d79a58', '#c78748', '#d79a58', '#c78748']):
-        low = 0.31 - 0.034 * i
-        m.cyl((0, 0, 0.23 + 0.19 * i), low, 0.2, ink, top=low - 0.05, sides=8, bevel=0, rot=turn)
-    m.cyl((0, 0, 0.9), 0.23, 0.07, '#fff0d6', sides=8, bevel=0.02, rot=turn)
-    m.ball((0, 0, 0.94), (0.21, 0.23, 0.2), '#3f7f8f')
-    m.cyl((0, -0.2, 0.98), 0.045, 0.2, '#6b4429', sides=7, bevel=0, rot=(90, 0, 0))
-    m.box((0, -0.29, 0.24), (0.15, 0.05, 0.24), '#fff0d6', bevel=0.01, segments=1)
-    m.box((0, -0.31, 0.225), (0.09, 0.04, 0.2), '#5b3822', bevel=0, segments=1)
-    settle(m, 0.5, dark=0.75)
-
-
-def windmill_blades(m):
-    m.cyl((0, 0, 0), 0.085, 0.12, '#d9573f', sides=8, bevel=0.025, rot=(90, 0, 0))
-    for k in range(4):
-        a = math.radians(k * 90 + 20)
-
-        def spin(points):
-            return [(x * math.cos(a) - z * math.sin(a), x * math.sin(a) + z * math.cos(a)) for x, z in points]
-        m.prism(spin([(-0.028, 0.03), (0.028, 0.03), (0.028, 0.68), (-0.028, 0.68)]), 0.06, '#7a4a28', bevel=0)
-        m.prism(spin([(0.02, 0.16), (0.2, 0.16), (0.23, 0.5), (0.02, 0.5)]), 0.035, '#fff6e2', bevel=0)
-        m.prism(spin([(0.02, 0.5), (0.23, 0.5), (0.245, 0.67), (0.02, 0.67)]), 0.035, '#e0634a', bevel=0)
-
-
 def bison(m):
     lump = blob(m, [((0.12, 0, 0.36), (0.22, 0.17, 0.22)), ((-0.12, 0, 0.3), (0.24, 0.145, 0.155)), ((0.36, 0, 0.24), (0.13, 0.115, 0.14)),
                     ((0.42, 0, 0.12), (0.06, 0.06, 0.1))], '#6b3f26', faces=420, smooth=4)
@@ -360,5 +333,5 @@ def cloud(m):
 
 if __name__ == '__main__':
     main({'tree': tree, 'tree-tall': tree_tall, 'pine': pine, 'palm': palm, 'cactus': cactus, 'bush': bush, 'rock': rock, 'mesa': mesa,
-          'mountain': mountain, 'mountain-small': mountain_small, 'wheat': wheat, 'barn': barn, 'windmill': windmill,
-          'windmill-blades': windmill_blades, 'bison': bison, 'sailboat': sailboat, 'whale': whale, 'cloud': cloud})
+          'mountain': mountain, 'mountain-small': mountain_small, 'wheat': wheat, 'barn': barn,
+          'bison': bison, 'sailboat': sailboat, 'whale': whale, 'cloud': cloud})

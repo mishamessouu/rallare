@@ -3,13 +3,12 @@
   "tabletop": {"rect": [-80, -58.8, 160, 120]},
   "trains": {"unit": 44, "cell": [62, 74], "anchor": [31, 50], "columns": 24, "headings": 48, "kinds": ["loco", "coach", "freight", "caboose"], "white": 592},
   "extras": {
-    "sailboat": {"y":0,"unit":60,"cell":[101,58],"anchor":[28,41],"columns":4,"frames":4},
-    "whale": {"y":58,"unit":60,"cell":[144,74],"anchor":[54,47],"columns":2,"frames":2},
-    "cloud": {"y":132,"unit":60,"cell":[110,45],"anchor":[54,34],"columns":1,"frames":1},
-    "balloon": {"y":177,"unit":60,"cell":[66,76],"anchor":[33,41],"columns":1,"frames":1},
-    "windmill-blades": {"y":253,"unit":60,"cell":[90,54],"anchor":[45,27],"columns":8,"frames":8},
-    "train-shadow": {"y":307,"unit":44,"cell":[98,66],"anchor":[29,40],"columns":10,"frames":24},
-    "smoke": {"y":505,"unit":40,"cell":[81,70],"anchor":[40,35],"columns":1,"frames":1}
+    "sailboat": {"y":0,"unit":60,"cell":[101,56],"anchor":[28,41],"columns":4,"frames":4},
+    "whale": {"y":56,"unit":60,"cell":[144,74],"anchor":[54,47],"columns":2,"frames":2},
+    "cloud": {"y":130,"unit":60,"cell":[110,45],"anchor":[54,34],"columns":1,"frames":1},
+    "balloon": {"y":175,"unit":60,"cell":[66,75],"anchor":[33,40],"columns":1,"frames":1},
+    "train-shadow": {"y":250,"unit":44,"cell":[98,65],"anchor":[28,40],"columns":10,"frames":24},
+    "smoke": {"y":445,"unit":40,"cell":[78,70],"anchor":[39,35],"columns":1,"frames":1}
   },
   "placements": {
     "station-port": [[-26.332,0.5,-13.449,0.94,0],[-26.419,0.5,0.315,0.94,0],[-21.161,0.5,7.398,0.94,0],[0.63,0.5,11.535,0.94,0],[5.928,0.5,11.268,0.94,0],[13.543,0.5,14.069,0.94,0],[15.808,0.5,17.134,0.94,0],[24.941,0.5,-6.104,0.94,0]],
