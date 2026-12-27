@@ -91,8 +91,8 @@ through `src/local/local-room.ts`, which the tutorial and the sandbox use.
 - Whole Games of 2, 3 and 4 Players through the real client code and real
   WebSockets against the server in local workerd, with a lost Connection and
   a server restart (`apps/server/test/full-game.test.ts`). In CI too.
-- A whole Game in headless browsers (`GPU=1 npm run test:online -w apps/client`).
-  It needs a graphics card, so it is not in CI. Run it by hand after a change to the screens.
+- A whole Game in headless browsers (`npm run test:online -w apps/client`).
+  CI plays it on the Photo board. Run it by hand with `GPU=1` after a change to the 3D board.
 
 ## Hosting
 

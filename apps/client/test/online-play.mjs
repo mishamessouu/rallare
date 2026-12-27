@@ -3,8 +3,8 @@
 // reload and a server restart on the way, then play again.
 //
 // Run from the repo root: npm run test:online -w apps/client
-// Env: BROWSER=webkit (Safari's engine), GPU=1 (the real graphics card; without it the 3D is too slow for the
-// time limits, so this is not in CI), PLAYERS=2..4 (default 3),
+// Env: BROWSER=webkit (Safari's engine), GPU=1 (the 3D board on the real graphics card;
+// without it the Photo board, as in CI), PLAYERS=2..4 (default 3),
 // MAX_TURNS=n (stop early and skip the end), SKIP_BUILD=1 (use the last build),
 // PORT, SHOTS=folder. Screenshots go to apps/client/test/shots/.
 import { spawn, spawnSync } from 'node:child_process';
@@ -55,7 +55,7 @@ async function stopServer() {
 
 // ---- The browsers ----
 
-const browser = process.env.BROWSER === 'webkit' ? await webkit.launch() : await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = process.env.BROWSER === 'webkit' ? await webkit.launch() : await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] : ['--disable-gpu'] });
 const problems = [];
 /** True while the server is down on purpose: a refused Connection is no problem then. */
 let serverDown = false;
@@ -65,7 +65,7 @@ async function person(name, url) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   const p = { name, page, games: [] };
-  page.on('console', (m) => { if (m.type() === 'error' && !(serverDown && /WebSocket|ERR_/.test(m.text()))) problems.push(`${name}: ${m.text()}`); });
+  page.on('console', (m) => { if (m.type() === 'error' && !(serverDown && /WebSocket|ERR_|Failed to load resource/.test(m.text()))) problems.push(`${name}: ${m.text()}`); });
   page.on('pageerror', (e) => problems.push(`${name}: ${e.stack}`));
   page.on('websocket', (ws) => ws.on('framereceived', ({ payload }) => {
     const message = JSON.parse(String(payload));

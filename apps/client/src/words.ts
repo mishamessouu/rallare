@@ -119,9 +119,9 @@ export const TUTORIAL_TEXT = {
     title: 'Your secret tickets',
     lines: [
       'Connect both Cities on a Destination ticket to win its points. Fail, and you lose them.',
-      `${returned(f)} is a long haul. Drop it and keep the others.`,
+      `${returned(f)} is a long haul. Leave it, and tick the others.`,
     ],
-    hint: `Keep ${kept(f)}. Drop ${returned(f)}.`,
+    hint: `Keep ${kept(f)}. Leave ${returned(f)}.`,
     after: 'Good choice. Bo picks tickets too.',
   }),
   drawMarket: ({ fixed }: RulesNumbers, f: TutorialFacts): TutorialText => ({

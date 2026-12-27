@@ -75,7 +75,8 @@ The scope and the plan are in [`docs/roadmap.md`](docs/roadmap.md).
 | `npm run build` | Builds the client into `apps/client/dist` |
 | `npm run dev -w apps/client` | The client alone on port 8141, reloading as you type. It uses the server from `npm run dev` |
 | `npm run size -w apps/client` | Checks that the first download stays under 1 MB gzip |
-| `GPU=1 npm run test:online -w apps/client` | A whole Game in headless browsers. Needs a graphics card |
+| `npm run test:online -w apps/client` | A whole Game in headless browsers on the Photo board. With `GPU=1`: on the 3D board |
+| `node apps/client/test/speed.mjs` | How heavy the game is on a computer without a graphics card |
 | `npm run dev -w apps/hotseat` | The flat hot-seat table on port 8120: one screen that you pass around |
 
 How the client talks to the server: [`apps/server/PROTOCOL.md`](apps/server/PROTOCOL.md).

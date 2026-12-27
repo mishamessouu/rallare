@@ -1,7 +1,7 @@
 // The 3D Board: joins the World, the Tracks and trains, the camera, the City
 // labels and the pointer. React renders only when the state changes. Every
 // moving thing runs in useFrame and writes to buffers and DOM nodes.
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -156,10 +156,14 @@ export function Board(props: BoardProps) {
     return () => canvas.removeEventListener('webglcontextrestored', again);
   }, [gl, invalidate]);
 
+  // Files that do not arrive: Stage.tsx catches this and shows the Photo board for this visit.
+  const [failed, setFailed] = useState<Error | null>(null);
+  if (failed) throw failed;
+
   // Everything shows at once: without the Props the ground would wear shadows of nothing.
   useEffect(() => {
     let gone = false;
-    Promise.all([loadGround(), loadModels([...world.models, ...WAGON_KINDS, 'track', 'sailboat', 'whale', 'cloud', 'balloon', 'windmill-blades'])]).then(([ground, models]) => {
+    Promise.all([loadGround(), loadModels([...world.models, ...WAGON_KINDS, 'track', 'sailboat', 'whale', 'cloud', 'balloon', ...(world.models.includes('windmill') ? ['windmill-blades'] : [])])]).then(([ground, models]) => {
       if (gone) return;
       world.dress(ground, models);
       railway.useModels(models);
@@ -171,7 +175,7 @@ export function Board(props: BoardProps) {
       document.body.dataset.board = 'ready';
       latest.current.onReady?.();
       invalidate();
-    }).catch(() => { if (!gone) latest.current.onTooSlow?.(); });
+    }).catch((error: Error) => { if (!gone) setFailed(error); });
     return () => { gone = true; };
   }, [world, railway, drift, journey, invalidate]);
 
