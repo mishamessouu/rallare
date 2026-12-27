@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GameMap } from '@rallare/engine';
+import { DEFAULT_RULES, FIXED_RULES, type GameMap } from '@rallare/engine';
 import { shortestLength, US_MAP, validateMap } from '../src/index.js';
 import type { MapProblem, MapProblemCode } from '../src/index.js';
 
@@ -24,8 +24,15 @@ function small(): GameMap {
     tickets: [
       { id: 't1', a: 'a', b: 'c', points: 5 },
       { id: 't2', a: 'a', b: 'd', points: 6 },
+      ...enoughTickets('c', 'd', 1).slice(2),
     ],
   };
+}
+
+/** As many Destination tickets as the largest Game deals at the start. */
+function enoughTickets(a: string, b: string, points: number): GameMap['tickets'] {
+  const count = FIXED_RULES.maxPlayers * DEFAULT_RULES.startingTickets.draw;
+  return Array.from({ length: count }, (_, i) => ({ id: `more${i}`, a, b, points }));
 }
 
 function broken(change: (map: GameMap) => void): GameMap {
@@ -43,7 +50,7 @@ describe('validateMap', () => {
 
   describe('when City ids contain a pipe', () => {
     const map: GameMap = {
-      id: 'pairs', name: 'Pairs', tickets: [],
+      id: 'pairs', name: 'Pairs', tickets: enoughTickets('a', 'c', 1),
       cities: ['a', 'b|c', 'a|b', 'c'].map((id, lon) => ({ id, name: id, lon, lat: 0 })),
       routes: [
         { id: 'west', a: 'a', b: 'b|c', length: 1, color: 'red' },
@@ -93,6 +100,7 @@ describe('validateMap', () => {
       m.cities.push({ id: 'e', name: 'E', lon: 5, lat: 5 });
       m.tickets.push({ id: 't3', a: 'a', b: 'e', points: 5 });
     }],
+    ['one Destination ticket too few for four Players', 'tooFewTickets', (m) => { m.tickets.pop(); }],
     ['Destination ticket points far from the shortest path', 'ticketPoints', (m) => { m.tickets[0]!.points = 8; }],
   ];
 

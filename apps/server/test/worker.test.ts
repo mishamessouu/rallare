@@ -175,3 +175,18 @@ it('deletes a Room when nothing has happened in it for its whole life', async ({
   await host.sees({ type: 'gone', reason: 'noRoom' });
   await new Client(code, shortLived).sees({ type: 'gone', reason: 'noRoom' });
 });
+
+it('keeps a Room for its whole life after the last change, also when that change came early', async ({ onTestFinished }) => {
+  const life = 4000;
+  const shortLived = new LocalServer({ ROOM_LIFE_MS: String(life) });
+  onTestFinished(() => shortLived.remove());
+  await shortLived.start();
+  const { code, token } = await newRoom(shortLived);
+  const host = await new Client(code, shortLived).say({ type: 'hello', token });
+  await new Promise((done) => setTimeout(done, life / 10));
+  await host.say({ type: 'name', name: 'Ada L' });
+  await host.sees({ seats: [expect.objectContaining({ name: 'Ada L' })] });
+  const changed = Date.now();
+  await vi.waitUntil(() => host.closed, 2 * life);
+  expect(Date.now() - changed).toBeGreaterThanOrEqual(life - 100);
+});

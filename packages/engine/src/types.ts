@@ -147,6 +147,7 @@ export type Action =
 export type GameEvent =
   | { type: 'cardDrawn'; player: PlayerId; card: Card; from: 'market' }
   | { type: 'cardDrawn'; player: PlayerId; card: 'hidden'; from: 'deck' }
+  /** The Market showed too many Wild cards and was dealt again. Once for each Action, however many times it took. */
   | { type: 'marketReset' }
   | { type: 'routeClaimed'; player: PlayerId; routeId: RouteId; points: number }
   | { type: 'ticketsDrawn'; player: PlayerId; count: number }

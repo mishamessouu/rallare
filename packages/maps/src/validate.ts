@@ -16,6 +16,7 @@ export type MapProblemCode =
   | 'duplicatePair'
   | 'badPoints'
   | 'disconnected'
+  | 'tooFewTickets'
   | 'ticketUnreachable'
   | 'ticketPoints';
 
@@ -41,6 +42,9 @@ const allListed: [Exclude<RouteColor, Listed>] extends [never] ? true : false = 
 const noneExtra: [Exclude<Listed, RouteColor>] extends [never] ? true : false = true;
 void allListed;
 void noneExtra;
+
+/** Setup deals 3 Destination tickets to each of up to 4 Players. A copy too; the test compares it with the engine's numbers. */
+const MIN_TICKETS = 12;
 
 /**
  * Check a Map, or any value read from Map JSON. Returns the named Map problems;
@@ -108,6 +112,9 @@ export function validateMap(input: unknown, options: ValidateOptions = {}): MapP
   const cut = map.cities.filter((c) => !reached.has(c.id)).map((c) => c.id);
   if (cut.length > 0) add('disconnected', `No Route path reaches ${cut.join(', ')}`, ...cut);
 
+  if (map.tickets.length < MIN_TICKETS) {
+    add('tooFewTickets', `the Map has ${map.tickets.length} Destination tickets, and four Players need ${MIN_TICKETS}`);
+  }
   for (const t of map.tickets) {
     const unknown = [t.a, t.b].filter((end) => !cities.has(end));
     for (const end of unknown) add('unknownCity', `Destination ticket ${t.id} names unknown City ${end}`, t.id, end);

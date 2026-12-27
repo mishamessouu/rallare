@@ -38,7 +38,7 @@ answer is exactly `{"type":"pong"}`, and the Room does not wake up for it.
 | Message | Who, when | What happens |
 |---------|-----------|--------------|
 | `hello`, `token?` | First, once | With a known Guest token, the same Guest is back in their Seat (Reconnect). Without one, this is a person who has not joined. |
-| `join`, `name` | Not joined, in the Lobby | A new Guest in the next free Seat, with the first free colour. |
+| `join`, `name` | Not joined, in the Lobby, or after a Game when no Player is connected | A new Guest in the next free Seat, with the first free colour. After a Game this takes the Room back to the Lobby, like `again`. |
 | `name`, `name` | A Guest, in the Lobby | A new name. |
 | `color`, `color` | A Guest, in the Lobby | A new colour from `colors`, if nobody has it. |
 | `ready`, `ready` | A Guest, in the Lobby | Ready or not. The Host is always Ready. |
@@ -58,7 +58,7 @@ space, and control characters go. It must have something visible in it.
 |---------|---------|------|
 | `welcome`, `protocol` | The sender | The answer to `hello`. If `protocol` is not the version the page knows, the page loads itself again. |
 | `joined`, `token` | The sender | The answer to `join`. Keep the Guest token: it is the only way back to the Seat. |
-| `lobby` + `LobbyState` | Everybody | After every change in the Lobby. `you` is `null` for a person who has not joined. |
+| `lobby` + `LobbyState` | Everybody | After every change in the Lobby. `you` is `null` for a person who has not joined. They get it after a Game too, while no Player is connected. |
 | `game` + `GameMessage` | Each Player their own | After every accepted Action, and when somebody's Connection comes or goes. |
 | `gone`, `reason` | See below | This browser is not in the Room. |
 | `lobbyError`, `code` | The sender | A Lobby request was refused. Nothing changed. |
@@ -74,8 +74,9 @@ the number of `turns`; and after the end the Final score in `final`.
 
 The reasons in `gone`:
 
-- `playing`: a Game runs and this person has no Seat in it. The Connection
-  stays open, and `lobby` follows when the Room is back in the Lobby.
+- `playing`: a Game runs, or its Players are still at the Final score, and
+  this person has no Seat in it. The Connection stays open, and `lobby`
+  follows when they may join. It can come again after every change in the Game.
 - `noRoom`: there is no Room with this Room code, or it has expired.
 - `removed`, `left`: the Host removed this Guest, or they left. Their Guest
   token no longer works.
@@ -117,7 +118,7 @@ A Guest may have more than one tab open. They are connected while one is.
 - For each Room: 24 Connections. One more closes a Connection of somebody who
   has not joined, so strangers cannot lock the Guests out.
 - For each Connection: 300 messages in 10 seconds. More closes it.
-- A Room is deleted, with everything in it, 7 days after the last change.
+- A Room is deleted, with everything in it, 7 to 8 days after the last change.
 
 ## The Game record
 

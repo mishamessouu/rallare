@@ -208,6 +208,26 @@ describe('the Game', () => {
     expect(table.lobby('Eve')).toMatchObject({ you: null, seats: [{ name: 'Ada' }, { name: 'Bo', ready: false }] });
   });
 
+  it('lets a friend in after the Game when every Player is gone, and keeps the Final score until then', () => {
+    const table = Table.playing('Ada', 'Bo').playToEnd().open('Eve').close('Ada');
+    expect(table.last('Eve')).toEqual({ type: 'gone', reason: 'playing' });
+    table.close('Bo');
+    expect(table.lobby('Eve')).toMatchObject({ type: 'lobby', you: null, seats: [{ name: 'Ada' }, { name: 'Bo' }] });
+    // A Player who only loads the page again still gets the Final score, and the door closes.
+    expect(table.open('Bo', 'token-2').game('Bo').final).toHaveLength(2);
+    expect(table.last('Eve')).toEqual({ type: 'gone', reason: 'playing' });
+    expect(table.send('Eve', { type: 'join', name: 'Eve' }).last('Eve')).toEqual(refused('wrongStatus'));
+    table.close('Bo').open('Dan').send('Dan', { type: 'join', name: 'Dan' });
+    expect(table.lobby('Dan')).toMatchObject({ you: 'g3', host: 'g3', seats: [{ connected: false }, { connected: false }, { name: 'Dan' }] });
+    expect(table.open('Ada', 'token-1').lobby('Ada')).toMatchObject({ type: 'lobby', you: 'g1' });
+  });
+
+  it('keeps a running Game closed to strangers when every Player is away', () => {
+    const table = Table.playing('Ada', 'Bo').open('Eve').close('Ada').close('Bo');
+    expect(table.send('Eve', { type: 'join', name: 'Eve' }).last('Eve')).toEqual(refused('wrongStatus'));
+    expect(table.open('Ada', 'token-1').last('Ada').type).toBe('game');
+  });
+
   it('ends with the Final score and a log, records every Action, and plays again with the same Guests', () => {
     const table = Table.playing('Ada', 'Bo').playToEnd();
     const end = table.game('Ada');

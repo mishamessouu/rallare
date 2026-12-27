@@ -16,15 +16,15 @@ export interface CardPiles {
  * When the Deck runs out, shuffle the discard pile into a new Deck.
  * When the Market shows `marketWildLimit` or more Wild cards, discard all of
  * it and fill it again, unless no such Market can be avoided with the cards
- * left. Returns new piles, and how many times the Market was reset.
+ * left. Returns new piles, and whether the Market was reset.
  * Never changes the piles it is given.
  */
-export function fillMarket(piles: CardPiles, rules: RulesConfig): CardPiles & { resets: number } {
+export function fillMarket(piles: CardPiles, rules: RulesConfig): CardPiles & { reset: boolean } {
   let deck = piles.deck.slice();
   let discard = piles.discard.slice();
   let market = piles.market.slice();
   let rng = piles.rng;
-  let resets = 0;
+  let reset = false;
 
   for (;;) {
     while (market.length < rules.marketSize) {
@@ -39,9 +39,9 @@ export function fillMarket(piles: CardPiles, rules: RulesConfig): CardPiles & { 
     if (!canAvoidWildLimit([...deck, ...discard, ...market], rules)) break;
     discard = [...discard, ...market];
     market = [];
-    resets++;
+    reset = true;
   }
-  return { deck, discard, market, rng, resets };
+  return { deck, discard, market, rng, reset };
 }
 
 const wilds = (cards: readonly Card[]) => cards.filter(c => c === 'wild').length;

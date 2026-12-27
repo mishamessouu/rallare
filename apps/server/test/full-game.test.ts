@@ -81,7 +81,7 @@ async function sitDown(names: string[]): Promise<{ code: string; people: Person[
 const mustAct = (s: SeatState) => s.view.me.pendingTickets.length > 0 || s.legal !== null;
 
 /** A quick, plain player: claims the longest Route it can pay for, else draws. */
-function act({ room }: Person): void {
+function act({ room }: Person): boolean {
   const s = room.current.state!;
   const { legal, view } = s;
   if (view.me.pendingTickets.length > 0) return room.send({ type: 'keepTickets', ticketIds: view.me.pendingTickets.slice(0, s.keepAtLeast) });

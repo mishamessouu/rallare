@@ -150,14 +150,14 @@ describe('claiming a Route', () => {
     expect(events.map(e => e.type)).toEqual(['routeClaimed', 'marketReset']);
   });
 
-  it('reports each Market reset of a top-up as a public event, before the Turn passes', () => {
+  it('reports the Market reset of a top-up as one public event, before the Turn passes', () => {
     // The case from the review of this PR, with the random generator state of testState (1).
     const start = rich(2, { players: [player('p1', { hand: hand({ red: 6, wild: 4 }), trainPieces: 5 }), player('p2')],
       deck: [], discard: [], market: ['wild', 'wild', 'blue', 'yellow'] });
     const { state, events } = ok(start, 'p1', claim('AB', { red: 2, wild: 1 }));
     expect(state.market).toEqual(['yellow', 'blue', 'red', 'wild', 'red']);
-    // The first new Market also showed 3 Wild cards, so it reset twice.
-    expect(events.map(e => e.type)).toEqual(['routeClaimed', 'marketReset', 'marketReset', 'finalRoundStarted']);
+    // The first new Market also showed 3 Wild cards, so it reset twice. The log needs to hear it once.
+    expect(events.map(e => e.type)).toEqual(['routeClaimed', 'marketReset', 'finalRoundStarted']);
   });
 
   it('does not mutate the Game state it is given', () => {

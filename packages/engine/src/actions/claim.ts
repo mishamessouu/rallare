@@ -34,7 +34,7 @@ export const claimRoute: ActionHandler<'claimRoute'> = (state, player, action) =
   // and a Market of 3 Wild cards that could not be avoided before may now reset.
   const piles = fillMarket(next, next.rules);
   next = { ...next, deck: piles.deck, discard: piles.discard, market: piles.market, rng: piles.rng };
-  for (let i = 0; i < piles.resets; i++) events.push({ type: 'marketReset' });
+  if (piles.reset) events.push({ type: 'marketReset' });
   const end = endTurn(next);
   return { ok: true, state: end.state, events: [...events, ...end.events] };
 };

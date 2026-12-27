@@ -29,7 +29,7 @@ interface Attachment {
 }
 
 const STORAGE_KEY = 'room';
-/** A Room is deleted when nothing has happened in it for this long. */
+/** A Room is kept for at least this long after the last change in it, and at most a seventh longer. */
 const ROOM_LIFE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Four Guests with a few tabs each, and friends who open the Join link during a Game. */
 const CONNECTIONS_MAX = 24;
@@ -102,7 +102,7 @@ export class RoomObject extends DurableObject<Env> {
     await this.closed(ws);
   }
 
-  /** Nothing has happened here for ROOM_LIFE_MS: the Room and its storage go. */
+  /** Nothing has happened here for ROOM_LIFE_MS or a little more: the Room and its storage go. */
   override async alarm(): Promise<void> {
     this.room = null;
     await this.ctx.storage.deleteAll();
@@ -149,12 +149,15 @@ export class RoomObject extends DurableObject<Env> {
     this.deliver(sender, answer.out);
   }
 
-  /** Saves the Room and moves its end forward, at most once for each seventh of its life. */
+  /**
+   * Saves the Room and keeps its end at least one life away. A move of the end
+   * costs a write too, so it goes a seventh too far and then rests that long.
+   */
   private async save(state: RoomState): Promise<void> {
     const life = Number(this.env.ROOM_LIFE_MS ?? ROOM_LIFE_MS);
     await this.ctx.storage.put(STORAGE_KEY, state);
-    if (this.expiresAt - Date.now() > (life * 6) / 7) return;
-    this.expiresAt = Date.now() + life;
+    if (this.expiresAt - Date.now() >= life) return;
+    this.expiresAt = Date.now() + Math.ceil((life * 8) / 7);
     await this.ctx.storage.setAlarm(this.expiresAt);
   }
 

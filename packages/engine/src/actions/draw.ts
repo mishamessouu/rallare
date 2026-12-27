@@ -53,7 +53,7 @@ export const drawMarket: ActionHandler<'drawMarket'> = (state, player, action) =
     players: give(state.players, player, card),
   };
   const events: GameEvent[] = [{ type: 'cardDrawn', player: playerId(state, player), card, from: 'market' }];
-  for (let i = 0; i < piles.resets; i++) events.push({ type: 'marketReset' });
+  if (piles.reset) events.push({ type: 'marketReset' });
   return afterDraw(next, events, card === 'wild');
 };
 

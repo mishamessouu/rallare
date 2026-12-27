@@ -141,15 +141,16 @@ export class Room {
       this.online.add(guest.id);
       return { guest: guest.id, out: [welcome, ...this.everybody()] };
     }
-    return { guest: null, out: [welcome, { to: 'sender', message: this.current.game ? { type: 'gone', reason: 'playing' } : this.lobby(null) }] };
+    return { guest: null, out: [welcome, { to: 'sender', message: this.forWatchers() }] };
   }
 
   private join(guest: GuestRecord | null, input: string): Answer {
     if (guest) throw refuse('alreadyJoined');
-    if (this.current.game) throw refuse('wrongStatus');
+    if (!this.open) throw refuse('wrongStatus');
     if (this.current.guests.length >= MAX_SEATS) throw refuse('roomFull');
     const name = cleanName(input);
     if (name === null) throw refuse('badName');
+    this.backToLobby();
     const { id, token } = this.add(name);
     this.online.add(id);
     return { guest: id, out: [{ to: 'sender', message: { type: 'joined', token } }, ...this.everybody()] };
@@ -170,7 +171,7 @@ export class Room {
       // A running Game ends this way only when a Player is away, so nobody is stuck waiting.
       if (game && !this.ended && guests.every((g) => this.online.has(g.id))) throw refuse('wrongStatus');
       // Already back in the Lobby: somebody else asked first.
-      if (game) this.set({ game: null, guests: guests.map((g) => ({ ...g, player: null, ready: false })) });
+      this.backToLobby();
       return this.everybody();
     }
     if (message.type === 'leave') {
@@ -217,7 +218,7 @@ export class Room {
     const config: GameConfig = { seed: this.deps.newSeed(), map: this.deps.map, seats };
     const state = setup(config);
     this.set({ guests, game: { state, record: { config, rulesVersion: state.rulesVersion, actions: [] }, turns: 0, log: [] } });
-    return [{ to: 'watchers', message: { type: 'gone', reason: 'playing' } }, ...this.everybody()];
+    return this.everybody();
   }
 
   private act(guest: GuestRecord | null, action: Action): Answer {
@@ -241,6 +242,12 @@ export class Room {
     return { guest: guest.id, out: this.everybody() };
   }
 
+  /** The Game, if there is one, is over, and the same Guests are in the Lobby. */
+  private backToLobby(): void {
+    const { guests, game } = this.current;
+    if (game) this.set({ game: null, guests: guests.map((g) => ({ ...g, player: null, ready: false })) });
+  }
+
   /** What every Connection sees now: the Lobby, or each Player their own Game. */
   private everybody(): Outgoing[] {
     const { guests, game } = this.current;
@@ -248,7 +255,12 @@ export class Room {
       const message = !game ? this.lobby(g.id) : g.player ? this.gameFor(game, g.player) : null;
       return message ? [{ to: { guest: g.id }, message }] : [];
     });
-    return game ? out : [...out, { to: 'watchers', message: this.lobby(null) }];
+    return [...out, { to: 'watchers', message: this.forWatchers() }];
+  }
+
+  /** What a person who has not joined sees: the Lobby, or that a Game keeps the door closed. */
+  private forWatchers(): ServerMessage {
+    return this.open ? this.lobby(null) : { type: 'gone', reason: 'playing' };
   }
 
   private lobby(you: GuestId | null): ServerMessage {
@@ -286,6 +298,11 @@ export class Room {
 
   private get ended(): boolean {
     return this.current.game?.state.phase === 'ended';
+  }
+
+  /** Somebody new may join: in the Lobby, or after a Game that every Player has walked away from. */
+  private get open(): boolean {
+    return !this.current.game || (this.ended && this.online.size === 0);
   }
 
   /** The earliest-joined Guest who is connected, so a Room never waits for a Host who is gone. */
