@@ -74,8 +74,19 @@ export interface SeatConfig {
   color: string;
 }
 
+/**
+ * What starts a Game's randomness. A real Game takes 128 random bits from a
+ * cryptographic source, written as 32 lowercase hex digits, so nobody can
+ * work the Seed out from their own cards. A whole number is for tests, the
+ * tutorial and old Game records only: a Player could try them all.
+ */
+export type Seed = string | number;
+
+/** State of the seeded random generator: four 32-bit words, or one word for a number Seed. */
+export type RngState = number | [number, number, number, number];
+
 export interface GameConfig {
-  seed: number;
+  seed: Seed;
   map: GameMap;
   seats: SeatConfig[];
   rules?: Partial<RulesConfig>;
@@ -105,7 +116,7 @@ export interface GameState {
   map: GameMap;
   rules: RulesConfig;
   /** State of the seeded random generator. The only source of randomness. */
-  rng: number;
+  rng: RngState;
   phase: Phase;
   players: PlayerState[];
   /** Index into players of whose turn it is. */
@@ -119,7 +130,7 @@ export interface GameState {
   claims: Record<RouteId, PlayerId>;
   /** Cards drawn so far this turn (0 or 1) when a draw is in progress. */
   drawsThisTurn: number;
-  /** Turns left in the final round, or null before it starts. */
+  /** Turns left in the final round: null before it starts, 0 once the Game ends in it. */
   finalTurnsLeft: number | null;
 }
 
@@ -132,13 +143,18 @@ export type Action =
   | { type: 'claimRoute'; routeId: RouteId; cards: Partial<Hand> }
   | { type: 'drawTickets' };
 
+/** What just happened. Every Player sees every Game event, so none holds hidden information. */
 export type GameEvent =
-  | { type: 'cardDrawn'; player: PlayerId; card: Card | 'hidden'; from: 'market' | 'deck' }
+  | { type: 'cardDrawn'; player: PlayerId; card: Card; from: 'market' }
+  | { type: 'cardDrawn'; player: PlayerId; card: 'hidden'; from: 'deck' }
+  /** The Market showed too many Wild cards and was dealt again. Once for each Action, however many times it took. */
   | { type: 'marketReset' }
   | { type: 'routeClaimed'; player: PlayerId; routeId: RouteId; points: number }
   | { type: 'ticketsDrawn'; player: PlayerId; count: number }
   | { type: 'ticketsKept'; player: PlayerId; count: number }
   | { type: 'finalRoundStarted'; by: PlayerId }
+  /** The Player had no legal Action, so their Turn passed. */
+  | { type: 'turnSkipped'; player: PlayerId }
   | { type: 'gameEnded' };
 
 /**
@@ -149,9 +165,9 @@ export type GameEvent =
 export type RuleErrorCode =
   | 'unknownPlayer'
   | 'gameEnded'
+  | 'invalidAction'
   | 'notYourTurn'
   | 'wrongPhase'
-  | 'notBuiltYet'
   // Destination tickets (issue #5)
   | 'ticketsPending'
   | 'noPendingTickets'
@@ -208,6 +224,14 @@ export interface PlayerView {
   ticketPileSize: number;
   claims: Record<RouteId, PlayerId>;
   finalTurnsLeft: number | null;
+  /** The Longest line of every Player so far, in Route length. Public: it follows from the Claimed routes. */
+  longestLines: Record<PlayerId, number>;
+  /** This Player's own Destination tickets that are connected now. Never another Player's. */
+  ticketsCompleted: TicketId[];
+  /** How many of this Player's pending Destination tickets they must keep. 0 when none are pending. */
+  keepAtLeast: number;
+  /** Train cards the current Player has drawn this Turn: 0, or 1 while the second draw waits. */
+  drawsThisTurn: number;
 }
 
 export interface FinalScore {
@@ -219,4 +243,6 @@ export interface FinalScore {
   longestLine: number;
   longestLineBonus: number;
   total: number;
+  /** 1 is the winner. Players tied on every tie-break share a rank, so a shared win is two or more 1s. */
+  rank: number;
 }

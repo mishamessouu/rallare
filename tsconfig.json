@@ -13,5 +13,7 @@
     "types": []
   },
   "include": ["packages/*/src", "packages/*/test", "apps/*/src", "apps/*/test"],
-  "exclude": ["apps/server"]
+  // Tests that need Node types are checked by their package's scripts tsconfig.
+  // Each app needs its own runtime types, so its own tsconfig checks it.
+  "exclude": ["packages/maps/test/svg.test.ts", "apps/hotseat", "apps/client", "apps/server"]
 }

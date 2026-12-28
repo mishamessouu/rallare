@@ -1,0 +1,381 @@
+// The Message table (docs/pillars.md, pillar 6): every word the Board shows.
+// Components never hold text of their own; they call into this table.
+// English first. A Swedish table goes next to `en` with the same shape.
+import type { Card, RouteColor, RuleErrorCode } from '@rallare/engine';
+import type { GoneReason, LobbyErrorCode } from './table-state.js';
+import type { ViewId } from './board/views.js';
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+export const en = {
+  game: 'rallare',
+  tabYourTurn: 'Your Turn',
+  tabWaiting: (who: string) => `Waiting for ${who}`,
+  tabEnded: 'Final scores',
+  tabLobby: (code: string) => `Room ${code}`,
+  tab: (what: string, game: string) => `${what} | ${game}`,
+
+  connecting: 'Connecting to your Room...',
+  stillConnecting: 'Still trying. If this lasts, ask the Host for the Join link again.',
+  reconnecting: 'Connection lost. Reconnecting...',
+  notConnected: 'Not connected. Wait a moment and try again.',
+  badMessage: 'The server did not understand that.',
+  noSeatError: 'You have no Seat in this Game.',
+
+  // The page itself failed
+  brokenTitle: 'Something went off the rails',
+  brokenText: 'A part of the game did not load. Your Seat is safe.',
+  loadAgain: 'Load again',
+
+  // Join screen and Lobby
+  joinTitle: (host: string) => `${host} saved you a Seat`,
+  joinTitleEmpty: 'Take a Seat',
+  alreadyInRoom: (names: string, many: boolean) => `${names} ${many ? 'are' : 'is'} at the table.`,
+  yourName: 'Your name',
+  namePlaceholder: 'Type your name',
+  joinRoom: 'Take a Seat',
+  joinFullTitle: 'This table is full',
+  joinFullText: 'All four Seats are taken. Start a Room of your own and invite your friends there.',
+  inviteTitle: 'Invite your friends',
+  inviteHint: 'Send them this link. The Room code works too:',
+  copyLink: 'Copy link',
+  copiedLink: 'Copied!',
+  copyByHand: 'This browser does not let the page copy. Copy the link above by hand.',
+  shareLink: 'Share link',
+  shareText: 'Come and build railways with me in rallare.',
+  hostBadge: 'Host',
+  youBadge: 'You',
+  readyBadge: 'Ready',
+  notReadyBadge: 'Getting ready',
+  awayBadge: 'Away',
+  openSeat: 'Open Seat',
+  removeSeat: (who: string) => `Clear the Seat of ${who}`,
+  chooseColor: 'Your train',
+  colorTaken: (who: string) => `Taken by ${who}`,
+  markReady: 'I am Ready',
+  notReadyYet: 'Not Ready yet',
+  startGame: 'Start the Game',
+  startNeedPlayers: 'Waiting for a friend',
+  /** Beside it the Lobby names them all. */
+  startNeedReady: (names: string[]) => names.length === 1 ? `Waiting for ${names[0]}` : `Waiting for ${names.length} friends`,
+  leaveRoom: 'Leave',
+  lobbyNeedPlayers: 'Send the link to a friend. Two of you are enough to play.',
+  lobbyWaitingReady: (who: string) => `Waiting for ${who} to get Ready.`,
+  lobbyAway: (who: string) => `${who} is away. Wait for them, or clear their Seat with the × to play without them.`,
+  lobbyAllReady: 'Everybody is Ready. All aboard!',
+  lobbyWaitingHost: (host: string) => `You are Ready. ${host} starts the Game.`,
+  lobbyGetReady: 'Pick your train, then say you are Ready.',
+
+  // The front page
+  pageTitle: 'rallare: build railways with friends',
+  tagline: 'Race your friends to build railways across a little clay America.',
+  frontFacts: ['2 to 4 friends', 'Free', 'No account'],
+  createRoom: 'Create a Room',
+  creatingRoom: 'Setting the table...',
+  createErrors: {
+    badName: 'Type a name of 1 to 20 characters first.',
+    busy: 'Every table is taken just now. Try again in a minute.',
+    offline: 'The server did not answer. Check your connection and try again.',
+  },
+  needName: 'What do your friends call you?',
+  haveCode: 'Have a Room code?',
+  codePlaceholder: 'Code',
+  enterRoom: 'Join',
+  badCode: 'A Room code looks like KXMRT. Check it and try again.',
+  backToRoom: (code: string) => `Back to your Room ${code}`,
+  learnLink: 'Learn in 3 minutes',
+  rulesButton: 'Rules',
+
+  // The Rules card
+  rulesModalTitle: 'The rules in one minute',
+  rulesGoal: 'Most points wins. Claim Routes, connect the Cities on your secret Destination tickets, and build the Longest line.',
+  rulesTurn: 'On your Turn, do one thing',
+  rulesDraw: 'Draw Train cards',
+  rulesDrawText: (n: number) => `Take ${n}, from the Market or the Deck. A face-up Wild card counts as both.`,
+  rulesClaim: 'Claim a Route',
+  rulesClaimText: 'Pay cards of its colour, one for each space. Wild cards fit everywhere. Grey Routes take any one colour.',
+  rulesTickets: 'Draw Destination tickets',
+  rulesTicketsText: (draw: number, keep: number) => `Look at ${draw}, keep at least ${keep}. Done: you win its points. Not done: you lose them.`,
+  rulesPoints: 'Longer Routes score far more',
+  rulesPointsLength: 'Route length',
+  rulesPointsScore: 'Points',
+  rulesEnd: 'The end',
+  rulesEndItems: (at: number, bonus: number) => [
+    `When a Player has ${at} or fewer Train pieces left, everybody gets one last Turn.`,
+    `Then the tickets are shown, and the Longest line earns ${bonus} points.`,
+    'A tie goes to the Player with the most finished tickets.',
+  ],
+  rulesGood: 'Good to know',
+  rulesGoodItems: (pieces: number, both: number, wild: number) => [
+    `You start with ${pieces} Train pieces. Each space of a Route takes one.`,
+    `Two Routes side by side: you can hold only one. With fewer than ${both} Players, the other one closes.`,
+    `${wild} Wild cards in the Market: it is dealt again.`,
+  ],
+  rulesClose: 'Got it',
+
+  // Gone reasons
+  goneTitle: {
+    noRoom: 'We cannot find that Room',
+    playing: 'Game already in progress',
+    removed: 'Your Seat was cleared',
+    left: 'You left the Room',
+  } satisfies Record<GoneReason, string>,
+  goneBody: {
+    noRoom: 'The code may have a typing mistake, or the Room has closed. Ask your friend for the link again, or start a Room of your own.',
+    playing: 'This train has left the station. Keep this page open: the door opens when your friends play again. Or start a Room of your own.',
+    removed: 'The Host cleared your Seat. If that was a mistake, just take a Seat again.',
+    left: 'See you soon! Your friends are one click away if you change your mind.',
+  } satisfies Record<GoneReason, string>,
+  goneRetry: {
+    noRoom: 'Try again',
+    removed: 'Take a Seat again',
+    left: 'Go back in',
+  } satisfies Record<Exclude<GoneReason, 'playing'>, string>,
+
+  // Lobby errors
+  lobbyErrors: {
+    badName: 'Enter a name with 1 to 20 letters or numbers.',
+    colorTaken: 'Another Player already picked that colour.',
+    badColor: 'Pick one of the colours shown.',
+    roomFull: 'This Room already has 4 Players.',
+    notHost: 'Only the Host can do that.',
+    notReady: 'Every Player must be Ready before the Game starts.',
+    tooFewPlayers: 'You need at least 2 Players to start.',
+    wrongStatus: 'You cannot do that right now.',
+    alreadyJoined: 'You already have a Seat in this Room.',
+    notJoined: 'Join the Room first.',
+    noSuchSeat: 'That Seat is not in this Room.',
+  } satisfies Record<LobbyErrorCode, string>,
+
+  // Turn header & cues
+  yourTurn: 'Your Turn',
+  yourLastTurn: 'Your last Turn',
+  lastTurn: (claimable: boolean) => claimable ? 'Claim a Route if you can. Cards score nothing now.' : 'No Route you can pay for. Take cards to finish.',
+  lastTurnDone: 'You have played your last Turn.',
+  yourChoice: 'Choose tickets',
+  waitingFor: (who: string) => `Waiting for ${who}`,
+  theOthers: 'the others',
+  and: (names: string[]) => names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`,
+  finalRound: (turns: number) => `Final round: ${plural(turns, 'Turn', 'Turns')} left`,
+  instruction: {
+    tickets: 'Keep the ones you want to build.',
+    turn: 'Take 2 cards, claim a glowing Route, or draw tickets.',
+    second: 'Take 1 more card.',
+    claim: '',
+    wait: 'Click a Route to plan your next Claim.',
+    ended: 'The Game is over.',
+  },
+  /** While another Player acts. */
+  theirTurn: (who: string) => `${who} is playing`,
+  waitingBack: (who: string) => `Waiting for ${who} to come back`,
+  waitingBackHint: 'The Game goes on as soon as they are back.',
+  endGame: 'End the Game',
+  endGameSure: 'Sure? Everybody goes back to the Lobby',
+  planned: (route: string) => `Planned: ${route}`,
+  planDrop: 'Drop this plan',
+  planTaken: (who: string, route: string) => `${who} took ${route}, the Route you planned.`,
+  planClosed: (route: string) => `${route}, the Route you planned, is closed now.`,
+  planTooLong: (route: string) => `You have too few Train pieces left for ${route}, the Route you planned.`,
+  turnClaimCount: (n: number) => `${plural(n, 'Route', 'Routes')} to claim`,
+  claimForTickets: (n: number) => `${n} of them on the way of your tickets`,
+  claimForTicket: 'On the way of your ticket',
+  claimableListTitle: 'Claimable Routes',
+
+  // Moments
+  momentTurn: 'Your Turn',
+  momentTurnTitle: '● Your Turn!',
+  momentTurnTitleAlt: (game: string) => `○ Your Turn | ${game}`,
+  youName: 'You',
+  momentPoints: (n: number) => `+${n}`,
+  momentClaimBy: (who: string, route: string) => `${who}: ${route}`,
+  momentTicketDone: 'Destination ticket complete',
+  momentFinal: 'Final round!',
+  momentFinalWhy: (who: string, pieces: number) => `${who} has ${pieces === 0 ? 'no Train pieces' : `only ${plural(pieces, 'Train piece', 'Train pieces')}`} left.`,
+  momentFinalWhyYou: (pieces: number) => `You have ${pieces === 0 ? 'no Train pieces' : `only ${plural(pieces, 'Train piece', 'Train pieces')}`} left.`,
+  momentFinalTurns: (n: number) => `${plural(n, 'Turn', 'Turns')} to go. Make yours count.`,
+  momentLine: 'Longest line',
+  momentLineBy: (who: string, length: number) => `${who} takes the lead with ${length}`,
+  momentLineYou: (length: number) => `You take the lead with ${length}`,
+  momentLost: (who: string, route: string) => `${who} took ${route}`,
+  momentLostExtra: (ticket: string, extra: number) => `${ticket}: the way round needs ${plural(extra, 'more Train piece', 'more Train pieces')}`,
+  momentLostAll: (ticket: string) => `${ticket}: no way left`,
+
+  // Market & Hand
+  market: 'Market',
+  deck: 'Deck',
+  deckCount: (n: number) => plural(n, 'card', 'cards'),
+  takeCard: (card: string) => `Take this ${card} card`,
+  takeWildTurn: 'Take this Wild card: it is your whole draw',
+  wildBlockedSecond: 'A face-up Wild cannot be your 2nd card',
+  wildWholeDraw: 'whole draw',
+  drawDeck: 'Draw a face-down card from the Deck',
+  drawTickets: 'Draw tickets',
+  ticketsLeft: (n: number) => `${n} left`,
+  hand: 'Your Train cards',
+  handEmpty: 'No Train cards yet.',
+  handGroup: (n: number, card: string) => `${n} ${card}`,
+
+  // Tickets
+  tickets: 'Destination tickets',
+  ticketDone: 'Connected',
+  ticketPoints: (n: number) => plural(n, 'point', 'points'),
+  ticketName: (a: string, b: string) => `${a} to ${b}`,
+
+  pathConnected: 'Connected! Your Routes link these Cities.',
+  pathNeeds: (routes: number, pieces: number) => `Needs ${plural(routes, 'more Route', 'more Routes')}: ${plural(pieces, 'Train piece', 'Train pieces')}.`,
+  pathShort: (have: number) => `You have only ${plural(have, 'Train piece', 'Train pieces')} left.`,
+  pathNow: (n: number) => n === 1 ? 'You can claim one now.' : `You can claim ${n} now.`,
+  pathBlocked: 'No way left: other Players hold every way between these Cities.',
+
+  startingTickets: 'Your starting Destination tickets',
+  newTickets: 'New Destination tickets',
+  keepAtLeast: (n: number) => `Keep at least ${n}. Done: you win the points. Not done: you lose them.`,
+  keepNeedMore: (n: number) => `Select at least ${plural(n, 'ticket', 'tickets')}`,
+  keep: (n: number) => `Keep ${plural(n, 'ticket', 'tickets')}`,
+
+  // Claiming
+  routeName: (a: string, b: string) => `${a} to ${b}`,
+  claimTitle: (route: string) => `Claim ${route}`,
+  routeFacts: (length: number, color: string, points: number) =>
+    `${plural(length, 'space', 'spaces')}, ${color}, ${plural(points, 'point', 'points')}`,
+  greyRoute: 'any one colour',
+  payWith: 'Pay with',
+  claim: 'Claim',
+  claimPoints: (n: number) => `+${n}`,
+  haveCards: (have: number, length: number, color: string, wild: number) =>
+    `You have ${have} of ${length} ${color}${wild > 0 ? `, ${plural(wild, 'Wild card', 'Wild cards')} counted` : ''}.`,
+  cancel: 'Cancel',
+  canClaim: 'Click to claim it.',
+  canPlan: 'Click to plan it.',
+  claimedBy: (who: string) => `Claimed by ${who}`,
+
+  // Scoreboard
+  players: 'Players',
+  colPlayer: 'Player',
+  colPointsTitle: 'Route points so far',
+  colTotalTitle: 'Final score',
+  plateWinner: 'Winner',
+  colTrainsTitle: 'Train pieces left',
+  colCardsTitle: 'Train cards in hand',
+  colTicketsTitle: 'Destination tickets kept',
+  colLineTitle: 'Longest line',
+  lineHolder: 'Holds the Longest line',
+  away: 'Away',
+  menu: 'Settings',
+  leaveTable: 'Leave the table',
+  leaveHint: 'Your Seat stays yours. Open the Join link to come back.',
+  viewsTitle: 'View',
+  turnMark: 'Their Turn',
+
+  // Log
+  logMore: 'Show everything that happened',
+  logLess: 'Show less',
+  /** Both draws of one Turn. Null is a card from the Deck. */
+  twoCards: (who: string, a: string | null, b: string | null) =>
+    a === null && b === null ? `${who} drew 2 cards from the Deck.`
+      : a === b ? `${who} took 2 ${a} cards.`
+        : `${who} took ${a ?? b} and ${a !== null && b !== null ? b : 'a Deck card'}.`,
+
+  // Camera views & controls
+  views: {
+    full: 'Full Map',
+    west: 'West',
+    central: 'Central',
+    east: 'East',
+    top: 'Top-Down',
+  } satisfies Record<ViewId, string>,
+  shortViews: {
+    full: 'All',
+    west: 'W',
+    central: 'Mid',
+    east: 'E',
+    top: 'Top',
+  } satisfies Record<ViewId, string>,
+  viewTitle: (name: string, key: string) => `${name} view (press ${key})`,
+  soundName: 'Sound',
+  musicName: 'Music',
+  bigLabels: 'All City names',
+  board3d: '3D board',
+  stats: (fps: number, calls: number) => `${fps} FPS / ${calls} CALLS`,
+
+  // End screen
+  endingSkip: 'Skip',
+  endingIntro: 'The last train is in',
+  endingRoutes: 'Route points',
+  endingTickets: (who: string) => `${who}: Destination tickets`,
+  endingTicketDone: (points: number) => `+${points}`,
+  endingTicketFailed: (points: number) => `−${points}`,
+  endingLine: (who: string[], length: number) => `Longest line: ${who.join(' and ')}, ${length}`,
+  endingBonus: (points: number) => `+${points}`,
+  endingWinner: (name: string) => `${name} wins!`,
+  endingWinnerYou: 'You win!',
+  endingWinnerScore: (total: number) => `with ${plural(total, 'point', 'points')}`,
+  endingNoTickets: 'None',
+  factLongestRoute: 'Longest single Route',
+  factMostRoutes: 'Most Routes',
+  factTicket: 'Biggest Destination ticket',
+  factTurns: 'Turns played',
+  factBy: (who: string, what: string) => `${who}, ${what}`,
+  factRoutes: (n: number) => plural(n, 'Route', 'Routes'),
+  sharedWin: (names: string[]) => `Shared win: ${names.join(' and ')}`,
+  colRank: 'Rank',
+  colRoutes: 'Routes',
+  colTicketPoints: 'Destination tickets',
+  colLongest: 'Longest line',
+  colTotal: 'Total',
+  showBoard: 'Look at the board',
+  showScores: 'Show final scores',
+  playAgain: 'Play again',
+  friendWantsAgain: 'A friend wants another Game!',
+  backToLobby: 'Back to Lobby',
+
+  playerColors: {
+    '#0a7d7a': 'Teal',
+    '#ff8fc4': 'Pink',
+    '#8b5a2b': 'Copper',
+    '#8cc63f': 'Lime',
+    '#2e3856': 'Navy',
+  } as Record<string, string>,
+
+  cards: {
+    red: 'red', orange: 'orange', yellow: 'yellow', green: 'green', blue: 'blue',
+    purple: 'purple', black: 'black', white: 'white', wild: 'Wild',
+  } satisfies Record<Card, string>,
+  routeColors: {
+    red: 'red', orange: 'orange', yellow: 'yellow', green: 'green', blue: 'blue',
+    purple: 'purple', black: 'black', white: 'white', grey: 'Grey',
+  } satisfies Record<RouteColor, string>,
+
+  /** A plain message for each Rule error. The type makes a missing code a compile error. */
+  ruleErrors: {
+    unknownPlayer: 'That Player is not in this Game.',
+    gameEnded: 'The Game is over.',
+    invalidAction: 'The Game did not understand that. Try again.',
+    notYourTurn: 'It is not your Turn.',
+    wrongPhase: 'First, every Player chooses their starting Destination tickets.',
+    ticketsPending: 'Choose which Destination tickets to keep first.',
+    noPendingTickets: 'You have no drawn Destination tickets to keep.',
+    ticketNotPending: 'You can only keep the Destination tickets you just drew.',
+    duplicateTicket: 'You chose the same Destination ticket twice.',
+    tooFewTicketsKept: 'Keep more Destination tickets. The number under the tickets is the minimum.',
+    noTicketsLeft: 'The Destination ticket pile is empty.',
+    drawInProgress: 'Take your second Train card first.',
+    deckEmpty: 'The Deck and the discard pile are empty. Take a card from the Market.',
+    noSuchMarketCard: 'That Market card is not there any more.',
+    wildAsSecondCard: 'A Wild card from the Market cannot be your second card.',
+    noSuchRoute: 'That Route is not on the Map.',
+    routeAlreadyClaimed: 'Somebody already claimed that Route.',
+    doubleRouteOwned: 'You already hold the other Route of this pair.',
+    doubleRouteClosed: 'This Route closed when the Route next to it was claimed. With 2 or 3 Players, only one Route of a pair is open.',
+    notEnoughTrainPieces: 'You do not have enough Train pieces left for this Route.',
+    invalidCards: 'Those cards are not a valid payment.',
+    wrongCardCount: 'You do not hold enough matching Train cards for this Route.',
+    wrongCardColor: 'Those Train cards do not match the colour of this Route.',
+    cardsNotInHand: 'You do not hold those Train cards.',
+  } satisfies Record<RuleErrorCode, string>,
+};
+
+export type Messages = typeof en;
+
+/** The table in use. One language for now. */
+export const t: Messages = en;

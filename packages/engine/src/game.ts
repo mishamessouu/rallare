@@ -2,9 +2,11 @@
 // the engine is implementation. Callers and tests use only these.
 import { drawDeck, drawMarket } from './actions/draw.js';
 import { claimRoute } from './actions/claim.js';
-import { drawTickets, keepTickets } from './actions/tickets.js';
+import { drawTickets, keepTickets, ticketChoices } from './actions/tickets.js';
 import { fail } from './actions/handler.js';
+import { claimChoices } from './claim-check.js';
 import { setupGame } from './setup.js';
+import { finalScores } from './score.js';
 import { playerView } from './view.js';
 import type { Action, ApplyResult, FinalScore, GameConfig, GameState, PlayerId, PlayerView } from './types.js';
 
@@ -19,11 +21,13 @@ export function setup(config: GameConfig): GameState {
 /**
  * Apply one Player's Action. Never mutates `state`. Returns the new Game
  * state and the Game events, or an error that says why the Action is illegal.
+ * A malformed Action gets `invalidAction`; it never throws.
  */
 export function apply(state: GameState, player: PlayerId, action: Action): ApplyResult {
   const index = state.players.findIndex(p => p.id === player);
   if (index < 0) return fail('unknownPlayer', `no such Player: ${player}`);
   if (state.phase === 'ended') return fail('gameEnded', 'the Game has ended');
+  if (!isAction(action)) return fail('invalidAction', 'this is not an Action');
   // While Players choose their starting Destination tickets, everyone acts
   // at once, and keeping tickets is the only legal Action.
   if (state.phase === 'choosingTickets') {
@@ -34,7 +38,8 @@ export function apply(state: GameState, player: PlayerId, action: Action): Apply
     return fail('notYourTurn', `not your Turn: it is ${state.players[state.current]?.id}'s Turn`);
   } else if (state.players[index]!.pendingTickets.length > 0 && action.type !== 'keepTickets') {
     // A Player who drew Destination tickets must keep some before anything else.
-    return fail('ticketsPending', 'keep Destination tickets first');  } else if (state.drawsThisTurn > 0 && action.type !== 'drawMarket' && action.type !== 'drawDeck') {
+    return fail('ticketsPending', 'keep Destination tickets first');
+  } else if (state.drawsThisTurn > 0 && action.type !== 'drawMarket' && action.type !== 'drawDeck') {
     // A Player who took one Train card must take the second before anything else.
     return fail('drawInProgress', 'draw a second Train card first');
   }
@@ -44,6 +49,20 @@ export function apply(state: GameState, player: PlayerId, action: Action): Apply
     case 'claimRoute': return claimRoute(state, index, action);
     case 'drawTickets': return drawTickets(state, index, action);
     case 'keepTickets': return keepTickets(state, index, action);
+    default: return action satisfies never;
+  }
+}
+
+/** Actions arrive as JSON from the network, so check the shape. The cards of a Claim have their own check. */
+function isAction(value: unknown): value is Action {
+  if (typeof value !== 'object' || value === null) return false;
+  const action = value as Record<string, unknown>;
+  switch (action.type) {
+    case 'drawDeck': case 'drawTickets': return true;
+    case 'drawMarket': return typeof action.index === 'number';
+    case 'claimRoute': return typeof action.routeId === 'string';
+    case 'keepTickets': return Array.isArray(action.ticketIds) && action.ticketIds.every(id => typeof id === 'string');
+    default: return false;
   }
 }
 
@@ -56,12 +75,27 @@ export function view(state: GameState, player: PlayerId): PlayerView {
   return playerView(state, player);
 }
 
-/** Every legal Action for this Player right now. Issue #10. */
-export function legalActions(_state: GameState, _player: PlayerId): Action[] {
-  throw new Error('not built yet: legalActions (issue #10)');
+/** Every legal Action for this Player, once per payment or subset of Destination tickets. */
+export function legalActions(state: GameState, player: PlayerId): Action[] {
+  const me = state.players.find(candidate => candidate.id === player);
+  if (!me || state.phase === 'ended') return [];
+  if (state.phase !== 'choosingTickets' && me !== state.players[state.current]) return [];
+  if (state.phase === 'choosingTickets' || me.pendingTickets.length) return ticketChoices(state, me.pendingTickets);
+  const actions: Action[] = [];
+  if (state.deck.length || state.discard.length) actions.push({ type: 'drawDeck' });
+  state.market.forEach((card, index) => {
+    if (card !== 'wild' || state.drawsThisTurn === 0) actions.push({ type: 'drawMarket', index });
+  });
+  if (state.drawsThisTurn > 0) return actions;
+  if (state.ticketPile.length) actions.push({ type: 'drawTickets' });
+  return [...actions, ...claimChoices(state, me)];
 }
 
-/** The Final scores. Issue #6. */
-export function score(_state: GameState): FinalScore[] {
-  throw new Error('not built yet: score (issue #6)');
+/**
+ * The Final score of every Player, in seat order, with each Player's rank.
+ * Meant for an ended Game; on an earlier state it scores the Game as it
+ * stands. Never mutates `state`.
+ */
+export function score(state: GameState): FinalScore[] {
+  return finalScores(state);
 }

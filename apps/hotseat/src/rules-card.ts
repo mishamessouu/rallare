@@ -1,0 +1,44 @@
+// The Rules card: every rule on one screen, over any page. Its words come from
+// the Message table and its numbers from the rules config (issue #41).
+import { DEFAULT_RULES, type RulesConfig } from '@rallare/engine';
+import { escapeXml as esc } from '@rallare/maps';
+import { HELP, POINTS_TABLE, pointsRows, rulesCard, rulesNumbers } from '../../client/src/words.js';
+
+const ID = 'rules-card';
+
+export function rulesCardHtml(rules: RulesConfig = DEFAULT_RULES): string {
+  const card = rulesCard(rulesNumbers(rules));
+  const rows = pointsRows(rules);
+  const table = `<table class="points-table"><tr><th>${esc(POINTS_TABLE.length)}</th>${rows.map((r) => `<td>${r.length}</td>`).join('')}</tr>
+    <tr><th>${esc(POINTS_TABLE.points)}</th>${rows.map((r) => `<td>${r.points}</td>`).join('')}</tr></table>`;
+  const sections = card.sections.map((s) => `<section><h3>${esc(s.head)}</h3><ul>${s.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>${s.pointsTable ? table : ''}</section>`).join('');
+  return `<div class="rules-card" role="dialog" aria-modal="true" aria-labelledby="${ID}-title">
+    <div class="rules-card-head"><h2 id="${ID}-title">${esc(card.title)}</h2><button data-rules-close>${esc(HELP.close)}</button></div>
+    <div class="rules-card-body">${sections}</div>
+  </div>`;
+}
+
+/** Open the Rules card from any element with `data-rules-card`. Close it with its button, a click outside, or Escape. */
+export function installRulesCard(rules: RulesConfig = DEFAULT_RULES): void {
+  const close = () => document.getElementById(ID)?.remove();
+  document.addEventListener('click', (e) => {
+    const target = e.target as Element;
+    if (target.closest('[data-rules-card]')) {
+      if (document.getElementById(ID)) return;
+      const overlay = document.createElement('div');
+      overlay.id = ID;
+      overlay.className = 'rules-card-overlay';
+      overlay.innerHTML = rulesCardHtml(rules);
+      document.body.append(overlay);
+      overlay.querySelector<HTMLButtonElement>('[data-rules-close]')?.focus();
+      return;
+    }
+    if (target.closest('[data-rules-close]') || target.id === ID) close();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+}
+
+/** The Rules card button for a game page header. */
+export function helpLinks(): string {
+  return `<span class="help-links"><button data-rules-card>${esc(HELP.rulesCard)}</button></span>`;
+}

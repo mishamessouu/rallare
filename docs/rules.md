@@ -9,7 +9,7 @@ first, learn what is fun, and add our own twists later. Numbers marked
 - Two to four players. Each player gets **45 train pieces** *(tunable)*.
 - The deck has **12 train cards of each of 8 colours** (red, orange, yellow,
   green, blue, purple, black, white) and **14 wild cards** *(tunable)*.
-  Shuffle it with the game's seed.
+  Shuffle it with the Game's secret Seed.
 - Deal **4 train cards** to each player.
 - Turn **5 cards** face up to make the market.
 - Deal **3 destination tickets** to each player. Each player keeps at least
@@ -103,6 +103,14 @@ The engine needs an answer for each of these. We picked the smallest safe one.
   cards paid for the next claimed route. If it shows 3 or more wild cards
   that could not be avoided before, it resets as soon as the paid cards
   make a market with fewer wild cards possible.
+- **No routes, no bonus:** if no player holds a route at the end, nobody
+  gets the longest line bonus.
+- **Nothing you can do:** if at the start of your turn you cannot draw a
+  card, draw tickets, or claim any route, your turn is skipped. In the final
+  round, a skipped turn is your last turn. If no player can do anything,
+  the game ends at once and scoring happens. This rule came with rules
+  version 2. Game records of version 1 still replay; see
+  `packages/engine/src/rules.ts`.
 - **The final round starts once.** A second player who runs low in the final
   round does not start it again.
 

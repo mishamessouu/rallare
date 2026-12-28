@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { setup, view } from '../src/index.js';
-import type { GameConfig, GameMap, GameState } from '../src/index.js';
+import { apply, score, setup, view } from '../src/index.js';
+import type { GameConfig, GameMap, GameState, Seed } from '../src/index.js';
+import { player, testState } from './fixtures.js';
 
 // An invented Map with enough Destination tickets for four Players.
 const testMap: GameMap = {
@@ -14,7 +15,7 @@ const testMap: GameMap = {
   tickets: Array.from({ length: 15 }, (_, i) => ({ id: `ticket-${i}`, a: 'A', b: 'B', points: 4 })),
 };
 
-const config = (seed: number, players: number): GameConfig => ({
+const config = (seed: Seed, players: number): GameConfig => ({
   seed,
   map: testMap,
   seats: Array.from({ length: players }, (_, i) => ({ id: `p${i + 1}`, name: `Player ${i + 1}`, color: '#123456' })),
@@ -69,9 +70,44 @@ describe('view', () => {
     expect(v.finalTurnsLeft).toBeNull();
   });
 
+  it('shows the Longest line of every Player, as the Final score counts it', () => {
+    const state = testState({ claims: { AB: 'p1', BC: 'p1', DE: 'p2' } });
+    for (const id of ['p1', 'p2']) expect(view(state, id).longestLines).toEqual({ p1: 5, p2: 5 });
+    expect(score(state).map(s => s.longestLine)).toEqual([5, 5]);
+  });
+
+  it("shows a Player only their own completed Destination tickets", () => {
+    const state = testState({
+      claims: { AB: 'p1', BC: 'p1', DE: 'p2' },
+      players: [player('p1', { tickets: ['t-AC', 't-AE'] }), player('p2', { tickets: ['t-AB', 't-CE'] })],
+    });
+    expect(view(state, 'p1').ticketsCompleted).toEqual(['t-AC']);
+    expect(view(state, 'p2').ticketsCompleted).toEqual([]);
+    expect(JSON.stringify(view(state, 'p2'))).not.toContain('t-AC');
+  });
+
+  it('says how many pending Destination tickets must be kept', () => {
+    const start = setup(config(7, 2));
+    expect(view(start, 'p1').keepAtLeast).toBe(2);
+    const pending = (pendingTickets: string[]) => testState({ players: [player('p1', { pendingTickets }), player('p2')] });
+    expect(view(pending(['t-AC', 't-AE']), 'p1').keepAtLeast).toBe(1);
+    expect(view(pending(['t-AC', 't-AE']), 'p2').keepAtLeast).toBe(0);
+    expect(view(pending([]), 'p1').keepAtLeast).toBe(0);
+  });
+
+  it('shows every Player how many Train cards the current Player has drawn this Turn', () => {
+    const state = testState();
+    expect(view(state, 'p1').drawsThisTurn).toBe(0);
+    const drawn = apply(state, 'p1', { type: 'drawDeck' });
+    if (!drawn.ok) throw new Error(drawn.error.message);
+    expect(view(drawn.state, 'p1').drawsThisTurn).toBe(1);
+    expect(view(drawn.state, 'p2').drawsThisTurn).toBe(1);
+  });
+
   it("never leaks another Player's hand or tickets, the Deck order, or the random generator state", () => {
     for (let seed = 0; seed < 100; seed++) {
-      const state = setup(config(seed, 2 + (seed % 3)));
+      const long = seed.toString(16).padStart(32, '5eed');
+      const state = setup(config(seed % 2 ? seed : long, 2 + (seed % 3)));
       for (const me of state.players) {
         const json = JSON.stringify(view(state, me.id));
         for (const other of state.players.filter(p => p.id !== me.id)) {
@@ -80,7 +116,8 @@ describe('view', () => {
         for (const id of state.ticketPile) expect(json).not.toContain(`"${id}"`);
         // The Market shows 5 cards, so no run of 6 Deck cards may appear.
         for (const run of deckRuns(state, 6)) expect(json).not.toContain(run);
-        expect(json).not.toContain(String(state.rng));
+        for (const word of [state.rng].flat()) expect(json).not.toContain(String(word));
+        expect(json).not.toContain(long);
         const hidden = keyPaths(JSON.parse(json)).filter(path =>
           /(^|\.)(rng|deck|discard|ticketPile)$/.test(path) || (/(^|\.)(hand|tickets|pendingTickets)$/.test(path) && !path.startsWith('me.')));
         expect(hidden).toEqual([]);

@@ -1,64 +1,62 @@
-// The Worker in front of the Rooms: the HTTP routes in PROTOCOL.md. Each Room
-// is one RoomObject, found by its Room code.
-
-import { NO_SUCH_ROOM, errorResponse } from './http.js';
-import type { Env } from './room-object.js';
+// The Worker in front of the Rooms: the two HTTP routes in PROTOCOL.md. Each
+// Room is one RoomObject, found by its Room code. Cloudflare serves the files
+// of the built client without this Worker, which gets only what is no file.
+import type { HttpError } from './protocol.js';
 import { newRoomCode, parseRoomCode } from './room-code.js';
+import { goneResponse, type Env } from './room-object.js';
 
 export { RoomObject } from './room-object.js';
 
 const CREATE_TRIES = 5;
-/** Captures any path segment as the code; parseRoomCode is the one check of its format. */
-const ROOM_PATH = /^\/rooms\/(?<code>[^/]+)(?<connection>\/connection)?$/;
-
-const CORS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-  'Access-Control-Max-Age': '86400',
-};
+const BODY_MAX = 1024;
 
 export default {
   async fetch(request, env): Promise<Response> {
-    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-    let response: Response;
     try {
-      response = await route(request, env);
+      return await route(request, env);
     } catch (e) {
-      // A Durable Object call failed, for example in storage. Answer in JSON, with CORS, like every other error.
       console.error('Worker error', e);
-      response = errorResponse(500, 'Something went wrong in the server. Try again.');
+      return refuse(500, 'serverError');
     }
-    // A 101 WebSocket response cannot take new headers, and CORS does not apply to it.
-    if (response.status === 101) return response;
-    const withCors = new Response(response.body, response);
-    for (const [name, value] of Object.entries(CORS)) withCors.headers.set(name, value);
-    return withCors;
   },
 } satisfies ExportedHandler<Env>;
 
 async function route(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
-  if (pathname === '/rooms') {
-    return request.method === 'POST' ? createRoom(env) : notAllowed();
+  const address = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+
+  if (pathname === '/rooms' && request.method === 'POST') {
+    if (!(await env.CREATE_LIMIT.limit({ key: address })).success) return refuse(429, 'busy');
+    return createRoom(await nameIn(request), env);
   }
-  const groups = ROOM_PATH.exec(pathname)?.groups;
-  const code = groups?.code === undefined ? null : parseRoomCode(groups.code);
-  if (code === null) return notFound();
-  if (request.method !== 'GET') return notAllowed();
-  const room = env.ROOMS.getByName(code);
-  if (groups?.connection !== undefined) return room.fetch(request);
-  const status = await room.status();
-  return status === null ? errorResponse(404, NO_SUCH_ROOM) : Response.json({ code, status });
+
+  if (!pathname.startsWith('/rooms')) {
+    // A page address gets the one page. A missing file is a 404, so no browser keeps the page in its place.
+    return /\.\w+$/.test(pathname) ? new Response('Not found', { status: 404 }) : env.ASSETS.fetch(new URL('/', request.url));
+  }
+
+  const code = /^\/rooms\/([^/]+)\/connection$/.exec(pathname)?.[1];
+  if (code === undefined || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return refuse(404, 'notFound');
+  if (!(await env.CONNECT_LIMIT.limit({ key: address })).success) return refuse(429, 'busy');
+  const roomCode = parseRoomCode(code);
+  return roomCode ? env.ROOMS.getByName(roomCode).fetch(request) : goneResponse();
 }
 
-async function createRoom(env: Env): Promise<Response> {
+async function createRoom(name: string, env: Env): Promise<Response> {
   for (let i = 0; i < CREATE_TRIES; i++) {
     const code = newRoomCode();
-    if (await env.ROOMS.getByName(code).create(code)) return Response.json({ code }, { status: 201 });
+    const created = await env.ROOMS.getByName(code).create(code, name);
+    if (created === 'badName') return refuse(400, 'badName');
+    if (created !== 'taken') return Response.json(created, { status: 201, headers: { 'Cache-Control': 'no-store' } });
   }
-  return errorResponse(503, 'Could not find a free Room code. Try again.');
+  return refuse(503, 'busy');
 }
 
-const notFound = () => errorResponse(404, 'Not found.');
-const notAllowed = () => errorResponse(405, 'Method not allowed.');
+/** The name in the body, or '' (which is a bad name) when there is none. */
+async function nameIn(request: Request): Promise<string> {
+  if (!(Number(request.headers.get('Content-Length') ?? Infinity) <= BODY_MAX)) return '';
+  const body = await request.json().catch(() => null) as { name?: unknown } | null;
+  return typeof body?.name === 'string' ? body.name : '';
+}
+
+const refuse = (status: number, error: HttpError['error']) => Response.json({ error } satisfies HttpError, { status });

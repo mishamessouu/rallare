@@ -1,10 +1,28 @@
+// The whole game on Cloudflare: the built client as static files, and one
+// Durable Object for each Room. `npm run deploy` from the repo root.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "rallare-server",
+  "name": "rallare",
   "main": "src/worker.ts",
   "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Files cost no Worker request. The Worker gets /rooms, and every address
+  // that is no file: a Room page, or a file that is gone after a deploy.
+  "assets": {
+    "directory": "../client/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "run_worker_first": ["/rooms", "/rooms/*"]
+  },
   "durable_objects": {
     "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
+  // For each address, in each Cloudflare location: 20 new Rooms and 120 new Connections a minute.
+  "ratelimits": [
+    { "name": "CREATE_LIMIT", "namespace_id": "4201", "simple": { "limit": 20, "period": 60 } },
+    { "name": "CONNECT_LIMIT", "namespace_id": "4202", "simple": { "limit": 120, "period": 60 } }
+  ],
+  "observability": { "enabled": true }
 }

@@ -137,7 +137,7 @@ describe('drawing from the Market', () => {
     ]);
   });
 
-  it('resets the Market again when the new one also shows 3 Wild cards', () => {
+  it('resets the Market again when the new one also shows 3 Wild cards, and says so once', () => {
     const start = testState({
       market: ['wild', 'wild', 'red', 'blue', 'green'],
       deck: ['wild', 'wild', 'wild', 'wild', 'orange', 'orange', ...cards(10, 'purple')],
@@ -145,7 +145,7 @@ describe('drawing from the Market', () => {
     });
     const { state, events } = ok(start, 'p1', market(2));
     expect(state.market).toEqual(cards(5, 'purple'));
-    expect(events.filter(e => e.type === 'marketReset')).toHaveLength(2);
+    expect(events.filter(e => e.type === 'marketReset')).toHaveLength(1);
   });
 
   it('refills the Market from the shuffled discard pile when the Deck is empty', () => {

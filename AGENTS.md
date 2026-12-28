@@ -52,7 +52,8 @@ Multi-context: Rules, Rooms, Board. See `docs/agents/domain.md`.
 
 - **Speak the context's language.** Types, functions, files, tests, and
   issue titles use the glossary words of the context they live in. Never a
-  word from its `_Avoid_` list.
+  word from its `_Avoid_` list. Names in code may use the short forms Card and
+  Ticket. Nobody renames a shared type inside an issue's pull request.
 - **Contexts meet only at the seams** in `GLOSSARY-MAP.md`. Rooms calls the
   Rules interface. Board renders a Player view and sends Actions. Nothing
   else crosses.
@@ -65,7 +66,11 @@ Multi-context: Rules, Rooms, Board. See `docs/agents/domain.md`.
   rest. The Rules interface is `setup`, `apply`, `view`, `legalActions`, and
   `score`. Per-Action files inside the engine are implementation.
 - **Test through the interface.** Tests call the same interface that callers
-  use. A test that reaches past it means the module has the wrong shape.
+  use. A test that reaches past it means the module has the wrong shape. A pure
+  helper with its own contract, such as the random generator, may have its own
+  test.
+- **Every rule has a test.** A rule change without a test does not merge. Rooms
+  and Board never copy a rule.
 - **Maps are data.** A Map is a JSON file that the Map validator accepts. No
   Map-specific code.
 - **Our own game** (ADR-0003). Nothing from any existing commercial board
@@ -104,9 +109,10 @@ Multi-context: Rules, Rooms, Board. See `docs/agents/domain.md`.
 |------|------|
 | `GLOSSARY-MAP.md` | The three contexts and their seams |
 | `packages/engine` | Rules context: the pure engine, and its `GLOSSARY.md` |
-| `packages/maps` | Rules context: Map data and the Map validator (to be made) |
+| `packages/maps` | Rules context: Map data and the Map validator. Design notes and balance numbers in its `DESIGN.md` |
 | `apps/server` | Rooms context: the Room server on Cloudflare (see `apps/server/PROTOCOL.md`), and its `GLOSSARY.md` |
-| `apps/client` | Board context: the 3D Claytable client, and its `GLOSSARY.md` |
+| `apps/client` | Board context: the front page, Lobby, 3D table, Tutorial and end screen, and its `GLOSSARY.md`. `sandbox.html` shows the real table on a local Game, with no server (development only) |
+| `art` | The Blender scripts that make every 3D model. Read `art/README.md` first |
 | `docs/adr/` | Decisions that are hard to reverse, one short file each |
 | `docs/rules.md` | The rules of v1 in our own words |
 | `docs/architecture.md` | How the contexts fit together at runtime |

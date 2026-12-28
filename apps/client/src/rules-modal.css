@@ -1,0 +1,41 @@
+/* The Rules card. */
+.rules-back { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; display: grid; place-items: center; padding: 16px; background: #2e180d99; animation: rules-in 0.18s ease-out; }
+.rules-modal.rules-sheet {
+  box-sizing: border-box; width: min(920px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 20px 28px 24px; border-radius: 26px;
+  background: #fff6df; color: #2f3b36; font-size: 15px; line-height: 1.4; box-shadow: 0 6px 0 #c8a26f, 0 26px 60px #1c0d0580;
+}
+.rules-sheet h2, .rules-sheet h3, .rules-sheet p, .rules-sheet ul { margin: 0; padding: 0; }
+.rules-sheet h2 { font: inherit; font-size: 26px; font-weight: 800; letter-spacing: -0.4px; text-transform: none; color: inherit; }
+.rules-sheet h3 { font: inherit; font-size: 17px; font-weight: 800; margin: 12px 0 6px; text-transform: none; letter-spacing: 0; color: #a13c28; }
+.rules-sheet p, .rules-sheet li { text-wrap: pretty; }
+.rules-goal { font-size: 16.5px; font-weight: 600; margin-top: 4px !important; }
+.rules-turn { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.rules-turn li { background: #f8e8c6; border-radius: 18px; padding: 8px 14px 12px; }
+.rules-turn svg { display: block; height: 46px; margin: 0 auto 2px; }
+.rules-turn strong { font-size: 16px; }
+.rules-sheet .rules-points { width: 100%; max-width: none; margin: 0; border-collapse: separate; border-spacing: 0; background: none; border-radius: 0; font-size: 15px; table-layout: fixed; }
+.rules-sheet .rules-points th, .rules-sheet .rules-points td { border: 0; background: none; padding: 3px 6px; text-align: center; color: inherit; font-size: inherit; vertical-align: bottom; }
+.rules-sheet .rules-points th { text-align: left; font-weight: 700; width: 108px; padding-left: 0; }
+.rules-points span { display: flex; justify-content: center; gap: 2px; margin-bottom: 3px; }
+.rules-points i { width: 11px; height: 9px; border-radius: 3px; background: #0f9d9a; box-shadow: inset 0 -2px #0a6d6b; }
+.rules-points strong { font-size: 21px; font-weight: 800; }
+.rules-more { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+.rules-sheet .rules-more ul { list-style: none; display: grid; gap: 6px; }
+.rules-more li { padding-left: 16px; position: relative; }
+.rules-more li::before { content: ''; position: absolute; left: 0; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: #d5533a; }
+.rules-sheet footer { position: sticky; bottom: -24px; display: flex; align-items: center; justify-content: flex-end; gap: 22px; margin: 4px -28px -24px; padding: 10px 28px 18px; background: linear-gradient(#fff6df00, #fff6df 22%); }
+.rules-sheet footer a { color: #1f6d66; font-size: 16px; font-weight: 800; text-underline-offset: 4px; }
+.rules-sheet footer .clay-button { font-size: 17px; padding: 12px 26px 16px; }
+@keyframes rules-in { from { opacity: 0; } }
+@media (max-width: 640px) {
+  .rules-modal.rules-sheet { padding: 18px 16px; }
+  .rules-turn, .rules-more { grid-template-columns: 1fr; gap: 8px; }
+  .rules-more { gap: 0; }
+  .rules-turn li { display: grid; grid-template-columns: 74px 1fr; column-gap: 12px; padding: 10px 12px; }
+  .rules-turn svg { grid-row: 1 / 3; width: 74px; height: auto; margin: 0; align-self: center; }
+  .rules-sheet .rules-points th { width: 58px; font-size: 13px; }
+  .rules-sheet .rules-points th, .rules-sheet .rules-points td { padding: 3px 2px; }
+  .rules-points span { display: none; }
+  .rules-sheet footer { bottom: -18px; margin: 12px -16px -18px; padding: 10px 16px 16px; justify-content: space-between; }
+}
+@media (prefers-reduced-motion: reduce) { .rules-back { animation: none; } }
