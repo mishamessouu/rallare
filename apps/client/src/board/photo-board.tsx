@@ -16,7 +16,8 @@ import { fromPhoto, onPhoto, PHOTO } from './photo-camera.js';
 import { canvasOf, files, haveSmallPhoto, loadFiles } from './photo-files.js';
 import { around, chimneyOf, Drift, drawPath, drawWaiting, Falling, Puffs, Trip, type Moment } from './photo-life.js';
 import { PhotoPainter, type Box, type PhotoState } from './photo-paint.js';
-import { drift, fitView, keepOnMap, mixViews, sameView, zoomAt, type PhotoView } from './photo-view.js';
+import { PhotoTiles } from './photo-tiles.js';
+import { drift, fitView, keepOnMap, mixViews, sameView, viewOf, zoomAt, type PhotoView } from './photo-view.js';
 import type { StageProps } from './Stage.js';
 import { slotAt } from './tracks.js';
 import type { ViewId } from './views.js';
@@ -25,19 +26,22 @@ import type { ViewId } from './views.js';
 const GLIDE_MS = 620;
 /** How soon the picture catches up with a wheel or a push, in milliseconds. */
 const SOFT_MS = 75;
-/** Boats, smoke and the slow look over the front page move this often, a light along a Ticket path and a waiting train this often. */
+/** Boats and smoke move this often, a light along a Ticket path and a waiting train this often. */
 const AMBIENT_FPS = 12;
 const LIGHT_FPS = 20;
+/** The front page moves this often while a train runs there, and half as often at other times. */
+const LOOK_FPS = 30;
 const NUDGE_MS = 380;
-/** More pixels than this cost more than they show. */
-const MOST_PIXELS = 3_200_000;
-const FILL = { position: 'absolute', inset: 0, overflow: 'hidden', background: '#3a2418' } as const;
+/** How long the Map takes to appear, in milliseconds. */
+const APPEAR_MS = 500;
+const FILL = { position: 'absolute', inset: 0, overflow: 'hidden' } as const;
 
 const lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const calm = () => lessMotion.matches;
 
 /** The view a table opens with. On a tall phone the whole Map would be tiny: open closer, and let the Player move it. */
-function openingView(props: { attract?: boolean; viewId: ViewId; resetKey: number; freeRect: () => Rect }, width: number, height: number): PhotoView {
+function openingView(props: { attract?: boolean; viewId: ViewId; resetKey: number; freeRect: () => Rect; place?: BoardProps['place'] }, width: number, height: number): PhotoView {
+  if (props.place?.current) return viewOf(props.place.current);
   const free = props.freeRect();
   if (props.attract) return drift(calm() ? 0 : performance.now() / 1000, free);
   const fit = fitView(props.viewId, width, height, free);
@@ -61,7 +65,15 @@ export function SmallPhoto(props: StageProps) {
   );
 }
 
-export function PhotoBoard(props: StageProps) {
+/** What Stage.tsx says when this board takes over from the 3D board. */
+interface TakeOver {
+  /** Where the Player had moved the Map, or null. */
+  place?: BoardProps['place'];
+  /** Everything on screen is painted. */
+  onStanding?: () => void;
+}
+
+export function PhotoBoard(props: StageProps & TakeOver) {
   const root = useRef<HTMLDivElement | null>(null);
   const table = useRef<PhotoTable | null>(null);
   const latest = useRef(props);
@@ -80,7 +92,7 @@ export function PhotoBoard(props: StageProps) {
   const [sizes, setSizes] = useState(0);
   useEffect(() => {
     // It can still answer once after the Board is gone.
-    const watch = new ResizeObserver(() => { if (table.current?.resized()) setSizes((n) => n + 1); });
+    const watch = new ResizeObserver((changes) => { if (table.current?.resized(changes)) setSizes((n) => n + 1); });
     for (const el of [root.current!, ...latest.current.labels.current?.values() ?? []]) watch.observe(el);
     return () => watch.disconnect();
   }, []);
@@ -89,77 +101,81 @@ export function PhotoBoard(props: StageProps) {
   return <div ref={root} className="photo-board" data-board-kind="photo" style={{ ...FILL, touchAction: 'none', cursor: props.attract ? undefined : 'grab' }} />;
 }
 
-/** Everything behind the component: the layers, the view, the pointer and the clock. */
+/** Everything behind the component: the world, the view, the pointer and the clock. */
 class PhotoTable {
   private readonly layout = layOut(US_MAP);
   private readonly painter = new PhotoPainter(this.layout);
   private readonly puffs = new Puffs();
   private readonly falling = new Falling(this.painter, this.puffs, (route) => this.whole(route));
   private readonly trip = new Trip(this.painter, this.puffs);
-  /** Holds the layers, so the whole Table can shake. */
-  private readonly inner = document.createElement('div');
-  private readonly still = canvasOf(1, 1);
-  private readonly live = canvasOf(1, 1);
+  /** Holds everything that lies on the Map. A drag or a zoom changes its transform and nothing else. */
+  private readonly world = document.createElement('div');
+  private readonly tiles: PhotoTiles;
   private readonly drifters: Drift;
+  private readonly live = canvasOf(1, 1);
   private readonly undo: (() => void)[] = [];
 
+  /** The place of the board in the window, and its size. */
+  private left = 0;
+  private top = 0;
   private width = 1;
   private height = 1;
-  private dpr = 1;
   private view: PhotoView = { x: 0, y: 0, scale: 0.5 };
   /** Where the view is going, softly. */
   private goal: PhotoView = this.view;
   private glide: { from: PhotoView; to: PhotoView; started: number } | null = null;
   private wholeView: PhotoView = this.view;
   private free: Rect = { left: 0, top: 0, right: 1, bottom: 1 };
+  /** Where the corner of the Photo is on screen, in whole pixels of the screen. */
+  private corner = { x: 0, y: 0 };
   private hover: RouteId | null = null;
-  /** The hand has moved the Map since the last frame. */
-  private carried = false;
   private fingers = new Map<number, { x: number; y: number }>();
 
   private dirty = true;
-  /** What the still layer shows. */
+  /** What the tiles show. */
   private state!: PhotoState;
-  /** False when the still layer was painted for a moving Map. */
-  private sharp = false;
   private frame = 0;
   private timer = 0;
   private before = 0;
-  /** The next frame must come as soon as it can. */
-  private busy = false;
   private nudgedAt = -Infinity;
   private smokedAt = 0;
   private driftedAt = 0;
   private liveBox: Box | null = null;
   private liveAt = 0;
-  private placedAt = -Infinity;
   /** The labels must find new places. */
   private crowded = true;
-  private readonly places = new Map<string, { dx: number; dy: number; hidden: boolean }>();
-  private drawn = 0;
-  private readonly pace = { slow: 0, fast: 0, count: 0, last: 0 };
-  /** False on a computer that is too slow for decoration. */
-  private lively = true;
+  private readonly labelSizes = new Map<Element, { w: number; h: number }>();
+  private readonly places = new Map<string, { dx: number; dy: number; hidden: boolean; at: string }>();
+  /** Labels of Cities outside the screen. They show only while the Map moves, when their City may come in. */
+  private outside: HTMLElement[] = [];
+  /** The view and the corner when every label was put at its Station. */
+  private labelled = { scale: 0, x: 0, y: 0 };
+  private readonly count = { frames: 0, since: 0 };
+  private standing = false;
+  /** The page shows before the Photo has arrived. */
+  private readonly late = files.photo.length === 0;
   private gone = false;
 
-  constructor(private readonly root: HTMLElement, private props: StageProps, onBroken: (error: unknown) => void) {
-    this.inner.style.cssText = 'position:absolute;inset:0';
-    this.still.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
-    this.live.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;display:none';
-    root.append(this.inner);
-    this.inner.append(this.still);
-    this.drifters = new Drift(this.inner);
-    this.inner.append(this.live);
+  constructor(private readonly root: HTMLElement, private props: StageProps & TakeOver, onBroken: (error: unknown) => void) {
+    this.world.style.cssText = 'position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform';
+    this.live.style.cssText = 'position:absolute;pointer-events:none;display:none';
+    root.append(this.world);
+    this.tiles = new PhotoTiles(this.world, this.painter);
+    this.drifters = new Drift(this.world);
+    this.world.append(this.live);
 
     this.falling.claim(props.claims, performance.now(), true);
     this.measure();
     this.view = this.goal = openingView(props, this.width, this.height);
 
-    const loading = loadFiles(() => this.change());
+    const loading = loadFiles(() => { this.tiles.spoil(); this.change(); });
     this.undo.push(loading.stop);
-    loading.done.then(() => { if (!this.gone) document.body.dataset.board = 'ready'; }, onBroken);
+    loading.done.catch(onBroken);
 
-    const ambient = setInterval(() => { if (!document.hidden && !calm() && this.lively) this.wake(); }, 1000 / AMBIENT_FPS);
+    let beat = 0;
+    const ambient = setInterval(() => {
+      if (!document.hidden && !calm() && (!props.attract || beat++ % 2 === 0 || this.trip.running)) this.wake();
+    }, 1000 / (props.attract ? LOOK_FPS : AMBIENT_FPS));
     this.undo.push(() => clearInterval(ambient));
     if (!props.attract) this.listen();
     this.frame = requestAnimationFrame(this.tick);
@@ -170,24 +186,27 @@ class PhotoTable {
     cancelAnimationFrame(this.frame);
     clearTimeout(this.timer);
     for (const f of this.undo) f();
-    this.inner.remove();
+    this.world.remove();
+    // The 3D board puts the labels on screen itself.
+    const sheet = this.sheet();
+    if (sheet) { setTransform(sheet, ''); sheet.style.overflow = ''; }
   }
 
   /** New props: a new state of the Game, or a Route to light. */
-  update(props: StageProps): void {
+  update(props: StageProps & TakeOver): void {
     if (props === this.props) return;
     const old = this.props;
     this.props = props;
     if (props.claims !== old.claims) this.falling.claim(props.claims, performance.now(), props.attract || calm());
     const keys = ['claims', 'colors', 'lit', 'selected', 'externalHover', 'path', 'focusCities', 'lastClaim', 'marks', 'myColor'] as const;
     if (keys.some((key) => props[key] !== old[key])) this.change();
+    if (props.focusCities !== old.focusCities || props.marks !== old.marks) this.crowded = true;
     if (props.journey?.id !== old.journey?.id) this.travel();
   }
 
-  /** Paint everything again. */
+  /** Something on the Board looks different now. */
   private change(): void {
     this.dirty = true;
-    this.crowded = true;
     this.wake();
   }
 
@@ -200,8 +219,12 @@ class PhotoTable {
     this.wake();
   }
 
-  /** The labels look for new places. True if the board itself has a new size. */
-  resized(): boolean {
+  /** The browser tells the size of each label when it changes, so nothing here asks for the layout. True if the board itself has a new size. */
+  resized(changes: ResizeObserverEntry[] = []): boolean {
+    for (const { target, borderBoxSize: [box] } of changes) {
+      // The size is rounded; one pixel more keeps fractional widths from touching.
+      if (target !== this.root) this.labelSizes.set(target, { w: Math.round(box!.inlineSize) + 1, h: Math.round(box!.blockSize) + 1 });
+    }
     this.crowded = true;
     this.wake();
     return this.root.clientWidth !== this.width || this.root.clientHeight !== this.height;
@@ -211,7 +234,7 @@ class PhotoTable {
   look(): void {
     const resized = this.resized();
     if (resized) this.measure();
-    else if (this.props.attract) return;
+    else if (this.props.attract && this.before > 0) return;
     this.free = this.props.freeRect();
     this.wholeView = fitView('full', this.width, this.height, this.free);
     const to = openingView(this.props, this.width, this.height);
@@ -223,14 +246,15 @@ class PhotoTable {
   private jump(to: PhotoView): void {
     this.glide = null;
     this.view = this.goal = to;
-    this.change();
+    this.crowded = true;
+    this.wake();
   }
 
   private measure(): void {
+    const r = this.root.getBoundingClientRect();
+    [this.left, this.top] = [r.left, r.top];
     this.width = Math.max(1, this.root.clientWidth);
     this.height = Math.max(1, this.root.clientHeight);
-    const sharp = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MOST_PIXELS / (this.width * this.height)));
-    this.dpr = this.lively ? Math.max(1, sharp) : 1;
   }
 
   private skip(): void {
@@ -261,98 +285,121 @@ class PhotoTable {
     // Trains and symbols on nothing look broken. The first Photo wakes this again.
     if (files.photo.length === 0) return;
     const now = performance.now();
-    const took = this.before ? now - this.before : 16;
-    const wasBusy = this.busy;
+    const first = this.before === 0;
+    const took = first ? 16 : now - this.before;
     this.before = now;
     const moving = this.move(now, took);
     if (this.falling.step(now)) this.dirty = true;
-    // One picture while the Map moves, and every line sharp when it has come to rest. The front page never rests.
-    const drifting = Boolean(this.props.attract) && !calm() && this.lively;
-    if (moving || this.dirty || !this.sharp && !drifting) this.paint(now, moving || drifting);
+    const changed = this.dirty;
+    if (changed) {
+      this.dirty = false;
+      this.state = { ...this.props, hovered: this.hover ?? this.props.externalHover, falling: this.falling.routes };
+      this.tiles.show(this.state);
+    }
+    const { left, fresh, shown } = this.tiles.step({
+      view: this.view, goal: this.glide?.to ?? this.goal, width: this.width, height: this.height,
+      // More than two pixels for each pixel of the page show nothing more.
+      dpr: Math.min(window.devicePixelRatio || 1, 2), moving, busy: this.falling.routes.size > 0 || this.trip.running, sure: this.glide !== null, now,
+    });
+    this.place(now);
+    const landed = shown && this.falling.handOver();
+    // On a computer that needs more than a frame for the first picture, a fade would take the time that the Board needs to open.
+    if (first && this.late && !calm() && performance.now() - now < 20) this.world.animate({ opacity: [0, 1] }, APPEAR_MS);
 
     const { selected, path, claims } = this.props;
     const waiting = selected !== null && !claims[selected];
-    const light = !calm() && this.lively && (waiting || path.size > 0);
+    const light = !calm() && (waiting || path.size > 0);
     const steam = this.steam(now);
     const fast = this.falling.routes.size > 0 || this.trip.running || this.puffs.some && !steam;
-    if (fast || moving || now - this.liveAt >= 1000 / LIGHT_FPS - 4 || !light) this.paintLive(now, waiting);
-    this.shake(now);
-    if (this.crowded && (!moving || now - this.placedAt > 250)) this.placeLabels(now);
+    // The front page moves by its timer. That is smooth enough for a train nobody waits for, and costs half.
+    const full = fast && !this.props.attract;
+    if (full || changed || fresh || landed || now - this.liveAt >= 1000 / (fast ? LOOK_FPS : LIGHT_FPS) - 4) this.paintLive(now, waiting);
+    // With less motion a frame comes only when something has changed, and then more of them may be on screen.
+    if (fresh || calm() || this.props.attract || now - this.driftedAt >= 1000 / AMBIENT_FPS - 4) {
+      this.driftedAt = now;
+      this.drifters.place(this.tiles.view, calm() ? 0 : now / 1000, this.sight());
+    }
+    // The names look for new places when the hand has let go, and after the answer to a click: they would cost that frame too much.
+    if (this.crowded && !changed && !moving && this.fingers.size === 0) this.placeLabels();
 
-    // A Map that has just stopped still needs its sharp frame.
-    this.busy = !this.sharp && !this.props.attract || fast || now - this.nudgedAt < NUDGE_MS + 50 || Boolean(this.props.alwaysDraw);
-    if (this.props.alwaysDraw) this.dirty = true;
-    this.keepPace(now, took, wasBusy && this.busy);
-    if (this.busy) this.wake();
+    const busy = left || changed || moving || full || now - this.nudgedAt < NUDGE_MS + 50 || Boolean(this.props.alwaysDraw);
+    if (shown && files.whole && !this.standing) {
+      this.standing = true;
+      document.body.dataset.board = 'ready';
+      this.props.onStanding?.();
+    }
+    this.countFrames(now);
+    if (busy) this.wake();
     else if (light && !this.timer) this.timer = window.setTimeout(() => { this.timer = 0; if (!document.hidden) this.wake(); }, 1000 / LIGHT_FPS);
   };
 
   /** Moves the view one step. True while it moves. */
   private move(now: number, took: number): boolean {
     if (this.props.attract) {
-      if (calm() || !this.lively || now - this.driftedAt < 1000 / AMBIENT_FPS - 4) return false;
-      this.driftedAt = now;
-      this.view = drift(now / 1000, this.props.freeRect());
-      return true;
+      // So slow that a timer is enough and a frame has time for painting.
+      if (!calm()) this.view = this.goal = drift(now / 1000, this.free);
+      return false;
     }
+    const old = this.view;
     if (this.glide) {
       const raw = Math.min(1, (now - this.glide.started) / GLIDE_MS);
       const t = raw < 0.5 ? 4 * raw ** 3 : 1 - (2 - 2 * raw) ** 3 / 2;
       this.view = this.goal = mixViews(this.glide.from, this.glide.to, t);
       if (raw >= 1) this.glide = null;
-      this.crowded = true;
-      return true;
+    } else if (this.view !== this.goal) {
+      // A hand on the Map has already moved the goal: then the Map is there at once.
+      const next = this.fingers.size > 0 ? this.goal : mixViews(this.view, this.goal, 1 - Math.exp(-Math.min(took, 100) / SOFT_MS));
+      this.view = sameView(next, this.goal) ? this.goal : next;
     }
-    if (this.view === this.goal) {
-      const { carried } = this;
-      this.carried = false;
-      return carried;
-    }
-    const next = mixViews(this.view, this.goal, 1 - Math.exp(-Math.min(took, 100) / SOFT_MS));
-    this.view = sameView(next, this.goal) ? this.goal : next;
+    if (this.view === old) return this.glide !== null;
     this.crowded = true;
+    for (const el of this.outside) el.style.visibility = '';
+    this.outside = [];
     return true;
   }
 
-  /** On a slow computer: fewer pixels first, then no decoration. Looks only at moments that want full speed. */
-  private keepPace(now: number, took: number, busy: boolean): void {
-    const p = this.pace;
-    p.count++;
-    if (now - p.last > 1000) {
-      const el = this.props.stats.current;
-      if (el) el.textContent = this.props.statsText(Math.round((p.count * 1000) / (now - p.last)), this.drawn);
-      p.count = 0;
-      p.last = now;
-    }
-    if (!busy || took > 2000 || !this.lively) return;
-    if (took > 50) p.slow++; else p.fast++;
-    if (p.slow + p.fast < 40) return;
-    if (p.slow > p.fast) { this.lively = false; this.measure(); this.change(); }
-    p.slow = p.fast = 0;
+  private countFrames(now: number): void {
+    const c = this.count;
+    c.frames++;
+    if (now - c.since < 1000) return;
+    const el = this.props.stats.current;
+    if (el) el.textContent = this.props.statsText(Math.round((c.frames * 1000) / (now - c.since)), this.tiles.painted);
+    c.frames = 0;
+    c.since = now;
   }
 
-  // ---- The layers -----------------------------------------------------------
+  // ---- The world ------------------------------------------------------------
 
-  private paint(now: number, moving = false): void {
-    if (this.dirty) {
-      const p = this.props;
-      this.state = { ...p, hovered: this.hover ?? p.externalHover, falling: this.falling.routes };
-    }
-    this.dirty = false;
-    this.sharp = !moving;
-    // A canvas with a new size is empty, so it gets its size only here, right before it is painted.
-    setSize(this.still, this.width * this.dpr, this.height * this.dpr);
-    const g = this.still.getContext('2d', { alpha: false })!;
-    this.drawn = this.painter[moving ? 'moving' : 'still'](g, this.view, this.width, this.height, this.dpr, this.state);
-    this.drifters.place(this.view, this.dpr, calm() ? 0 : now / 1000, !moving, this.width, this.height);
+  /** Puts the world where the view wants it. The last Wagon of a train shakes it a little. */
+  private place(now: number): void {
+    const { view } = this;
+    const on = this.tiles.view;
+    // On whole pixels of the screen, so a tile is copied and not mixed. A stretched one is mixed anyway.
+    const pixels = window.devicePixelRatio || 1;
+    const whole = (n: number) => Math.round(n * pixels) / pixels;
+    const sharp = 1 / this.tiles.dpr;
+    const still = Math.abs(view.scale / on.scale / sharp - 1) < 1e-6;
+    const by = still ? sharp : view.scale / on.scale;
+    let [x, y] = [view.x - on.x * by, view.y - on.y * by];
+    if (still) [x, y] = [whole(x), whole(y)];
+    this.corner = { x: x + on.x * by, y: y + on.y * by };
+    const since = now - this.nudgedAt;
+    const push = since < NUDGE_MS ? whole(5 * Math.sin(since / 26) * (1 - since / NUDGE_MS) ** 2) : 0;
+    setTransform(this.world, `translate(${x}px,${y + push}px)${by === 1 ? '' : ` scale(${by})`}`);
     if (!this.props.attract) this.followLabels();
+  }
+
+  /** The part of the Photo on screen. */
+  private sight(): Box {
+    const { scale, x, y } = this.view;
+    return { l: -x / scale, t: -y / scale, r: (this.width - x) / scale, b: (this.height - y) / scale };
   }
 
   /** The train that was claimed last still has steam up. True when that is the only smoke. */
   private steam(now: number): boolean {
     const { lastClaim, claims } = this.props;
     const loco = lastClaim && claims[lastClaim] ? chimneyOf(this.painter, lastClaim) : null;
-    if (!loco || calm() || !this.lively || this.falling.routes.size > 0 || this.trip.running) return false;
+    if (!loco || calm() || this.falling.routes.size > 0 || this.trip.running) return false;
     if (now - this.nudgedAt < 1600) return false;
     if (now - this.smokedAt > 480) {
       this.smokedAt = now;
@@ -361,114 +408,124 @@ class PhotoTable {
     return true;
   }
 
-  /** Draws what moves, on a canvas no bigger than it needs. */
+  /** Draws what moves by itself, on a canvas no bigger than it needs. It lies in the world, so it follows the Map. */
   private paintLive(now: number, waiting: boolean): void {
     this.liveAt = now;
     const { path, selected, focusCities, marks, myColor } = this.props;
     const cities = [...focusCities].flatMap((city) => this.layout.stations.get(city) ?? []);
     const light = path.size > 0 || cities.length > 0;
-    const boxes = [...this.falling.boxes(), ...this.trip.boxes(), ...this.puffs.boxes(now)];
+    const boxes = [...this.falling.boxes(), ...this.trip.boxes(now), ...this.puffs.boxes(now)];
     if (waiting) for (const b of this.painter.rails.get(selected!)?.berths ?? []) boxes.push(around(b, 1.2, 2.8));
     if (light && !calm()) {
       for (const route of path) boxes.push(this.painter.rails.get(route)!.box);
       for (const at of cities) boxes.push(around(at, 2.4, 2.4));
     }
+    const { live } = this;
+    const { view } = this.tiles;
     const box = this.onScreen(boxes);
+    const old = this.liveBox;
+    this.liveBox = box;
     if (!box) {
-      if (this.liveBox) { this.liveBox = null; this.live.style.display = 'none'; }
-    } else {
-      const { live, dpr } = this;
-      setSize(live, (box.r - box.l) * dpr, (box.b - box.t) * dpr);
-      const old = this.liveBox;
-      if (!old || old.l !== box.l || old.t !== box.t || old.r !== box.r || old.b !== box.b) {
-        live.style.cssText = `position:absolute;left:${box.l}px;top:${box.t}px;width:${box.r - box.l}px;height:${box.b - box.t}px;pointer-events:none`;
-        this.liveBox = box;
-      }
-      const g = live.getContext('2d')!;
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.clearRect(0, 0, live.width, live.height);
-      const m: Moment = { g, view: { scale: this.view.scale, x: this.view.x - box.l, y: this.view.y - box.t }, dpr, now };
-      const { state } = this;
-      if (light && !calm()) drawPath(m, this.painter, state, cities);
-      if (waiting) drawWaiting(m, this.painter, selected!, seatClay(myColor ?? marks[0]?.color ?? '#ffd23c'));
-      this.falling.draw(m, state);
-      this.trip.draw(m);
-      this.puffs.draw(m);
+      if (old) live.style.display = 'none';
+      return;
     }
-    if (this.sharp && !calm() && this.lively && now - this.driftedAt >= 1000 / AMBIENT_FPS - 4) {
-      this.driftedAt = now;
-      this.drifters.place(this.view, this.dpr, now / 1000, true, this.width, this.height);
+    setSize(live, box.r - box.l, box.b - box.t);
+    if (!old || old.l !== box.l || old.t !== box.t || old.r !== box.r || old.b !== box.b) {
+      live.style.cssText = `position:absolute;left:${box.l}px;top:${box.t}px;pointer-events:none`;
     }
+    const g = live.getContext('2d')!;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, live.width, live.height);
+    const m: Moment = { g, view: { ...view, x: view.x - box.l, y: view.y - box.t }, now };
+    const { state } = this;
+    if (light && !calm()) drawPath(m, this.painter, state, cities);
+    if (waiting) drawWaiting(m, this.painter, selected!, seatClay(myColor ?? marks[0]?.color ?? '#ffd23c'));
+    this.falling.draw(m, state);
+    this.trip.draw(m);
+    this.puffs.draw(m);
   }
 
-  /** All boxes as one, in CSS pixels, in steps of 32 so its size does not change every frame. Null when nothing is on screen. */
+  /** All boxes on screen as one, in pixels of the world, in steps of 32 so its size does not change every frame. Null when there is none. */
   private onScreen(boxes: Box[]): Box | null {
-    const { scale, x, y } = this.view;
+    const { scale, x, y } = this.tiles.view;
+    const sight = this.sight();
     let all: Box | null = null;
     for (const b of boxes) {
-      const l = Math.max(0, Math.floor((b.l * scale + x) / 32) * 32);
-      const t = Math.max(0, Math.floor((b.t * scale + y) / 32) * 32);
-      const r = Math.min(this.width, Math.ceil((b.r * scale + x) / 32) * 32);
-      const d = Math.min(this.height, Math.ceil((b.b * scale + y) / 32) * 32);
+      const l = Math.floor((Math.max(b.l, sight.l) * scale + x) / 32) * 32;
+      const t = Math.floor((Math.max(b.t, sight.t) * scale + y) / 32) * 32;
+      const r = Math.ceil((Math.min(b.r, sight.r) * scale + x) / 32) * 32;
+      const d = Math.ceil((Math.min(b.b, sight.b) * scale + y) / 32) * 32;
       if (r <= l || d <= t) continue;
       all = all ? { l: Math.min(all.l, l), t: Math.min(all.t, t), r: Math.max(all.r, r), b: Math.max(all.b, d) } : { l, t, r, b: d };
     }
     return all;
   }
 
-  /** The last Wagon of a train shakes the Table a little. */
-  private shake(now: number): void {
-    const since = now - this.nudgedAt;
-    if (since > NUDGE_MS + 100) return;
-    const push = since < NUDGE_MS ? 5 * Math.sin(since / 26) * (1 - since / NUDGE_MS) ** 2 : 0;
-    this.inner.style.transform = push ? `translateY(${push.toFixed(1)}px)` : '';
-  }
-
   // ---- The City labels ------------------------------------------------------
 
+  /** The element that holds all labels. */
+  private sheet(): HTMLElement | null { return this.props.labels.current?.values().next().value?.parentElement ?? null; }
+
   /** Finds the best place for every label. */
-  private placeLabels(now: number): void {
+  private placeLabels(): void {
     const p = this.props;
     const nodes = p.labels.current;
     if (p.attract || !nodes) return;
-    this.placedAt = now;
-    this.crowded = this.view !== this.goal || this.glide !== null;
+    this.crowded = false;
     const { scale, x: vx, y: vy } = this.view;
     const boxes: LabelBox[] = [];
     let station = 7;
     for (const [city, at] of this.layout.stations) {
       const el = nodes.get(city);
-      if (!el) continue;
+      const size = el && this.labelSizes.get(el);
+      if (!size) continue;
       const s = onPhoto(at.x, LAND_TOP + 0.45, at.z);
       station = Math.max(7, 0.6 * s.scale * scale);
-      // offsetWidth rounds; one pixel more keeps fractional widths from touching.
-      boxes.push({ id: city, x: s.x * scale + vx, y: s.y * scale + vy, w: el.offsetWidth + 1, h: el.offsetHeight + 1, first: p.focusCities.has(city) || p.marks.some((m) => m.city === city), now: el.dataset.side, el });
+      boxes.push({ id: city, x: s.x * scale + vx, y: s.y * scale + vy, ...size, first: p.focusCities.has(city) || p.marks.some((m) => m.city === city), now: el.dataset.side, el });
     }
-    const seen = boxes.filter((b) => b.x >= 0 && b.x <= this.width && b.y >= 0 && b.y <= this.height);
+    const seen = (b: LabelBox) => b.x >= 0 && b.x <= this.width && b.y >= 0 && b.y <= this.height;
     const sights = this.layout.sights.map((s) => {
       const a = onPhoto(s.x - s.wide * 0.5, s.y + s.tall, s.z);
       const b = onPhoto(s.x + s.wide * 0.5, s.y, s.z);
       return { l: a.x * scale + vx, t: a.y * scale + vy, r: b.x * scale + vx, b: b.y * scale + vy };
     });
-    for (const b of placeLabels(seen, this.width <= 900 ? p.freeRect() : undefined, station, sights)) {
-      this.places.set(b.id, { dx: b.left - b.x, dy: b.top - b.y, hidden: b.hidden });
-      b.el.dataset.side = b.side;
+    const inside = placeLabels(boxes.filter(seen), this.width <= 900 ? p.freeRect() : undefined, station, sights);
+    const outside = placeLabels(boxes.filter((b) => !seen(b)), undefined, station);
+    for (const b of [...inside, ...outside]) {
+      this.places.set(b.id, { dx: b.left - b.x, dy: b.top - b.y, hidden: b.hidden, at: '' });
+      if (b.el.dataset.side !== b.side) b.el.dataset.side = b.side;
+      b.el.style.visibility = b.hidden || !seen(b) ? 'hidden' : '';
     }
-    this.followLabels();
+    this.outside = outside.map((b) => this.props.labels.current!.get(b.id)!);
+    this.setLabels();
   }
 
   /** Keeps every label at its Station while the Map moves. */
   private followLabels(): void {
+    const sheet = this.sheet();
+    if (!sheet) return;
+    // A Map that only slides takes all labels with it in one go.
+    if (this.view.scale !== this.labelled.scale) this.setLabels();
+    else setTransform(sheet, `translate(${this.corner.x - this.labelled.x}px,${this.corner.y - this.labelled.y}px)`);
+  }
+
+  /** Puts each label at its Station. */
+  private setLabels(): void {
     const { scale, x, y } = this.view;
-    for (const [city, at] of this.layout.stations) {
+    this.labelled = { scale, ...this.corner };
+    const sheet = this.sheet();
+    if (sheet) {
+      // A label outside the screen may slide in.
+      sheet.style.overflow = 'visible';
+      setTransform(sheet, 'translate(0px,0px)');
+    }
+    for (const [city, place] of this.places) {
       const el = this.props.labels.current?.get(city);
-      const place = this.places.get(city);
-      if (!el) continue;
+      const at = this.layout.stations.get(city);
+      if (!el || !at || place.hidden) continue;
       const s = onPhoto(at.x, LAND_TOP + 0.45, at.z);
-      const [sx, sy] = [s.x * scale + x, s.y * scale + y];
-      const show = place && !place.hidden && sx >= 0 && sx <= this.width && sy >= 0 && sy <= this.height;
-      el.style.visibility = show ? '' : 'hidden';
-      if (show) el.style.transform = `translate(${Math.round(sx + place.dx)}px, ${Math.round(sy + place.dy)}px)`;
+      const to = `translate(${Math.round(s.x * scale + x + place.dx)}px, ${Math.round(s.y * scale + y + place.dy)}px)`;
+      if (place.at !== to) el.style.transform = place.at = to;
     }
   }
 
@@ -476,19 +533,17 @@ class PhotoTable {
 
   /** The Route under a point of the screen. */
   private hit(x: number, y: number, touch: boolean): RouteId | null {
-    const r = this.root.getBoundingClientRect();
     const { scale, x: vx, y: vy } = this.view;
-    const on = fromPhoto((x - r.left - vx) / scale, (y - r.top - vy) / scale, SLOT_TOP);
+    const on = fromPhoto((x - this.left - vx) / scale, (y - this.top - vy) / scale, SLOT_TOP);
     // A finger is about 14 pixels wide on each side.
     const pixel = PHOTO.distance / PHOTO.focal / scale;
     return slotAt(this.layout.tracks, on.x, on.z, touch ? Math.min(1, Math.max(0.2, 14 * pixel - 0.36)) : 0);
   }
 
   /** The hand or the wheel moves the Map. Under a hand it follows at once. */
-  private push(next: PhotoView, atOnce = false): void {
+  private push(next: PhotoView): void {
     this.glide = null;
     this.goal = keepOnMap(next, this.wholeView, this.free);
-    if (atOnce) { this.view = this.goal; this.carried = this.crowded = true; }
     this.wake();
   }
 
@@ -501,8 +556,7 @@ class PhotoTable {
     const point = (route: RouteId | null) => {
       if (route === this.hover) return;
       this.hover = route;
-      this.dirty = true;
-      this.wake();
+      this.change();
     };
     let down = { x: 0, y: 0 };
     let dragged = false;
@@ -540,14 +594,13 @@ class PhotoTable {
       if (other) {
         // Two fingers: the Map stays under both.
         const wide = Math.hypot(e.clientX - other.x, e.clientY - other.y) / Math.max(1, Math.hypot(finger.x - other.x, finger.y - other.y));
-        const r = root.getBoundingClientRect();
-        this.push(zoomAt({ ...goal, x: goal.x + dx / 2, y: goal.y + dy / 2 }, (e.clientX + other.x) / 2 - r.left, (e.clientY + other.y) / 2 - r.top, wide, this.wholeView), true);
+        this.push(zoomAt({ ...goal, x: goal.x + dx / 2, y: goal.y + dy / 2 }, (e.clientX + other.x) / 2 - this.left, (e.clientY + other.y) / 2 - this.top, wide, this.wholeView));
         return;
       }
       const ms = Math.max(1, e.timeStamp - speed.at);
       const keep = Math.exp(-ms / 40);
       speed = { x: speed.x * keep + (dx / ms) * (1 - keep), y: speed.y * keep + (dy / ms) * (1 - keep), at: e.timeStamp };
-      this.push({ ...goal, x: goal.x + dx, y: goal.y + dy }, true);
+      this.push({ ...goal, x: goal.x + dx, y: goal.y + dy });
     });
     const up = (e: PointerEvent) => {
       if (!this.fingers.delete(e.pointerId)) return;
@@ -569,11 +622,10 @@ class PhotoTable {
     on('pointerleave', () => { point(null); this.props.onHover(null, 0, 0); });
     on('wheel', (e) => {
       e.preventDefault();
-      const r = root.getBoundingClientRect();
       const pixels = e.deltaY * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? 400 : 1);
       // A pinch on a trackpad comes as a small wheel with Ctrl.
       const factor = Math.exp(-Math.max(-240, Math.min(240, pixels)) * (e.ctrlKey ? 0.01 : 0.0016));
-      this.push(zoomAt(this.goal, e.clientX - r.left, e.clientY - r.top, factor, this.wholeView));
+      this.push(zoomAt(this.goal, e.clientX - this.left, e.clientY - this.top, factor, this.wholeView));
     }, { passive: false });
 
     const key = (e: KeyboardEvent) => {
@@ -591,14 +643,13 @@ class PhotoTable {
         const mid = slots?.[Math.floor(slots.length / 2)];
         if (!mid) return null;
         const s = onPhoto(mid.x, SLOT_TOP, mid.z);
-        const r = root.getBoundingClientRect();
-        return { x: r.left + s.x * this.view.scale + this.view.x, y: r.top + s.y * this.view.scale + this.view.y };
+        return { x: this.left + s.x * this.view.scale + this.view.x, y: this.top + s.y * this.view.scale + this.view.y };
       },
       animating: () => this.falling.routes.size,
       lit: () => [...this.props.lit],
       claimed: () => Object.keys(this.props.claims),
       skip: () => this.skip(),
-      calls: () => this.drawn,
+      calls: () => this.tiles.painted,
       triangles: () => 0,
     };
     this.undo.push(() => { if (window.__board === handles) delete window.__board; });
@@ -609,4 +660,12 @@ class PhotoTable {
 function setSize(canvas: HTMLCanvasElement, width: number, height: number): void {
   const [w, h] = [Math.round(width), Math.round(height)];
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+}
+
+const transforms = new WeakMap<HTMLElement, string>();
+/** Tells the browser only when it is new: the same words again would still cost it a look. */
+function setTransform(el: HTMLElement, to: string): void {
+  if (transforms.get(el) === to) return;
+  transforms.set(el, to);
+  el.style.transform = to;
 }

@@ -55,11 +55,11 @@ export class Host {
     this.state = result.state;
     this.events.push(...result.events);
     for (const e of result.events) this.record(e);
-    const after = view(this.state, player);
+    const { phase, players, current } = this.state;
     const skipped = result.events.filter((e) => e.type === 'turnSkipped').length;
     const turnOver = starting
-      || after.phase === 'ended'
-      || after.currentPlayer !== player
+      || phase === 'ended'
+      || players[current]!.id !== player
       || skipped > 0;
     if (turnOver && !starting) this.turns += 1 + skipped;
     return { ok: true, turnOver, events: result.events };

@@ -11,26 +11,29 @@ import { buildWorld } from './world.js';
 /** After sleep a browser gives the graphics card back by itself. If it takes longer than this, it will not. */
 const PATIENCE_MS = 4000;
 
-interface Stage3DProps extends StageProps, Pick<BoardProps, 'onTooSlow'> {
+interface Stage3DProps extends StageProps, Pick<BoardProps, 'onTooSlow' | 'place'> {
+  /** Keep the last picture and draw no more: the Photo board takes over. */
+  still: boolean;
   /** True when the whole Board shows, false when the graphics card has gone away. */
   onReady: (ready: boolean) => void;
   /** The graphics card does not come back. */
   onLost: () => void;
 }
 
-export default function Stage3D({ alwaysDraw = false, onReady, onLost, ...board }: Stage3DProps) {
+export default function Stage3D({ alwaysDraw = false, still, onReady, onLost, ...board }: Stage3DProps) {
   const world = useMemo(() => buildWorld(US_MAP), []);
   // Kept here, because the canvas goes back to its own `dpr` each time it renders.
   const [sharpest, setSharpest] = useState(1.5);
   return (
     <Canvas
-      frameloop={alwaysDraw ? 'always' : 'demand'}
+      frameloop={still ? 'never' : alwaysDraw ? 'always' : 'demand'}
       flat
       dpr={[1, sharpest]}
       camera={{ fov: LENS, position: [0, 80, 50], near: 1, far: 400 }}
       gl={{ antialias: true, stencil: false }}
     >
       <Lost onReady={onReady} onLost={onLost} />
+      <GoOn still={still} />
       <Board world={world} {...board} onReady={() => onReady(true)} onSharpness={setSharpest} />
     </Canvas>
   );
@@ -51,5 +54,12 @@ function Lost({ onReady, onLost }: Pick<Stage3DProps, 'onReady' | 'onLost'>) {
       canvas.removeEventListener('webglcontextrestored', back);
     };
   }, [canvas, onReady, onLost]);
+  return null;
+}
+
+/** Draws again when the person has asked for the 3D board back. */
+function GoOn({ still }: Pick<Stage3DProps, 'still'>) {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => { if (!still) invalidate(); }, [still, invalidate]);
   return null;
 }

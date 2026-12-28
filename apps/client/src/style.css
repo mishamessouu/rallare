@@ -12,7 +12,9 @@
   --u: 1px;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: #7a5640; color: var(--ink); font: 13px var(--font-text); text-rendering: geometricPrecision; overscroll-behavior: none; }
+html, body { margin: 0; height: 100%; color: var(--ink); font: 13px var(--font-text); text-rendering: geometricPrecision; overscroll-behavior: none; }
+/* The same ground as the loading picture in index.html, so nothing flickers while a page opens. */
+body { background: radial-gradient(circle at 50% 40%, #6d452e, #3a2114 75%) fixed; }
 #root { position: fixed; inset: 0; height: 100dvh; overflow: clip; }
 button { font: inherit; text-rendering: inherit; }
 h1, h2, h3 { margin: 0; }
@@ -45,7 +47,9 @@ button.ghost:disabled { opacity: 0.5; cursor: default; }
 .scene { position: absolute; inset: 0; }
 .scene canvas { touch-action: none; }
 
-.labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+/* What lies over the Map has no box of the size of the screen, not even an empty one: without a graphics card
+   the browser would blend all of it with the Map in every frame. */
+.labels { position: absolute; left: 0; top: 0; pointer-events: none; }
 .labels span {
   position: absolute; top: 0; left: 0; white-space: nowrap; will-change: transform; /* they follow the Map: moved, never painted again */
   background: #fff8e8e6; color: #2b3b35; font-size: max(10.5px, calc(11 * var(--u))); font-weight: 800;
@@ -89,6 +93,13 @@ button.ghost:disabled { opacity: 0.5; cursor: default; }
 .swatch.red { background: #cc4436; } .swatch.orange { background: #e8862e; } .swatch.yellow { background: #e2b82a; }
 .swatch.green { background: #3f9a4d; } .swatch.blue { background: #3466c4; } .swatch.purple { background: #8452bd; }
 .swatch.black { background: #353235; } .swatch.white { background: #f7f3ea; } .swatch.grey { background: #9b9994; }
+
+/* Each panel is one layer, and always the same one. Left to itself the browser puts some of them together,
+   and then paints the whole hand again for one word in the line above it. The plates and the hand become their
+   own layers without it, and with it their text would lose the coloured edges that make it sharp. */
+.centre, .tickets, .log, .market, .menu { will-change: opacity; }
+/* What rises into view stays a layer while it is open, or the browser paints it again when it has arrived. */
+.menu-pop, .claimable-pop, .claim, .choose { will-change: opacity, translate; }
 
 /* The name of the game and the menu */
 .table-brand { position: absolute; left: calc(18 * var(--u)); top: calc(17 * var(--u)); width: calc(124 * var(--u)); height: auto; pointer-events: none; filter: drop-shadow(0 2px 4px #2a180c66); }
@@ -149,7 +160,7 @@ button.ghost:disabled { opacity: 0.5; cursor: default; }
 @keyframes glow { to { opacity: .3; } }
 
 /* The middle, over the hand: one line, or the Claim panel, or the ticket choice */
-.centre { position: absolute; left: 0; right: 0; bottom: calc(var(--hand-card) * 1.2 + 14 * var(--u)); z-index: 8; display: grid; justify-items: center; pointer-events: none; }
+.centre { position: absolute; left: 0; right: 0; width: max-content; margin-inline: auto; bottom: calc(var(--hand-card) * 1.2 + 14 * var(--u)); z-index: 8; display: grid; justify-items: center; pointer-events: none; }
 .centre > * { pointer-events: auto; }
 .status {
   display: flex; align-items: center; gap: calc(11 * var(--u)); max-width: calc(100vw - 620 * var(--u)); min-height: calc(36 * var(--u)); padding: calc(5 * var(--u)) calc(15 * var(--u)) calc(5 * var(--u)) calc(6 * var(--u));
@@ -190,7 +201,7 @@ button.pill:has(.for-tickets) { display: inline-flex; align-items: center; gap: 
 .claim p.alert { color: #a32a16; }
 .claim-what { max-width: calc(230 * var(--u)); }
 .pay-options { display: flex; gap: calc(8 * var(--u)); overflow-x: auto; padding: calc(4 * var(--u)); min-width: calc(70 * var(--u)); scrollbar-width: thin; }
-.pay-option { position: relative; display: flex; gap: calc(4 * var(--u)); padding: calc(6 * var(--u)); border-radius: calc(11 * var(--u)); cursor: pointer; opacity: .62; transition: opacity .12s, background .12s; }
+.pay-option { position: relative; display: flex; gap: calc(4 * var(--u)); padding: calc(6 * var(--u)); border-radius: calc(11 * var(--u)); cursor: pointer; opacity: .62; }
 .pay-option .card { --w: calc(45 * var(--u)); }
 .pay-option .corner { font-size: calc(var(--w) * 0.46); left: 7%; top: 5%; }
 .pay-option .card-sym { width: calc(var(--w) * 0.32); height: calc(var(--w) * 0.32); }
@@ -269,16 +280,19 @@ button.pill:has(.for-tickets) { display: inline-flex; align-items: center; gap: 
 
 /* Your hand: held at the bottom edge of the screen */
 .hand { position: absolute; left: 50%; bottom: 0; z-index: 7; height: calc(var(--hand-card) * 1.2); }
-.hand-group { display: contents; }
+.hand-group { position: absolute; inset: 0; transition: translate .2s cubic-bezier(.2, .9, .3, 1.2); }
+.hand-group:not(.pays):hover { translate: 0 calc(var(--hand-card) * -0.2); }
 .hand .card {
   --w: var(--hand-card); --lift: 0px;
   position: absolute; left: calc(var(--w) / -2); translate: var(--x); bottom: calc(var(--w) * -0.2); transform-origin: 50% 160%;
   transform: translateY(calc(var(--drop) - var(--lift))) rotate(var(--lean)); transition: transform .2s cubic-bezier(.2, .9, .3, 1.2), translate .25s ease-out;
 }
 .hand .card::after { content: ""; position: absolute; inset: 100% 0 calc(var(--w) * -0.4); }
-.hand-group:hover .card { --lift: calc(var(--w) * 0.2); }
 .hand .card.paid { --lift: calc(var(--w) * 0.14); box-shadow: 0 0 0 calc(var(--w) * 0.03) var(--gold), 0 4px 14px #2a180c88; }
 .hand .card.kept::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: #00000052; }
+/* Under the pointer each group, and each place in the Market, is a layer of its own, so one can stand up without
+   painting the others again. The group that pays too. Only then: every layer costs time in every frame of a drag. */
+.hand:hover .hand-group, .hand-group.pays, .market:hover .place { will-change: transform; }
 .hand-empty { position: absolute; bottom: 14px; translate: -50%; white-space: nowrap; margin: 0; color: #ffeccb; font: italic 700 calc(17 * var(--u)) var(--font-display); text-shadow: 0 1px 3px #000a; }
 
 /* The Market and the Deck: a wooden tray in the corner */
@@ -317,7 +331,7 @@ button.pill:has(.for-tickets) { display: inline-flex; align-items: center; gap: 
 .log.all .log-line { opacity: 1; }
 
 /* Cards in the air */
-.flights { position: absolute; inset: 0; z-index: 14; pointer-events: none; perspective: 1400px; overflow: hidden; }
+.flights { position: absolute; left: 0; top: 0; z-index: 14; pointer-events: none; perspective: 1400px; perspective-origin: 50vw 50dvh; }
 .flight { position: absolute; left: 0; top: 0; transform-style: preserve-3d; will-change: transform; }
 .flight .card { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 9px; backface-visibility: hidden; box-shadow: 0 10px 22px #2a180c88; }
 .flight .card.ticket { border-radius: 4px; }
@@ -361,7 +375,7 @@ button.pill:has(.for-tickets) { display: inline-flex; align-items: center; gap: 
 .phone .market { grid-template-columns: repeat(6, var(--market-card)); justify-content: center; gap: 5px; padding: 6px; border-radius: 0; }
 .phone .ribbon { font-size: 9px; }
 .phone .deck-count { font-size: 10px; padding: 1px 6px; }
-.phone .centre { bottom: calc(var(--hand-card) * 1.2 + var(--market-card) * 1.4 + 30px); }
+.phone .centre { width: auto; bottom: calc(var(--hand-card) * 1.2 + var(--market-card) * 1.4 + 30px); }
 .phone .status { max-width: calc(100vw - 12px); flex-wrap: wrap; justify-content: center; padding: 6px 10px; gap: 4px 9px; }
 .phone .status > b { font-size: 15px; }
 .phone .picker { position: static; }

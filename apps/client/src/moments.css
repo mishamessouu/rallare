@@ -1,6 +1,7 @@
 /* The moments: everything here floats over the table and never takes a click. */
-.moments { position: absolute; inset: 0; z-index: 18; pointer-events: none; overflow: hidden; }
-.confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.moments { display: contents; } /* no box over the whole Map, see .labels */
+.moments > * { z-index: 18; pointer-events: none; }
+.confetti { position: fixed; left: 0; top: 0; pointer-events: none; }
 
 /* Points beside the Route */
 .m-points { position: absolute; width: max-content; translate: -50% -50%; display: grid; justify-items: center; animation: m-rise 1.5s cubic-bezier(.2, .9, .3, 1) both; }
@@ -49,7 +50,7 @@
 .m-ticket h2 { display: flex; align-items: center; gap: 9px; font: 700 25px/1.15 var(--font-display); letter-spacing: -.6px; margin: 5px 0 3px; }
 .m-ticket h2 i { flex: 0 1 34px; min-width: 14px; height: 7px; border: solid var(--c); border-width: 2.5px 0; }
 .m-ticket b { font: 800 34px/1 var(--font-display); color: var(--c); }
-.m-ticket .stamp { position: absolute; right: 16px; top: 50%; width: 86px; margin-top: -43px; }
+.m-ticket .stamp { will-change: transform; /* or the whole sign is painted again when it has landed */ position: absolute; right: 16px; top: 50%; width: 86px; margin-top: -43px; }
 .stamp { fill: none; stroke: #2f8a4a; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; transform: rotate(-14deg); animation: m-stamp .32s .42s cubic-bezier(.3, 0, .6, 1) backwards; }
 .stamp .thin { stroke-width: 1.6; }
 .stamp path { stroke-width: 7; }

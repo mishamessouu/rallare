@@ -1,4 +1,6 @@
-// Clay confetti on one canvas. It draws until the last piece has fallen, then stops.
+// Clay confetti on one canvas. It draws until the last piece has fallen, then
+// stops. The canvas is only as big as the place where pieces are: without a
+// graphics card every pixel of it is blended with the table in every frame.
 import { useEffect, useRef } from 'react';
 
 export interface ConfettiProps {
@@ -10,6 +12,11 @@ export interface ConfettiProps {
   power?: number;
 }
 
+/** The canvas grows and shrinks in steps of this many pixels, so it seldom gets a new size: that costs more than a frame. */
+const STEP = 192;
+/** Half of the biggest piece, turned the longest way. */
+const REACH = 12;
+
 export const calm = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function Confetti({ colors, count, from, power = 1 }: ConfettiProps) {
@@ -18,8 +25,8 @@ export function Confetti({ colors, count, from, power = 1 }: ConfettiProps) {
     const canvas = ref.current;
     const g = canvas?.getContext('2d');
     if (!canvas || !g || calm()) return;
-    const w = (canvas.width = innerWidth);
-    const h = (canvas.height = innerHeight);
+    const [w, h] = [innerWidth, innerHeight];
+    let [left, top] = [0, 0];
     const pieces = Array.from({ length: count }, (_, i) => {
       const start = from[i % from.length]!;
       // Throw towards the middle of the screen, or all around from the middle.
@@ -39,15 +46,27 @@ export function Confetti({ colors, count, from, power = 1 }: ConfettiProps) {
       const dt = Math.min(0.04, (now - last) / 1000);
       last = now;
       const age = (now - born) / 1000;
-      let alive = false;
-      g.clearRect(0, 0, w, h);
+      let [l, t, r, b] = [w, h, 0, 0];
       for (const p of pieces) {
         p.vx *= 1 - 1.5 * dt;
         p.vy = Math.min(p.vy * (1 - 0.9 * dt) + 620 * power * dt, p.fall);
         p.x += (p.vx + Math.sin(age * p.flip) * 26) * dt;
         p.y += p.vy * dt;
         if (p.y > h + 20) continue;
-        alive = true;
+        [l, t, r, b] = [Math.min(l, p.x), Math.min(t, p.y), Math.max(r, p.x), Math.max(b, p.y)];
+      }
+      // Every piece has fallen.
+      if (l > r) { canvas.width = canvas.height = 0; return; }
+      const down = (n: number) => Math.max(0, Math.floor((n - REACH) / STEP) * STEP);
+      const up = (n: number, most: number) => Math.min(most, Math.ceil((n + REACH) / STEP) * STEP);
+      [left, top] = [down(l), down(t)];
+      const [wide, tall] = [Math.max(0, up(r, w) - left), Math.max(0, up(b, h) - top)];
+      if (canvas.width !== wide || canvas.height !== tall) [canvas.width, canvas.height] = [wide, tall];
+      else g.clearRect(0, 0, wide, tall);
+      canvas.style.transform = `translate(${left}px, ${top}px)`;
+      g.translate(-left, -top);
+      for (const p of pieces) {
+        if (p.y > h + 20) continue;
         g.save();
         g.translate(p.x, p.y);
         g.rotate(p.turn + p.spin * age);
@@ -59,7 +78,8 @@ export function Confetti({ colors, count, from, power = 1 }: ConfettiProps) {
         g.fill();
         g.restore();
       }
-      if (alive) frame = requestAnimationFrame(draw);
+      g.translate(left, top);
+      frame = requestAnimationFrame(draw);
     });
     return () => cancelAnimationFrame(frame);
   }, []); // One throw for each mount.

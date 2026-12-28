@@ -40,8 +40,8 @@ export function Home({ onEnter, onIdle }: { onEnter: (code: string) => void; onI
   useEffect(() => {
     document.body.dataset.screen = 'home';
     document.title = t.pageTitle;
-    // Fetch the table while the person types, so the Room opens at once.
-    const timer = setTimeout(onIdle, 1500);
+    // Fetch the table while the person types, so the Room opens at once. Not before the Board stands, also on a slow computer.
+    const timer = setTimeout(onIdle, 3000);
     // A phone would open its keyboard over the page.
     if (window.matchMedia('(pointer: fine)').matches) nameInput.current?.focus();
     return () => clearTimeout(timer);

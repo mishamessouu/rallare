@@ -76,7 +76,7 @@ export const HandFan = memo(function HandFan({ hand, width, cardWidth, paying }:
       {groups.map((group) => {
         const pay = group === 'wild' ? (paying?.wild ?? 0) : paying?.color === group ? paying.colorCount : 0;
         return (
-          <span key={group} className="hand-group" data-hand={group} data-count={hand[group]} role="img" aria-label={t.handGroup(hand[group], t.cards[group])}>
+          <span key={group} className={`hand-group${pay > 0 ? ' pays' : ''}`} data-hand={group} data-count={hand[group]} role="img" aria-label={t.handGroup(hand[group], t.cards[group])}>
             {cards.filter((c) => c.card === group).map(({ i, last, x: at }) => {
               const side = span > 0 ? (at / span) * 2 - 1 : 0;
               return (

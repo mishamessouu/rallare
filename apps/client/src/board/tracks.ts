@@ -79,9 +79,15 @@ export function layTracks(map: GameMap): Map<RouteId, Track> {
   return tracks;
 }
 
+/** Two Slots further apart than this cannot cover each other. */
+const REACH = TRACK.slotLength + TRACK.slotWidth;
+
+/** The square of how far apart two points are: quicker than the distance itself. */
+const apart2 = (a: Point, b: Point) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
+
 /** How deep two Slots cover each other, 0 when they do not. */
 export function overlap(a: Slot, b: Slot): number {
-  if (Math.hypot(a.x - b.x, a.z - b.z) > TRACK.slotLength + TRACK.slotWidth) return 0;
+  if (apart2(a, b) > REACH * REACH) return 0;
   let depth = Infinity;
   for (const axis of [a.heading, a.heading + Math.PI / 2, b.heading, b.heading + Math.PI / 2]) {
     const c = Math.cos(axis);
@@ -99,7 +105,15 @@ export function overlap(a: Slot, b: Slot): number {
 function makeRoom(tracks: Track[], points: Map<CityId, Point>): void {
   const crowd = (own: Track, slots: Slot[]) => {
     let sum = 0;
-    for (const other of tracks) if (other !== own) for (const s of slots) for (const o of other.slots) sum += overlap(s, o);
+    for (const other of tracks) {
+      if (other === own) continue;
+      // Most Tracks are too far away to matter. To see that at once makes the page open sooner.
+      const theirs = other.slots;
+      const half = theirs.length >> 1;
+      const middle = theirs[half]!;
+      const far = REACH + half * (TRACK.slotLength + TRACK.maxGap);
+      for (const s of slots) if (apart2(s, middle) < far * far) for (const o of theirs) sum += overlap(s, o);
+    }
     return sum;
   };
   for (let pass = 0; pass < 3; pass++) {
@@ -122,6 +136,7 @@ function makeRoom(tracks: Track[], points: Map<CityId, Point>): void {
         const slots = track.slots.map((q) => ({ ...q, x: q.x + c * slide, z: q.z + s * slide }));
         const covered = crowd(track, slots);
         if (covered < least - 0.005) { least = covered; best = slots; }
+        if (least === 0) break;
       }
       track.slots = best;
       if (pass === 0 || least === 0 || track.route.parallel) continue;

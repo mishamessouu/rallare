@@ -29,7 +29,7 @@ function plain(mesh: T.Mesh, tinted: boolean): T.BufferGeometry {
   const paint = read(colour ? from.attributes[colour] as T.BufferAttribute : undefined, 4, 1);
   for (let i = 0; i < count; i++) paint.setW(i, tinted ? 1 : 0);
   to.setAttribute('paint', paint);
-  to.setIndex(from.index ? [...from.index.array] : [...Array(count).keys()]);
+  to.setIndex(from.index ? from.index.clone() : [...Array(count).keys()]);
   mesh.updateWorldMatrix(true, false);
   to.applyMatrix4(mesh.matrixWorld);
   to.normalizeNormals();
@@ -40,9 +40,12 @@ function plain(mesh: T.Mesh, tinted: boolean): T.BufferGeometry {
 const url = (file: string) => import.meta.env.BASE_URL + file;
 export const loadGltf = (file: string) => retry(() => loader.loadAsync(url(file)));
 export async function loadPicture(file: string): Promise<T.Texture> {
-  const map = await retry(() => new T.TextureLoader().loadAsync(url(file)));
+  // The browser unpacks it beside the page. An <img> would stop the page when the graphics card takes it.
+  const image = await retry(() => new T.ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).loadAsync(url(file)));
+  const map = new T.Texture(image);
   // The first row of the picture is the north. It goes to the screen as it is, so no colour space.
   map.flipY = false;
+  map.needsUpdate = true;
   map.anisotropy = 8;
   return map;
 }
@@ -76,14 +79,35 @@ export function painted(shape: T.BufferGeometry, colour = '#ffffff', tinted = fa
   return geometry;
 }
 
-/** Bakes copies of models into one mesh: one draw call for many things that stand still. */
+/** Bakes copies of models into one mesh: one draw call for many things that stand still. Written straight into the buffers, because it runs while the page opens. */
 export function bake(copies: { model: T.BufferGeometry; matrix: T.Matrix4; tint: T.Color }[]): T.Mesh {
-  return new T.Mesh(mergeGeometries(copies.map(({ model, matrix, tint }) => {
-    const part = model.clone().applyMatrix4(matrix);
-    const paint = part.attributes.paint!;
-    for (let i = 0; i < paint.count; i++) if (paint.getW(i) > 0) paint.setXYZ(i, paint.getX(i) * tint.r, paint.getY(i) * tint.g, paint.getZ(i) * tint.b);
-    return part;
-  })), clay);
+  const points = copies.reduce((n, { model }) => n + model.attributes.position!.count, 0);
+  const position = new Float32Array(points * 3);
+  const normal = new Float32Array(points * 3);
+  const paint = new Float32Array(points * 4);
+  const index = new Uint32Array(copies.reduce((n, { model }) => n + model.index!.count, 0));
+  let point = 0;
+  let corner = 0;
+  for (const { model, matrix: { elements: m }, tint } of copies) {
+    const [at, up, from] = (['position', 'normal', 'paint'] as const).map((name) => model.attributes[name]!.array);
+    for (const i of model.index!.array) index[corner++] = point + i;
+    for (let i = 0; i < model.attributes.position!.count; i++, point++) {
+      const [x, y, z, nx, ny, nz] = [at![i * 3]!, at![i * 3 + 1]!, at![i * 3 + 2]!, up![i * 3]!, up![i * 3 + 1]!, up![i * 3 + 2]!];
+      for (let k = 0; k < 3; k++) {
+        position[point * 3 + k] = m[k]! * x + m[k + 4]! * y + m[k + 8]! * z + m[k + 12]!;
+        // Every copy keeps its shape, so its normals only turn. The clay makes them 1 long.
+        normal[point * 3 + k] = m[k]! * nx + m[k + 4]! * ny + m[k + 8]! * nz;
+      }
+      const own = from![i * 4 + 3]!;
+      paint.set([from![i * 4]! * (own ? tint.r : 1), from![i * 4 + 1]! * (own ? tint.g : 1), from![i * 4 + 2]! * (own ? tint.b : 1), own], point * 4);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new T.BufferAttribute(normal, 3));
+  geometry.setAttribute('paint', new T.BufferAttribute(paint, 4));
+  geometry.setIndex(new T.BufferAttribute(index, 1));
+  return new T.Mesh(geometry, clay);
 }
 
 /** Many copies of one geometry, each with its own place and colour. */

@@ -1,5 +1,6 @@
 // Which part of the Photo is on screen, and how it moves and zooms. Pure math,
 // so a test can check it. All sizes are CSS pixels, all Photo points Photo pixels.
+import type { Place } from './Board.js';
 import type { Rect } from './camera.js';
 import { LAND_TOP } from './content.js';
 import { onPhoto, PHOTO } from './photo-camera.js';
@@ -61,6 +62,13 @@ export function mixViews(a: PhotoView, b: PhotoView, t: number): PhotoView {
   const scale = a.scale * (b.scale / a.scale) ** t;
   const u = Math.abs(b.scale - a.scale) < 1e-4 * a.scale ? t : (scale - a.scale) / (b.scale - a.scale);
   return { scale, x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+}
+
+/** The view that shows a place of the 3D board where it was and as big as it was. */
+export function viewOf({ x, z, left, top, unit }: Place): PhotoView {
+  const at = onPhoto(x, LAND_TOP, z);
+  const scale = Math.min(CLOSEST, unit / at.scale);
+  return { scale, x: left - at.x * scale, y: top - at.y * scale };
 }
 
 /** True when nobody can see the difference. */

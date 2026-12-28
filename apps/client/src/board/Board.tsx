@@ -34,6 +34,9 @@ export interface Journey {
   color: string;
 }
 
+/** A point of the land and where it is on screen, in CSS pixels. `unit` is the size of a Board unit there. */
+export interface Place { x: number; z: number; left: number; top: number; unit: number }
+
 export interface BoardProps {
   world: World;
   claims: Record<RouteId, PlayerId>;
@@ -71,8 +74,10 @@ export interface BoardProps {
   attract?: boolean;
   /** Everything stands on the Board and it can be shown. */
   onReady?: (() => void) | undefined;
-  /** Even with the fewest pixels this computer draws the 3D board too slowly. */
-  onTooSlow?: (() => void) | undefined;
+  /** Even with the fewest pixels this computer draws the 3D board too slowly. True when the Photo board takes over. */
+  onTooSlow?: (() => boolean) | undefined;
+  /** Where the Player has moved the Map, so the Photo board can go on there. Null in a fixed view. */
+  place?: React.RefObject<Place | null> | undefined;
   /** This computer is slow: draw at most this many pixels for each CSS pixel. */
   onSharpness?: (most: number) => void;
   onRoute: (route: RouteId) => void;
@@ -81,10 +86,12 @@ export interface BoardProps {
 
 /** How long the camera takes from one view to another, in milliseconds. */
 const GLIDE_MS = 620;
-/** When nothing happens the Board still breathes, at this many frames per second. */
-const AMBIENT_FPS = 30;
-/** With the fewest pixels and still under this many frames per second for so long: too slow. */
-const TOO_SLOW = { fps: 20, ms: 4000 };
+/** When nothing happens the Board still breathes, at this many frames per second: boats and glints move less than a pixel each time. Smoke needs more, and light that runs or a train that waits the most. */
+const AMBIENT_FPS = { sea: 15, smoke: 20, light: 30 };
+/** A Map that moves with fewer frames per second than this feels slow. After `ms` of it the 3D board gives up pixels, and with the fewest pixels it gives up. */
+const SLOW = { fps: 45, attractFps: 22, ms: 1500, sharpMs: 500 };
+/** One whole picture in milliseconds. `quick` is never what makes the Map slow, `easy` leaves time to spare and is no reason to give up, and over `slow` nobody needs to see it move first. */
+const PICTURE = { quick: 6, easy: 12, slow: 22 };
 const NUDGE_MS = 380;
 
 interface BoardDebug {
@@ -111,7 +118,7 @@ const calm = () => lessMotion.matches;
 
 export function Board(props: BoardProps) {
   const { world, attract = false } = props;
-  const { gl, size, invalidate } = useThree();
+  const { gl, size, scene, invalidate } = useThree();
   const camera = useThree((s) => s.camera) as T.PerspectiveCamera;
   const latest = useRef(props);
   latest.current = props;
@@ -138,12 +145,18 @@ export function Board(props: BoardProps) {
   const lastSize = useRef('');
   const lastView = useRef(new T.Matrix4());
   const viewMat = useMemo(() => new T.Matrix4(), []);
-  const perf = useRef({ last: 0, count: 0, before: 0, from: Infinity, ms: 0, work: 0, frames: 0, slowMs: 0, told: false });
+  const perf = useRef({ last: 0, count: 0, before: 0, from: Infinity, ms: 0, work: 0, frames: 0, slowMs: 0 });
+  /** The Player has moved the camera by hand since the last fixed view. */
+  const byHand = useRef(false);
+  /** The City labels must find new places when the camera has come to rest. */
+  const crowded = useRef(true);
+  /** Where each label stands, seen from its Station, and the last style it got. */
+  const places = useRef(new Map<CityId, { dx: number; dy: number; hidden: boolean; at: string }>());
   /** The size of each City label. The browser tells it when it changes, so nothing here asks for the layout. */
   const labelSizes = useRef(new Map<Element, { w: number; h: number }>());
   const labelWatch = useMemo(() => new ResizeObserver((changes) => {
     for (const { target, borderBoxSize: [box] } of changes) labelSizes.current.set(target, { w: Math.ceil(box!.inlineSize) + 1, h: Math.ceil(box!.blockSize) + 1 });
-    lastView.current.identity();
+    crowded.current = true;
     invalidate();
   }), [invalidate]);
   useEffect(() => () => labelWatch.disconnect(), [labelWatch]);
@@ -163,29 +176,49 @@ export function Board(props: BoardProps) {
   // Everything shows at once: without the Props the ground would wear shadows of nothing.
   useEffect(() => {
     let gone = false;
-    Promise.all([loadGround(), loadModels([...world.models, ...WAGON_KINDS, 'track', 'sailboat', 'whale', 'cloud', 'balloon'])]).then(([ground, models]) => {
+    // Until then only the City labels find their places.
+    scene.visible = false;
+    Promise.all([loadGround(), loadModels([...world.models, ...WAGON_KINDS, 'track', 'sailboat', 'whale', 'cloud', 'balloon'])]).then(async ([ground, models]) => {
       if (gone) return;
       world.dress(ground, models);
       railway.useModels(models);
       drift.useModels(models);
       journey.useModels(models);
+      // The graphics card gets its programs ready beside the page. (`compileAsync` of three.js breaks when the Board leaves in the middle.)
+      gl.compile(scene, camera);
+      const compiled = () => gl.info.programs!.every((program) => (program as unknown as { isReady(): boolean }).isReady());
+      for (let i = 0; i < 300 && !compiled(); i++) {
+        await new Promise((later) => setTimeout(later, 10));
+        if (gone) return;
+      }
+      scene.visible = true;
       dirty.current = true;
-      // The first pictures are slow on every computer.
-      perf.current.from = performance.now() + 1500;
+      invalidate();
+      // The first picture takes long on every computer. Nobody sees it: the Board fades in after it.
+      await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+      if (gone) return;
+      let ms = pictureMs();
+      // So slow that fewer pixels cannot help.
+      const hopeless = () => ms > PICTURE.slow * gl.getPixelRatio() ** 2;
+      if (hopeless()) {
+        // Perhaps the graphics card was asleep, or the computer had other things to do.
+        await new Promise((later) => setTimeout(later, 250));
+        if (gone) return;
+        ms = Math.min(ms, pictureMs());
+        if (hopeless() && latest.current.onTooSlow?.()) return;
+      }
+      if (ms > PICTURE.easy) fewerPixels(ms);
+      perf.current.from = performance.now() + 1000;
       document.body.dataset.board = 'ready';
       latest.current.onReady?.();
-      invalidate();
     }).catch((error: Error) => { if (!gone) setFailed(error); });
     return () => { gone = true; };
-  }, [world, railway, drift, journey, invalidate]);
+  }, [world, railway, drift, journey, gl, scene, camera, invalidate]);
 
-  // The Board draws only when something changes (frameloop "demand"). A slow
-  // timer keeps the sea and the boats alive, and rests with a hidden tab.
-  useEffect(() => {
-    if (calm()) return;
-    const timer = setInterval(() => { if (!document.hidden) invalidate(); }, 1000 / AMBIENT_FPS);
-    return () => clearInterval(timer);
-  }, [invalidate]);
+  // The Board draws only when something changes (frameloop "demand"). After each frame a slow
+  // timer asks for the next, so the sea and the boats live. In a hidden tab no frame comes, so it rests.
+  const breath = useRef(0);
+  useEffect(() => () => clearTimeout(breath.current), []);
 
   // Routes already claimed on load just stand there. New ones get the Claim animation.
   useEffect(() => {
@@ -212,6 +245,8 @@ export function Board(props: BoardProps) {
 
   useEffect(() => {
     beacons.show(props.marks, props.focusCities);
+    // Their names go first.
+    crowded.current = true;
     invalidate();
   }, [beacons, props.marks, props.focusCities, invalidate]);
 
@@ -250,6 +285,7 @@ export function Board(props: BoardProps) {
     c.touches = { ONE: T.TOUCH.PAN, TWO: T.TOUCH.DOLLY_ROTATE };
     // The Player's hand always wins over a glide.
     c.addEventListener('start', () => {
+      byHand.current = true;
       if (glide.current) pose.current = readPose(camera, c, pose.current?.shiftX ?? 0, pose.current?.shiftY ?? 0);
       glide.current = null;
     });
@@ -285,6 +321,8 @@ export function Board(props: BoardProps) {
   // and when the window changes, in a glide when the Player asks for another view.
   useEffect(() => {
     if (attract) return;
+    byHand.current = false;
+    if (props.place) props.place.current = null;
     const free = latest.current.freeRect();
     const full = viewPose('full', size.width, size.height, free);
     whole.current = full;
@@ -457,17 +495,33 @@ export function Board(props: BoardProps) {
         puffs.smoke(last.x + Math.cos(last.heading) * 0.3, RAIL_TOP + 1.15, last.z + Math.sin(last.heading) * 0.3, 0.17);
       }
     }
-    puffs.update(now);
+    const smoking = puffs.update(now);
     if (travelling) busyUntil.current = now + 1600;
     const busy = falling || travelling || now < busyUntil.current;
     if (busy) invalidate();
     keepSpeed(now, busy || attract);
+    clearTimeout(breath.current);
+    if (!busy && !calm()) {
+      const { sea, smoke, light } = AMBIENT_FPS;
+      const fps = attract || p.path.size > 0 || p.selected || p.focusCities.size > 0 ? light : smoking ? smoke : sea;
+      // A little early: the frame itself waits for the screen.
+      breath.current = window.setTimeout(invalidate, 1000 / fps - 9);
+    }
 
     camera.updateMatrixWorld();
     viewMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    if (!attract && (changed || !viewMat.equals(lastView.current) || labelsStale(p.labels.current))) {
+    if (!attract) {
+      const moved = !viewMat.equals(lastView.current);
       lastView.current.copy(viewMat);
-      setLabels(p);
+      // While the camera moves each name follows its Station. When it rests, the names look for better places: that takes too long for a frame of a drag.
+      if (moved) { crowded.current = true; invalidate(); }
+      else if (crowded.current || labelsStale(p.labels.current)) placeNames(p);
+      if (moved) followNames(p);
+      const target = controls.current?.target;
+      if (moved && byHand.current && target && p.place) {
+        const on = onScreen(target.x, LAND_TOP, target.z);
+        p.place.current = { x: target.x, z: target.z, left: on.x, top: on.y, unit: onScreen(target.x + 1, LAND_TOP, target.z).x - on.x };
+      }
     }
 
     const stats = perf.current;
@@ -480,56 +534,103 @@ export function Board(props: BoardProps) {
     }
   });
 
-  /** On a slow computer: fewer pixels before fewer frames. Looks only at moments that want full speed. */
+  /** How long one picture takes, with the part of the graphics card. The quickest of a few: a hiccup only makes one longer. */
+  function pictureMs(): number {
+    const g = gl.getContext();
+    let best = Infinity;
+    for (let i = 0; i < 4 && best > PICTURE.quick && !(i > 0 && best > 100); i++) {
+      const start = performance.now();
+      gl.render(scene, camera);
+      // Reading one pixel waits until the picture is finished.
+      g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4));
+      best = Math.min(best, performance.now() - start);
+    }
+    return best;
+  }
+
+  /** As sharp as this computer can draw in time. */
+  function fewerPixels(ms: number): void {
+    const now = gl.getPixelRatio();
+    const fit = Math.floor(now * Math.sqrt(PICTURE.easy / ms) * 4) / 4;
+    latest.current.onSharpness?.(Math.max(1, Math.min(now - 0.25, fit)));
+  }
+
+  /** Watches the moments that want full speed. A slow computer gets fewer pixels first, then the Photo board. */
   function keepSpeed(now: number, busy: boolean): void {
     const s = perf.current;
-    const took = s.before ? now - s.before : Infinity;
+    const took = s.before ? now - s.before : 0;
     s.before = busy ? now : 0;
-    if (!busy || now < s.from || took > 5000) return;
+    // A hidden tab or a computer that slept says nothing.
+    if (took === 0 || took > 1000 || now < s.from) return;
     s.ms += took;
     // One long stop, when the computer did something else, says little.
     s.work += Math.min(took, 100);
     s.frames++;
-    if (s.ms < 1000) return;
-    const each = s.work / s.frames;
-    const few = gl.getPixelRatio() <= 1;
-    // The front page asks for fewer frames than a moving Map does.
-    if (each > (attract ? 45 : 26) && !few) latest.current.onSharpness?.(Math.max(1, gl.getPixelRatio() - 0.25));
-    s.slowMs = few && each > 1000 / TOO_SLOW.fps ? s.slowMs + s.ms : 0;
-    if (s.slowMs > TOO_SLOW.ms && !s.told) { s.told = true; latest.current.onTooSlow?.(); }
+    if (s.ms < 500) return;
+    s.slowMs = s.work / s.frames > 1000 / (attract ? SLOW.attractFps : SLOW.fps) ? s.slowMs + s.ms : 0;
     s.ms = s.work = s.frames = 0;
+    const few = gl.getPixelRatio() <= 1;
+    if (s.slowMs < (few ? SLOW.ms : SLOW.sharpMs)) return;
+    s.slowMs = 0;
+    const ms = pictureMs();
+    // Then the screen itself shows few frames, as when a laptop saves its battery, or the processor is the slow part: the Photo board would be no faster.
+    if (ms < (few ? PICTURE.easy : PICTURE.quick)) s.from = now + 10_000;
+    else if (few) latest.current.onTooSlow?.();
+    else fewerPixels(ms);
   }
 
-  /** Moves the City labels. Only when the camera or the words changed. */
-  function setLabels(p: BoardProps): void {
+  /** A point of the Board in CSS pixels. */
+  const spot = useMemo(() => new T.Vector3(), []);
+  const onScreen = (x: number, y: number, z: number) => {
+    spot.set(x, y, z).project(camera);
+    return { x: ((spot.x + 1) / 2) * size.width, y: ((1 - spot.y) / 2) * size.height };
+  };
+
+  /** Finds the best place for every City label. */
+  function placeNames(p: BoardProps): void {
+    crowded.current = false;
     const boxes: LabelBox[] = [];
-    const anchor = new T.Vector3();
-    const edge = new T.Vector3();
     let station = 7;
     for (const [city, at] of world.stations) {
       const el = p.labels.current?.get(city);
       if (!el) continue;
       const box = labelSizes.current.get(el);
       if (!box) { labelWatch.observe(el); continue; }
-      anchor.set(at.x, LAND_TOP + 0.45, at.z).project(camera);
-      edge.set(at.x + 0.6, LAND_TOP + 0.45, at.z).project(camera);
-      station = Math.max(7, (Math.abs(edge.x - anchor.x) / 2) * size.width);
-      const x = ((anchor.x + 1) / 2) * size.width;
-      const y = ((1 - anchor.y) / 2) * size.height;
-      const offscreen = x < 0 || x > size.width || y < 0 || y > size.height;
-      if (offscreen) { el.style.visibility = 'hidden'; el.dataset.side = 'outside'; continue; }
-      boxes.push({ id: city, x, y, ...box, first: p.focusCities.has(city) || p.marks.some((m) => m.city === city), now: el.dataset.side, el });
+      const on = onScreen(at.x, LAND_TOP + 0.45, at.z);
+      station = Math.max(7, Math.abs(onScreen(at.x + 0.6, LAND_TOP + 0.45, at.z).x - on.x));
+      boxes.push({ id: city, ...on, ...box, first: p.focusCities.has(city) || p.marks.some((m) => m.city === city), now: el.dataset.side, el });
     }
-    const bounds = size.width <= 900 ? p.freeRect() : undefined;
+    const seen = (b: LabelBox) => b.x >= 0 && b.x <= size.width && b.y >= 0 && b.y <= size.height;
     const sights = world.sights.map((s) => {
-      anchor.set(s.x - s.wide * 0.5, s.y + s.tall, s.z).project(camera);
-      edge.set(s.x + s.wide * 0.5, s.y, s.z).project(camera);
-      return { l: ((anchor.x + 1) / 2) * size.width, t: ((1 - anchor.y) / 2) * size.height, r: ((edge.x + 1) / 2) * size.width, b: ((1 - edge.y) / 2) * size.height };
+      const from = onScreen(s.x - s.wide * 0.5, s.y + s.tall, s.z);
+      const to = onScreen(s.x + s.wide * 0.5, s.y, s.z);
+      return { l: from.x, t: from.y, r: to.x, b: to.y };
     });
-    for (const b of placeLabels(boxes, bounds, station, sights)) {
-      b.el.style.visibility = b.hidden ? 'hidden' : '';
-      b.el.style.transform = `translate(${Math.round(b.left)}px, ${Math.round(b.top)}px)`;
-      b.el.dataset.side = b.side;
+    const placed = [
+      ...placeLabels(boxes.filter(seen), size.width <= 900 ? p.freeRect() : undefined, station, sights),
+      // Those outside have a place too, for when the camera moves.
+      ...placeLabels(boxes.filter((b) => !seen(b)), undefined, station),
+    ];
+    for (const b of placed) {
+      places.current.set(b.id, { dx: b.left - b.x, dy: b.top - b.y, hidden: b.hidden, at: '' });
+      if (b.el.dataset.side !== b.side) b.el.dataset.side = b.side;
+    }
+    followNames(p);
+  }
+
+  /** Keeps every City label at its Station. */
+  function followNames(p: BoardProps): void {
+    for (const [city, place] of places.current) {
+      const el = p.labels.current?.get(city);
+      const at = world.stations.get(city);
+      if (!el || !at) continue;
+      const { x, y } = onScreen(at.x, LAND_TOP + 0.45, at.z);
+      const show = !place.hidden && x >= 0 && x <= size.width && y >= 0 && y <= size.height;
+      const to = show ? `translate(${Math.round(x + place.dx)}px, ${Math.round(y + place.dy)}px)` : 'hidden';
+      if (place.at === to) continue;
+      place.at = to;
+      el.style.visibility = show ? '' : 'hidden';
+      if (show) el.style.transform = to;
     }
   }
 

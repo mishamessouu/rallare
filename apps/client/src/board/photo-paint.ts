@@ -28,6 +28,9 @@ export interface PhotoState {
   falling: ReadonlySet<RouteId>;
 }
 
+/** Draws on a canvas, in the page or not. */
+export type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
 /** A box in Photo pixels. */
 export interface Box { l: number; t: number; r: number; b: number }
 
@@ -43,119 +46,126 @@ interface Rail {
   color: RouteColor;
   berths: Berth[];
   box: Box;
-  /** The closed line round the Track, `out` Board units from its edge. */
-  round(out: number): Path2D;
+  /** The ring round the Track, from one distance to another from its edge, in Board units. Fill it with 'evenodd'. */
+  ring(from: number, to: number): Path2D;
   /** The surface of its Slots. */
   bed: Path2D;
   /** The two long lines where the glow of a Ticket path runs. */
   sides: Path2D[];
 }
 
+/** All that decides how one Route is drawn: two equal looks give the same picture. */
+interface Look {
+  bed: [colour: string, alpha: number] | null;
+  /** The line in the Seat colour round a claimed Track. */
+  edge: [colour: string, strength: number] | null;
+  glow: [colour: string, strength: number, halo: number, wider: number] | null;
+  symbol: boolean;
+  /** The colour of the train that stands there. */
+  train: string | null;
+}
+
 export class PhotoPainter {
   readonly rails = new Map<RouteId, Rail>();
   /** Every place for a Wagon, the northern ones first, so the nearer ones stand in front. */
   private readonly berths: Berth[];
-  private symbols: { size: number; canvas: HTMLCanvasElement } | null = null;
-  /** The whole Board as one picture, for a Map that moves. */
-  private whole: (Picture & { of: PhotoState; from: Picture | undefined }) | null = null;
+  /** The Colour symbols, for each size in use. */
+  private readonly symbols = new Map<number, HTMLCanvasElement>();
+  private readonly looks = new WeakMap<PhotoState, Map<RouteId, Look>>();
 
   constructor(private readonly layout: Layout) {
     for (const [route, track] of layout.tracks) this.rails.set(route, railOf(track));
     this.berths = [...this.rails.values()].flatMap((r) => r.berths).sort((a, b) => a.z - b.z);
   }
 
-  /**
-   * While the Map moves: everything from one picture that was painted before,
-   * so a move costs the same with one train and with fifty. `state` must be
-   * the same object as long as nothing has changed.
-   */
-  moving(g: CanvasRenderingContext2D, view: PhotoView, width: number, height: number, dpr: number, state: PhotoState): number {
-    const per = view.scale * dpr > 0.5 ? 1 : 0.5;
-    const old = this.whole;
-    if (!old || old.of !== state || old.per !== per || old.from !== files.photo[0]) {
-      const image = old?.per === per ? old.image as HTMLCanvasElement : canvasOf(PHOTO.width * per, PHOTO.height * per);
-      this.still(image.getContext('2d', { alpha: false })!, { x: 0, y: 0, scale: per }, PHOTO.width * per, PHOTO.height * per, 1, state);
-      this.whole = { image, per, of: state, from: files.photo[0] };
-    }
-    return this.picture(g, view, dpr, seenBy(view, width, height), this.whole!);
+  /** The parts of the Photo that look different in another state. */
+  changes(old: PhotoState, state: PhotoState): Box[] {
+    const [a, b] = [this.looksIn(old), this.looksIn(state)];
+    const same = (route: RouteId) => JSON.stringify(a.get(route)) === JSON.stringify(b.get(route));
+    const city = (s: PhotoState, id: CityId) => `${s.focusCities.has(id)} ${s.marks.filter((m) => m.city === id).map((m) => m.color).join()}`;
+    return [
+      ...[...this.rails].filter(([route]) => !same(route)).map(([, rail]) => rail.box),
+      ...[...this.layout.stations].filter(([id]) => city(old, id) !== city(state, id)).map(([, at]) => cityBox(at)),
+    ];
   }
 
-  /** At rest: every line fresh, at the size of the screen. `g` draws in device pixels, `dpr` for each CSS pixel. Returns how many things it drew. */
-  still(g: CanvasRenderingContext2D, view: PhotoView, width: number, height: number, dpr: number, state: PhotoState): number {
-    const k = view.scale * dpr;
-    const seen = seenBy(view, width, height);
-    const inSight = (box: Box) => box.l < seen.r && box.r > seen.l && box.t < seen.b && box.b > seen.t;
-    const rails = [...this.rails].filter(([, r]) => inSight(r.box));
-    const { claims, colors, path, lit, selected, hovered } = state;
-    // The smallest Photo that still has a pixel for every pixel of the screen.
-    let drawn = this.picture(g, view, dpr, seen, files.photo.filter((p) => p.per >= k).at(-1) ?? files.photo[0]!);
+  private looksIn(state: PhotoState): Map<RouteId, Look> {
+    let looks = this.looks.get(state);
+    if (!looks) {
+      // When claimed Routes are pointed out, as in the Final scores, the other trains step back.
+      const show = [...state.path].some((route) => state.claims[route]);
+      looks = new Map([...this.rails].map(([route, rail]) => [route, lookOf(route, rail, state, show)]));
+      this.looks.set(state, looks);
+    }
+    return looks;
+  }
 
-    g.setTransform(k, 0, 0, k, view.x * dpr, view.y * dpr);
+  /**
+   * Paints `part` of a canvas and nothing outside it. `view` says where the
+   * Photo lies on the canvas. All in pixels of the canvas, as everywhere in
+   * this class. Every line is drawn fresh at this size.
+   */
+  still(g: Pen, view: PhotoView, part: Box, state: PhotoState): void {
+    const { scale: k, x, y } = view;
+    const seen = { l: (part.l - x) / k, t: (part.t - y) / k, r: (part.r - x) / k, b: (part.b - y) / k };
+    const inSight = (box: Box) => box.l < seen.r && box.r > seen.l && box.t < seen.b && box.b > seen.t;
+    const looks = this.looksIn(state);
+    const rails = [...this.rails].filter(([, r]) => inSight(r.box)).map(([route, rail]) => ({ rail, look: looks.get(route)! }));
+    const cityAt = (city: CityId) => { const at = this.layout.stations.get(city); return at && inSight(cityBox(at)) ? at : null; };
+    const focus = [...state.focusCities].flatMap((city) => cityAt(city) ?? []);
+
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.beginPath();
+    g.rect(part.l, part.t, part.r - part.l, part.b - part.t);
+    g.clip();
+    // The smallest Photo that still has a pixel for every pixel of the screen. A little more than
+    // the part: at the edge of what it draws, the browser has no neighbour to mix a pixel with.
+    const more = 4 / Math.min(k, 0.25);
+    this.picture(g, view, { l: seen.l - more, t: seen.t - more, r: seen.r + more, b: seen.b + more }, files.photo.filter((p) => p.per >= k).at(-1) ?? files.photo[0]!);
+    // The first picture of all: soon, and without trains and symbols that would stand on nothing.
+    if (!files.whole) { g.restore(); return; }
+
+    g.setTransform(k, 0, 0, k, x, y);
     const ring = (rail: Rail, from: number, to: number, colour: string, alpha: number) => {
-      const shape = new Path2D(rail.round(to));
-      shape.addPath(rail.round(from));
       g.globalAlpha = alpha;
       g.fillStyle = colour;
-      g.fill(shape, 'evenodd');
-      drawn++;
+      g.fill(rail.ring(from, to), 'evenodd');
     };
-    const glow = (rail: Rail, colour: string, strength: number, halo: number, wider = 0) => {
-      for (const [out, alpha] of HALO) if (halo > 0) ring(rail, wider, wider + out * (wider ? 1.25 : 1), colour, alpha * halo * strength);
-      ring(rail, -0.01, 0.105 + wider, colour, strength);
-    };
-
-    for (const [route, rail] of rails) {
-      const owner = claims[route];
-      if (owner) {
-        // The bed of a claimed Track is its Player's: a dark floor under the train and a line in the Seat colour round it.
-        const seat = seatClay(colors[owner]);
-        g.globalAlpha = 0.72;
-        g.fillStyle = mixColours(seat, '#000000', 0.45);
-        g.fill(rail.bed);
-        const strength = path.size > 0 && !path.has(route) ? 0.4 : 1;
-        if (route !== state.lastClaim) {
-          ring(rail, -0.02, 0.135, '#ffe6b3', strength);
-          ring(rail, -0.02, 0.095, seat, strength);
-        }
-      } else if (path.size > 0 && !path.has(route) && route !== hovered) {
-        g.globalAlpha = 0.42;
-        g.fillStyle = DIM;
+    for (const { rail, look: { bed, edge } } of rails) {
+      if (bed) {
+        [g.fillStyle, g.globalAlpha] = bed;
         g.fill(rail.bed);
       }
+      if (edge) {
+        ring(rail, -0.02, 0.135, '#ffe6b3', edge[1]);
+        ring(rail, -0.02, 0.095, ...edge);
+      }
     }
-    for (const [route, rail] of rails) {
-      const owner = claims[route];
-      if (route === selected) glow(rail, GLOW.selected, 1, 1.2);
-      else if (path.has(route)) glow(rail, GLOW.path, 1, 1.5, 0.06);
-      else if (route === hovered && !owner) glow(rail, GLOW.hovered, lit.has(route) ? 1 : 0.6, 1);
-      else if (lit.has(route)) glow(rail, GLOW.lit, path.size > 0 ? 0.4 : 1, 1);
-      else if (owner && route === state.lastClaim) glow(rail, mixColours(seatClay(colors[owner]), GLOW.last, 0.4), 0.95, 1.4, 0.04);
+    for (const { rail, look: { glow } } of rails) {
+      if (!glow) continue;
+      const [colour, strength, halo, wider] = glow;
+      for (const [out, alpha] of HALO) ring(rail, wider, wider + out * (wider ? 1.25 : 1), colour, alpha * halo * strength);
+      ring(rail, -0.01, 0.105 + wider, colour, strength);
     }
     g.globalAlpha = 1;
-    for (const city of state.focusCities) this.focusRing(g, city);
+    for (const at of focus) this.focusRing(g, at);
 
     g.setTransform(1, 0, 0, 1, 0, 0);
-    for (const [route, rail] of rails) if (!claims[route] && SYMBOLS.includes(rail.color)) drawn += this.symbol(g, view, dpr, rail);
+    for (const { rail, look } of rails) if (look.symbol) this.symbol(g, view, rail);
 
-    // When claimed Routes are pointed out, as in the Final scores, the other trains step back.
-    const show = [...path].some((route) => claims[route]);
-    const standing = this.berths.filter((b) => claims[b.route] && !state.falling.has(b.route) && inSight(this.rails.get(b.route)!.box));
-    for (const b of standing) this.shadow(g, view, dpr, b.x, b.z, b.heading);
-    for (const b of standing) {
-      const seat = seatClay(colors[claims[b.route]!]);
-      this.wagon(g, view, dpr, b, RAIL_TOP, show && !path.has(b.route) ? mixColours(seat, DIM, 0.6) : seat);
-    }
-    drawn += standing.length * 2;
+    const standing = this.berths.filter((b) => looks.get(b.route)!.train && inSight(this.rails.get(b.route)!.box));
+    for (const b of standing) this.shadow(g, view, b.x, b.z, b.heading);
+    for (const b of standing) this.wagon(g, view, b, RAIL_TOP, looks.get(b.route)!.train!);
 
-    g.setTransform(k, 0, 0, k, view.x * dpr, view.y * dpr);
-    for (const mark of state.marks) this.flag(g, mark.city, mark.color);
-    for (const city of state.focusCities) this.beam(g, city);
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    return drawn;
+    g.setTransform(k, 0, 0, k, x, y);
+    for (const mark of state.marks) { const at = cityAt(mark.city); if (at) this.flag(g, at, mark.color); }
+    for (const at of focus) this.beam(g, at);
+    g.restore();
   }
 
   /** The Photo, and the wide Table where the Photo ends. */
-  private picture(g: CanvasRenderingContext2D, view: PhotoView, dpr: number, seen: Box, photo: Picture): number {
+  private picture(g: Pen, view: PhotoView, seen: Box, photo: Picture): void {
     const { width, height, table, centre } = PHOTO;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
@@ -165,12 +175,10 @@ export class PhotoPainter {
     const put = (image: CanvasImageSource, per: number, left: number, top: number, box: Box) => {
       // Only what is on screen: without a graphics card every pixel costs.
       const [l, t, r, b] = [Math.max(box.l, seen.l), Math.max(box.t, seen.t), Math.min(box.r, seen.r), Math.min(box.b, seen.b)];
-      if (r <= l || b <= t) return 0;
+      if (r <= l || b <= t) return;
       g.drawImage(image, (l - left) * per, (t - top) * per, (r - l) * per, (b - t) * per,
-        (l * view.scale + view.x) * dpr, (t * view.scale + view.y) * dpr, (r - l) * view.scale * dpr, (b - t) * view.scale * dpr);
-      return 1;
+        l * view.scale + view.x, t * view.scale + view.y, (r - l) * view.scale, (b - t) * view.scale);
     };
-    let drawn = 0;
     if (seen.l < 0 || seen.t < 0 || seen.r > width || seen.b > height) {
       const { scale } = table;
       const wide = (table.width * scale) / 2;
@@ -182,62 +190,58 @@ export class PhotoPainter {
       }
       // Round the Photo, and a little under its edge.
       const e = 3;
-      if (files.table) for (const box of [{ l, t, r, b: e }, { l, t: height - e, r, b }, { l, t: 0, r: e, b: height }, { l: width - e, t: 0, r, b: height }]) drawn += put(files.table, 1 / scale, l, t, box);
+      if (files.table) for (const box of [{ l, t, r, b: e }, { l, t: height - e, r, b }, { l, t: 0, r: e, b: height }, { l: width - e, t: 0, r, b: height }]) put(files.table, 1 / scale, l, t, box);
     }
-    return drawn + put(photo.image, photo.per, 0, 0, { l: 0, t: 0, r: width, b: height });
+    put(photo.image, photo.per, 0, 0, { l: 0, t: 0, r: width, b: height });
   }
 
-  private symbol(g: CanvasRenderingContext2D, view: PhotoView, dpr: number, rail: Rail): number {
-    const size = Math.max(6, Math.round(29 * view.scale * dpr));
-    if (this.symbols?.size !== size) {
-      const canvas = canvasOf(size * SYMBOLS.length, size);
-      const s = canvas.getContext('2d')!;
+  private symbol(g: Pen, view: PhotoView, rail: Rail): void {
+    const size = Math.max(6, Math.round(29 * view.scale));
+    let all = this.symbols.get(size);
+    if (!all) {
+      all = canvasOf(size * SYMBOLS.length, size);
+      const s = all.getContext('2d')!;
       SYMBOLS.forEach((color, i) => {
         s.setTransform(size / 22, 0, 0, size / 22, i * size + size / 22, size / 22);
         drawSymbol(s, color);
       });
-      this.symbols = { size, canvas };
+      this.symbols.set(size, all);
     }
     const from = SYMBOLS.indexOf(rail.color) * size;
     for (const b of rail.berths) {
       const s = onPhoto(b.x, LAND_TOP + 0.17, b.z);
-      g.drawImage(this.symbols.canvas, from, 0, size, size, Math.round((s.x * view.scale + view.x) * dpr - size / 2), Math.round((s.y * view.scale + view.y) * dpr - size / 2), size, size);
+      g.drawImage(all, from, 0, size, size, Math.round(s.x * view.scale + view.x - size / 2), Math.round(s.y * view.scale + view.y - size / 2), size, size);
     }
-    return rail.berths.length;
   }
 
   /** One Wagon with its wheels at height `y`. `size` 1 is a normal train. */
-  wagon(g: CanvasRenderingContext2D, view: PhotoView, dpr: number, at: Point & { heading: number; kind: WagonKind }, y: number, colour: string, wide = 1, high = 1): void {
+  wagon(g: Pen, view: PhotoView, at: Point & { heading: number; kind: WagonKind }, y: number, colour: string, wide = 1, high = 1): void {
     if (!files.trains) return;
     const { unit, cell: [w, h], anchor } = trainSprites;
     const s = onPhoto(at.x, y, at.z);
-    const k = (s.scale / unit) * view.scale * dpr;
+    const k = (s.scale / unit) * view.scale;
     const from = wagonCell(at.kind, at.heading);
     const half = k * Math.max(wide, high) <= 0.5;
-    const f = half ? 0.5 : 1;
-    g.drawImage(files.trains.wagon(from, colour, half), from.x * f, from.y * f, w * f, h * f,
-      (s.x * view.scale + view.x) * dpr - anchor[0] * k * wide, (s.y * view.scale + view.y) * dpr - anchor[1] * k * high, w * k * wide, h * k * high);
+    g.drawImage(files.trains.wagon(from, colour, half), s.x * view.scale + view.x - anchor[0] * k * wide, s.y * view.scale + view.y - anchor[1] * k * high, w * k * wide, h * k * high);
   }
 
   /** The shadow of a Wagon on the ground. */
-  shadow(g: CanvasRenderingContext2D, view: PhotoView, dpr: number, x: number, z: number, heading: number, size = 1): void {
+  shadow(g: Pen, view: PhotoView, x: number, z: number, heading: number, size = 1): void {
     const turns = extraSprites['train-shadow'].frames * 2;
-    this.extra(g, view, dpr, 'train-shadow', ((Math.round((heading / (2 * Math.PI)) * turns) % turns) + turns) % (turns / 2), x, RAIL_TOP, z, size);
+    this.extra(g, view, 'train-shadow', ((Math.round((heading / (2 * Math.PI)) * turns) % turns) + turns) % (turns / 2), x, RAIL_TOP, z, size);
   }
 
-  extra(g: CanvasRenderingContext2D, view: PhotoView, dpr: number, name: keyof typeof extraSprites, frame: number, x: number, y: number, z: number, size: number): void {
+  extra(g: Pen, view: PhotoView, name: keyof typeof extraSprites, frame: number, x: number, y: number, z: number, size: number): void {
     if (!files.extras) return;
     const { unit, cell: [w, h], anchor } = extraSprites[name];
     const s = onPhoto(x, y, z);
-    const k = (s.scale / unit) * view.scale * dpr * size;
+    const k = (s.scale / unit) * view.scale * size;
     const from = extraCell(name, frame);
-    g.drawImage(files.extras, from.x, from.y, w, h, (s.x * view.scale + view.x) * dpr - anchor[0] * k, (s.y * view.scale + view.y) * dpr - anchor[1] * k, w * k, h * k);
+    g.drawImage(files.extras, from.x, from.y, w, h, s.x * view.scale + view.x - anchor[0] * k, s.y * view.scale + view.y - anchor[1] * k, w * k, h * k);
   }
 
   /** A Ticket flag. */
-  private flag(g: CanvasRenderingContext2D, city: CityId, colour: string): void {
-    const at = this.layout.stations.get(city);
-    if (!at) return;
+  private flag(g: Pen, at: Point, colour: string): void {
     const foot = onPhoto(at.x + FLAG.x, LAND_TOP, at.z + FLAG.z);
     const top = onPhoto(at.x + FLAG.x, LAND_TOP + FLAG.tall, at.z + FLAG.z);
     const u = foot.scale;
@@ -264,16 +268,12 @@ export class PhotoPainter {
   }
 
   /** The ring round a City of the Destination ticket the Player points at. */
-  private focusRing(g: CanvasRenderingContext2D, city: CityId): void {
-    const at = this.layout.stations.get(city);
-    if (!at) return;
+  private focusRing(g: Pen, at: Point): void {
     for (const [radius, width, colour] of [[0.92, 0.42, 'rgba(255,190,40,0.25)'], [0.92, 0.26, '#ffb30d'], [0.92, 0.09, '#fff3b0']] as const) circle(g, at, radius, width, colour);
   }
 
   /** A column of light over it. */
-  private beam(g: CanvasRenderingContext2D, city: CityId): void {
-    const at = this.layout.stations.get(city);
-    if (!at) return;
+  private beam(g: Pen, at: Point): void {
     const foot = onPhoto(at.x, LAND_TOP, at.z);
     const u = foot.scale;
     const high = 3 * u;
@@ -292,12 +292,36 @@ export class PhotoPainter {
   }
 }
 
-/** The part of the Photo on screen. */
-const seenBy = (view: PhotoView, width: number, height: number): Box =>
-  ({ l: -view.x / view.scale, t: -view.y / view.scale, r: (width - view.x) / view.scale, b: (height - view.y) / view.scale });
+function lookOf(route: RouteId, rail: Rail, state: PhotoState, show: boolean): Look {
+  const { claims, colors, path, lit, lastClaim } = state;
+  const owner = claims[route];
+  const hovered = route === state.hovered;
+  const onPath = path.has(route);
+  const aside = path.size > 0 && !onPath;
+  const seat = seatClay(colors[owner ?? '']);
+  const last = Boolean(owner) && route === lastClaim;
+  return {
+    // The bed of a claimed Track is its Player's: a dark floor under the train and a line in the Seat colour round it.
+    bed: owner ? [mixColours(seat, '#000000', 0.45), 0.72] : aside && !hovered ? [DIM, 0.42] : null,
+    edge: owner && !last ? [seat, aside ? 0.4 : 1] : null,
+    glow: route === state.selected ? [GLOW.selected, 1, 1.2, 0]
+      : onPath ? [GLOW.path, 1, 1.5, 0.06]
+      : hovered && !owner ? [GLOW.hovered, lit.has(route) ? 1 : 0.6, 1, 0]
+      : lit.has(route) ? [GLOW.lit, path.size > 0 ? 0.4 : 1, 1, 0]
+      : last ? [mixColours(seat, GLOW.last, 0.4), 0.95, 1.4, 0.04] : null,
+    symbol: !owner && SYMBOLS.includes(rail.color),
+    train: owner && !state.falling.has(route) ? (show && !onPath ? mixColours(seat, DIM, 0.6) : seat) : null,
+  };
+}
+
+/** What a flag with its shadow, a ring and a column of light can cover. */
+function cityBox(at: Point): Box {
+  const s = onPhoto(at.x, LAND_TOP, at.z);
+  return { l: s.x - 1.4 * s.scale, r: s.x + 2.4 * s.scale, t: s.y - 3.4 * s.scale, b: s.y + 1.4 * s.scale };
+}
 
 /** A flat circle on the land, as the camera sees it. */
-export function circle(g: CanvasRenderingContext2D, at: Point, radius: number, width: number, colour: string): void {
+export function circle(g: Pen, at: Point, radius: number, width: number, colour: string): void {
   const s = onPhoto(at.x, LAND_TOP + 0.06, at.z);
   g.strokeStyle = colour;
   g.lineWidth = width * s.scale;
@@ -306,7 +330,7 @@ export function circle(g: CanvasRenderingContext2D, at: Point, radius: number, w
   g.stroke();
 }
 
-function line(g: CanvasRenderingContext2D, a: { x: number; y: number }, b: { x: number; y: number }, colour: string, width: number): void {
+function line(g: Pen, a: { x: number; y: number }, b: { x: number; y: number }, colour: string, width: number): void {
   g.strokeStyle = colour;
   g.lineWidth = width;
   g.beginPath();
@@ -328,10 +352,8 @@ function railOf(track: Track): Rail {
     const b = middle[Math.min(middle.length - 1, i + 1)]!;
     return { ...p, way: Math.atan2(b.z - a.z, b.x - a.x) };
   });
-  const cache = new Map<number, Path2D>();
+  /** The closed line round the Track, `out` Board units from its edge. */
   const round = (out: number): Path2D => {
-    const old = cache.get(out);
-    if (old) return old;
     const r = CORNER + out;
     const core = HALF - CORNER;
     const points: { x: number; y: number }[] = [];
@@ -347,9 +369,7 @@ function railOf(track: Track): Rail {
         }
       }
     }
-    const path = new Path2D(`M${points.map((p) => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join('L')}z`);
-    cache.set(out, path);
-    return path;
+    return new Path2D(`M${points.map((p) => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join('L')}z`);
   };
   const sides = [1, -1].map((side) => new Path2D(`M${ways.map((p) => {
     const s = flat(p.x - Math.sin(p.way) * 0.49 * side, p.z + Math.cos(p.way) * 0.49 * side);
@@ -371,5 +391,16 @@ function railOf(track: Track): Rail {
     l: Math.min(...spots.map((s) => s.x)) - reach, r: Math.max(...spots.map((s) => s.x)) + reach,
     t: Math.min(...spots.map((s) => s.y)) - reach, b: Math.max(...spots.map((s) => s.y)) + reach,
   };
-  return { track, color: track.route.color, berths: berthsOf(track), box, round, bed, sides };
+  const rings = new Map<string, Path2D>();
+  const ring = (from: number, to: number): Path2D => {
+    const key = `${from} ${to}`;
+    let shape = rings.get(key);
+    if (!shape) {
+      shape = new Path2D(round(to));
+      shape.addPath(round(from));
+      rings.set(key, shape);
+    }
+    return shape;
+  };
+  return { track, color: track.route.color, berths: berthsOf(track), box, ring, bed, sides };
 }

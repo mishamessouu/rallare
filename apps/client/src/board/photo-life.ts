@@ -13,8 +13,8 @@ import { circle, type Box, type PhotoPainter, type PhotoState } from './photo-pa
 import type { PhotoView } from './photo-view.js';
 import type { Point } from './tracks.js';
 
-/** What the live layer needs to know to draw one moment. */
-export interface Moment { g: CanvasRenderingContext2D; view: PhotoView; dpr: number; now: number }
+/** What the live layer needs to know to draw one moment. The view is in pixels of the canvas. */
+export interface Moment { g: CanvasRenderingContext2D; view: PhotoView; now: number }
 
 interface Puff { x: number; y: number; z: number; go: [number, number, number]; born: number; life: number; size: number; fall: number; colour: string | null }
 
@@ -70,12 +70,12 @@ export class Puffs {
     return [...this.now(now)].map(({ x, y, r }) => ({ l: x - r - 4, r: x + r + 4, t: y - r - 4, b: y + r + 4 }));
   }
 
-  draw({ g, view, dpr, now }: Moment): void {
-    const k = view.scale * dpr;
+  draw({ g, view, now }: Moment): void {
+    const k = view.scale;
     const smoke = extraSprites.smoke;
     const from = extraCell('smoke');
     for (const { p, x, y, r, u } of this.now(now)) {
-      const [px, py] = [(x * view.scale + view.x) * dpr, (y * view.scale + view.y) * dpr];
+      const [px, py] = [x * k + view.x, y * k + view.y];
       if (p.colour) {
         // Paper that turns in the air.
         g.fillStyle = p.colour;
@@ -95,6 +95,8 @@ export class Puffs {
 export class Falling {
   private readonly started = new Map<RouteId, number>();
   private readonly down = new Map<RouteId, number>();
+  /** Trains that have come to rest, until the still picture shows them. */
+  private readonly landed = new Set<RouteId>();
   /** The Routes this Board has seen claimed. */
   private known = new Set<RouteId>();
 
@@ -103,13 +105,24 @@ export class Falling {
   /** Starts the Claim animation of new Claims. With `still`, their trains just stand there. */
   claim(claims: Record<RouteId, PlayerId>, now: number, still: boolean): void {
     for (const route of Object.keys(claims)) if (!this.known.has(route) && !still) this.started.set(route, now);
-    for (const route of this.started.keys()) if (!claims[route]) this.started.delete(route);
+    for (const routes of [this.started, this.landed]) for (const route of routes.keys()) if (!claims[route]) routes.delete(route);
     this.known = new Set(Object.keys(claims));
   }
 
   get routes(): Set<RouteId> { return new Set(this.started.keys()); }
 
-  skip(): void { this.started.clear(); this.down.clear(); }
+  skip(): void {
+    for (const route of this.started.keys()) this.landed.add(route);
+    this.started.clear();
+    this.down.clear();
+  }
+
+  /** The still picture shows every train now. True when one was still drawn here. */
+  handOver(): boolean {
+    const some = this.landed.size > 0;
+    this.landed.clear();
+    return some;
+  }
 
   /** Lets the Wagons that touch the rails make their noise and dust. True when a train has come to rest. */
   step(now: number): boolean {
@@ -125,28 +138,28 @@ export class Falling {
         sound.play('wagon');
         if (b.order === berths.length - 1) this.onWhole(route);
       }
-      if (now - start >= dropTime(berths.length)) { this.started.delete(route); this.down.delete(route); rested = true; }
+      if (now - start >= dropTime(berths.length)) { this.started.delete(route); this.down.delete(route); this.landed.add(route); rested = true; }
     }
     return rested;
   }
 
   boxes(): Box[] {
-    return [...this.started.keys()].flatMap((route) => this.painter.rails.get(route)?.berths ?? []).map((b) => around(b, 1.1, 4.4));
+    return [...this.started.keys(), ...this.landed].flatMap((route) => this.painter.rails.get(route)?.berths ?? []).map((b) => around(b, 1.1, 4.4));
   }
 
-  draw({ g, view, dpr, now }: Moment, state: PhotoState): void {
+  draw({ g, view, now }: Moment, state: PhotoState): void {
     const { painter } = this;
-    const poses = [...this.started].flatMap(([route, start]) => (painter.rails.get(route)?.berths ?? []).flatMap((b) => {
+    const poses = [...this.started, ...[...this.landed].map((route) => [route, -Infinity] as const)].flatMap(([route, start]) => (painter.rails.get(route)?.berths ?? []).flatMap((b) => {
       const pose = dropPose(b.order, now - start);
       return pose ? [{ b, pose }] : [];
     })).sort((p, q) => p.b.z - q.b.z);
     for (const { b, pose } of poses) {
       // The shadow is sharp and dark only close to the ground.
       g.globalAlpha = 1 - 0.75 * Math.min(1, pose.lift / 5);
-      painter.shadow(g, view, dpr, b.x, b.z, b.heading);
+      painter.shadow(g, view, b.x, b.z, b.heading);
     }
     g.globalAlpha = 1;
-    for (const { b, pose } of poses) painter.wagon(g, view, dpr, b, RAIL_TOP + pose.lift, seatClay(state.colors[state.claims[b.route] ?? '']), pose.wide, pose.high);
+    for (const { b, pose } of poses) painter.wagon(g, view, b, RAIL_TOP + pose.lift, seatClay(state.colors[state.claims[b.route] ?? '']), pose.wide, pose.high);
   }
 }
 
@@ -186,26 +199,34 @@ export class Trip {
     return { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u };
   }
 
-  boxes(): Box[] {
-    const last = this.points.at(-1);
-    return last ? [...this.points.map((p) => around(p, 1.8, 3)), around(last, 4.2, 5.2)] : [];
+  /** How far the loco has come. */
+  private head(now: number): number {
+    const u = Math.min(1, (now - this.started) / JOURNEY.ms);
+    return u * u * (3 - 2 * u) * this.length;
+  }
+
+  boxes(now: number): Box[] {
+    if (!this.running) return [];
+    const head = this.head(now);
+    // Only as far as the light reaches: every pixel costs.
+    return [...this.points.filter((p) => p.far < head).map((p) => around(p, 1.8, 3)), around(this.at(head), 4.2, 5.2)];
   }
 
   /** Draws the train and its light. Ends by itself. */
-  draw({ g, view, dpr, now }: Moment): void {
+  draw({ g, view, now }: Moment): void {
     if (!this.running) return;
     const { length, painter } = this;
     const t = (now - this.started) / JOURNEY.ms;
     const over = Math.max(0, (now - this.started - JOURNEY.ms) / JOURNEY.fade);
     if (over >= 1) { this.points = []; return; }
     const u = Math.min(1, t);
-    const head = u * u * (3 - 2 * u) * length;
+    const head = this.head(now);
     const y = RAIL_TOP + JOURNEY.height;
     // The ribbon reaches just in front of the loco.
     const way = [...this.points.filter((p) => p.far < head + 0.4), this.at(Math.min(length, head + 0.4))].map((p) => onPhoto(p.x, y, p.z));
-    const k = view.scale * dpr;
+    const k = view.scale;
     g.save();
-    g.setTransform(k, 0, 0, k, view.x * dpr, view.y * dpr);
+    g.setTransform(k, 0, 0, k, view.x, view.y);
     g.lineJoin = g.lineCap = 'round';
     const ribbon = new Path2D(`M${way.map((s) => `${s.x} ${s.y}`).join('L')}`);
     for (const [wide, colour, alpha] of [[1.15, '#ffc229', 0.14], [0.9, '#ffc229', 0.22], [0.68, '#ffcc3d', 0.4], [0.42, '#fff5c4', 0.95]] as const) {
@@ -226,9 +247,9 @@ export class Trip {
       return [{ ...this.at(far), heading: Math.atan2(ahead.z - back.z, ahead.x - back.x), kind, hop, loco: i === 0 }];
     });
     g.globalAlpha = (1 - over) * 0.55;
-    for (const w of train) painter.shadow(g, view, dpr, w.x + 0.9, w.z - 0.4, w.heading, JOURNEY.size * grow);
+    for (const w of train) painter.shadow(g, view, w.x + 0.9, w.z - 0.4, w.heading, JOURNEY.size * grow);
     g.globalAlpha = 1;
-    for (const w of [...train].sort((a, b) => a.z - b.z)) painter.wagon(g, view, dpr, w, y + w.hop, this.colour, JOURNEY.size * grow, JOURNEY.size * grow);
+    for (const w of [...train].sort((a, b) => a.z - b.z)) painter.wagon(g, view, w, y + w.hop, this.colour, JOURNEY.size * grow, JOURNEY.size * grow);
     const loco = train[0];
     if (loco && u < 1 && now - this.puffed > 70) {
       this.puffed = now;
@@ -243,10 +264,10 @@ export class Trip {
 }
 
 /** The light that runs along a Ticket path, and the ripple round its two Cities. */
-export function drawPath({ g, view, dpr, now }: Moment, painter: PhotoPainter, state: PhotoState, cities: Point[]): void {
-  const k = view.scale * dpr;
+export function drawPath({ g, view, now }: Moment, painter: PhotoPainter, state: PhotoState, cities: Point[]): void {
+  const k = view.scale;
   g.save();
-  g.setTransform(k, 0, 0, k, view.x * dpr, view.y * dpr);
+  g.setTransform(k, 0, 0, k, view.x, view.y);
   g.lineCap = 'round';
   g.strokeStyle = '#fff6c2';
   // Three lines on top of each other: a bright middle with soft ends.
@@ -265,17 +286,17 @@ export function drawPath({ g, view, dpr, now }: Moment, painter: PhotoPainter, s
   // The trains stand in front of the light when it runs round a claimed Route, as in the Final scores.
   for (const route of state.path) {
     const owner = state.claims[route];
-    if (owner) for (const b of painter.rails.get(route)?.berths ?? []) painter.wagon(g, view, dpr, b, RAIL_TOP, seatClay(state.colors[owner]));
+    if (owner) for (const b of painter.rails.get(route)?.berths ?? []) painter.wagon(g, view, b, RAIL_TOP, seatClay(state.colors[owner]));
   }
 }
 
 /** Your train waits above the Route you picked. */
-export function drawWaiting({ g, view, dpr, now }: Moment, painter: PhotoPainter, route: RouteId, colour: string): void {
+export function drawWaiting({ g, view, now }: Moment, painter: PhotoPainter, route: RouteId, colour: string): void {
   const berths = [...(painter.rails.get(route)?.berths ?? [])].sort((a, b) => a.z - b.z);
   g.globalAlpha = 0.6;
-  for (const b of berths) painter.shadow(g, view, dpr, b.x + 0.35, b.z - 0.15, b.heading);
+  for (const b of berths) painter.shadow(g, view, b.x + 0.35, b.z - 0.15, b.heading);
   g.globalAlpha = 1;
-  for (const b of berths) painter.wagon(g, view, dpr, b, RAIL_TOP + 0.75 + 0.12 * Math.sin(now * 0.0032 - b.order * 0.7), colour);
+  for (const b of berths) painter.wagon(g, view, b, RAIL_TOP + 0.75 + 0.12 * Math.sin(now * 0.0032 - b.order * 0.7), colour);
 }
 
 /** The part of the Photo a thing on the land can cover: `wide` units to each side, `tall` units up. */
@@ -308,8 +329,9 @@ const drifters: Drifter[] = [
 
 /** Each drifter is its own small canvas that the browser only moves, so the big picture is not painted again. */
 export class Drift {
-  private readonly nodes: HTMLCanvasElement[];
-  /** The size each canvas was painted for. */
+  /** They show finished pictures, as the tiles do (photo-tiles.ts). */
+  private readonly nodes: ImageBitmapRenderingContext[];
+  /** The size the canvases were painted for. */
   private painted = 0;
 
   constructor(parent: HTMLElement) {
@@ -317,38 +339,38 @@ export class Drift {
       const el = document.createElement('canvas');
       el.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;will-change:transform;visibility:hidden';
       parent.append(el);
-      return el;
+      return el.getContext('bitmaprenderer')!;
     });
   }
 
-  /** `rest` is true when the view stands still: then the pictures are painted at their exact size. */
-  place(view: PhotoView, dpr: number, t: number, rest: boolean, width: number, height: number): void {
+  /** Puts all of them where they are at `t` seconds, on a world where the Photo lies at `view`. `sight` is the part of the Photo on screen: outside it nothing moves. */
+  place(view: PhotoView, t: number, sight: Box): void {
     if (!files.extras) return;
-    const paint = this.painted === 0 || (rest && this.painted !== view.scale * dpr);
-    if (paint) this.painted = view.scale * dpr;
-    const stretch = (view.scale * dpr) / this.painted;
+    const paint = this.painted !== view.scale;
+    this.painted = view.scale;
     drifters.forEach((d, i) => {
-      const el = this.nodes[i]!;
+      const screen = this.nodes[i]!;
+      const el = screen.canvas as HTMLCanvasElement;
       const { unit, cell: [w, h], anchor } = extraSprites[d.name];
       const [x, y, z, lean] = d.at(t);
       const s = onPhoto(x, y, z);
-      const k = (s.scale / unit) * d.size * view.scale;
-      const [ax, ay] = [anchor[0] * k, anchor[1] * k];
+      const u = (s.scale / unit) * d.size;
+      const [left, top] = [s.x - anchor[0] * u, s.y - anchor[1] * u];
+      const k = u * view.scale;
       if (paint) {
-        el.width = Math.max(1, Math.ceil(w * k * dpr));
-        el.height = Math.max(1, Math.ceil(h * k * dpr));
+        el.width = Math.max(1, Math.ceil(w * k));
+        el.height = Math.max(1, Math.ceil(h * k));
+        el.style.transformOrigin = `${anchor[0] * k}px ${anchor[1] * k}px`;
         const from = extraCell(d.name, d.frame);
-        const g = el.getContext('2d')!;
+        const desk = new OffscreenCanvas(el.width, el.height);
+        const g = desk.getContext('2d')!;
         g.imageSmoothingQuality = 'medium';
-        g.drawImage(files.extras!, from.x, from.y, w, h, 0, 0, w * k * dpr, h * k * dpr);
+        g.drawImage(files.extras!, from.x, from.y, w, h, 0, 0, w * k, h * k);
+        screen.transferFromImageBitmap(desk.transferToImageBitmap());
       }
-      const left = s.x * view.scale + view.x - ax;
-      const top = s.y * view.scale + view.y - ay;
-      const visible = left < width && top < height && left + w * k > 0 && top + h * k > 0;
+      const visible = left < sight.r && top < sight.b && left + w * u > sight.l && top + h * u > sight.t;
       el.style.visibility = visible ? 'visible' : 'hidden';
-      if (!visible) return;
-      el.style.transformOrigin = `${(ax / stretch) * dpr}px ${(ay / stretch) * dpr}px`;
-      el.style.transform = `translate(${(left - (ax / stretch) * dpr + ax).toFixed(2)}px,${(top - (ay / stretch) * dpr + ay).toFixed(2)}px) scale(${(stretch / dpr).toFixed(4)}) rotate(${lean.toFixed(4)}rad)`;
+      if (visible || paint) el.style.transform = `translate(${(left * view.scale + view.x).toFixed(2)}px,${(top * view.scale + view.y).toFixed(2)}px) rotate(${lean.toFixed(4)}rad)`;
     });
   }
 }

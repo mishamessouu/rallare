@@ -1,8 +1,9 @@
 // The Photo board shows the right part of the Photo on every screen.
 import { describe, expect, it } from 'vitest';
 import { US_MAP } from '@rallare/maps';
+import { LAND_TOP } from '../src/board/content.js';
 import { onPhoto } from '../src/board/photo-camera.js';
-import { drift, fitView, keepOnMap, mixViews, zoomAt } from '../src/board/photo-view.js';
+import { drift, fitView, keepOnMap, mixViews, viewOf, zoomAt } from '../src/board/photo-view.js';
 import { cityPoint } from '../src/board/tracks.js';
 
 const screens = [
@@ -24,6 +25,14 @@ describe('the view of the Photo board', () => {
         expect(x >= s.free.left && x <= s.free.right && y >= s.free.top && y <= s.free.bottom, `${c.id} at ${s.width}x${s.height}`).toBe(true);
       }
     }
+  });
+
+  it('goes on where the 3D board was, as big as it was', () => {
+    const v = { x: -210, y: -95, scale: 0.7 };
+    const at = cityPoint(US_MAP.cities[0]!);
+    const p = onPhoto(at.x, LAND_TOP, at.z);
+    const now = viewOf({ x: at.x, z: at.z, left: p.x * v.scale + v.x, top: p.y * v.scale + v.y, unit: p.scale * v.scale });
+    for (const key of ['x', 'y', 'scale'] as const) expect(now[key]).toBeCloseTo(v[key], 6);
   });
 
   it('comes closer for a part of the country', () => {

@@ -82,9 +82,20 @@ describe('sound', () => {
     expect(page.contexts()).toBe(0);
   });
 
+  it('answers the first touch before it builds the desk, and then plays what waited', async () => {
+    const page = browser({ stored: { 'rallare:music': '0' } });
+    const sound = await load();
+    sound.play('click');
+    expect([page.contexts(), page.tones()]).toEqual([1, 0]);
+    vi.runAllTimers();
+    expect(page.tones()).toBeGreaterThan(0);
+  });
+
   it('drops the extra sounds when many come at once', async () => {
     const page = browser({ stored: { 'rallare:music': '0' } });
     const sound = await load();
+    sound.play('click');
+    vi.runAllTimers();
     sound.play('claim');
     const one = page.tones();
     expect(one).toBeGreaterThan(0);

@@ -92,6 +92,7 @@ The Photo board:
 | `photo-view.ts` | Which part of the Photo is on screen, move and zoom |
 | `photo-files.ts`, `photo-colour.ts` | The pictures, and the Wagons in the Seat colours |
 | `photo-paint.ts` | What stands still between two Actions: Photo, trains, symbols, glows |
+| `photo-tiles.ts` | That still picture as small tiles that slide, and which of them to paint again |
 | `photo-life.ts` | What moves: Claim animation, Journey, smoke, boats, clouds |
 
 ## Check the result

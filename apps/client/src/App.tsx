@@ -13,7 +13,8 @@ import { HandFan, MarketPanel } from './cards.js';
 import { EndScreen } from './end-screen.js';
 import { Wordmark } from './brand.js';
 import { changedPlaces, Flights } from './flights.js';
-import { ClaimPanel, LogLines, nameOf, PlayerPlates, routeName, routeOf, StatusLine, TableMenu, TicketChoice, TicketRail, Tooltip } from './hud.js';
+import { ClaimPanel, LogLines, nameOf, PlayerPlates, routeName, routeOf, StatusLine, TableMenu, TicketChoice, TicketRail, Tooltip, type PointAt } from './hud.js';
+import { inIdle } from './idle.js';
 import { GoneScreen, JoinScreen, LobbyScreen } from './lobby.js';
 import { t } from './messages.js';
 import { claimsAgain, modeOf, waitingFor, whyNever } from './mode.js';
@@ -52,6 +53,17 @@ function useLayout(): Layout {
     return () => window.removeEventListener('resize', update);
   }, []);
   return layout;
+}
+
+/** The value from before, until the browser has shown a frame. What a click changes further away comes right after what it asked for. */
+function useNextFrame<T>(value: T): T {
+  const [shown, setShown] = useState(value);
+  useEffect(() => {
+    let timer = 0;
+    const frame = requestAnimationFrame(() => { timer = window.setTimeout(() => setShown(value)); });
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
+  }, [value]);
+  return shown;
 }
 
 /** True while the ending tells the scores: the race then covers the bottom of the Board. */
@@ -162,7 +174,6 @@ function Table({
   const [keep, setKeep] = useState<Set<TicketId>>(new Set());
   const [focus, setFocus] = useState<TicketId | null>(null);
   const [pinned, setPinned] = useState<TicketId | null>(null);
-  const [hovered, setHovered] = useState<RouteId | null>(null);
   const [hudHover, setHudHover] = useState<RouteId | null>(null);
   const [viewId, setViewId] = useState<ViewId>('full');
   const [resetKey, setResetKey] = useState(0);
@@ -172,8 +183,15 @@ function Table({
   const [journey, setJourney] = useState<Journey | null>(null);
   const [highlight, setHighlight] = useState<RouteId[] | null>(null);
 
+  // Our typeface has no check mark, and the first search for one in the fonts of the computer takes longer than
+  // a frame. It would come with the first finished ticket, in the middle of the Claim.
+  useEffect(() => inIdle(() => {
+    const g = document.createElement('canvas').getContext('2d');
+    for (const font of ['900 11px system-ui, sans-serif', `800 11px ${getComputedStyle(document.body).fontFamily}`]) if (g) { g.font = font; g.measureText('✓'); }
+  }), []);
+
   const labels = useRef(new Map<CityId, HTMLElement>());
-  const tooltip = useRef<HTMLDivElement | null>(null);
+  const tooltip = useRef<PointAt | null>(null);
   const stats = useRef<HTMLElement | null>(null);
   const lastDraw = useRef<Action | null>(null);
   const prevClaims = useRef<Record<RouteId, PlayerId>>(s.view.claims);
@@ -252,8 +270,9 @@ function Table({
 
   const lit = useMemo(() => new Set<RouteId>(mode === 'turn' || mode === 'claim' ? Object.keys(s.legal?.payments ?? {}) : []), [mode, s]);
   const colors = useMemo(() => Object.fromEntries(s.seats.map((p) => [p.id, p.color])) as Record<PlayerId, string>, [s.seats]);
-  const ticketsShown = useMemo(() => [...me.tickets, ...me.pendingTickets], [me.tickets, me.pendingTickets]);
-  const marks = useMemo<TicketMark[]>(() => citiesOf(ticketsShown).map((city) => ({ city, color: me.color })), [ticketsShown, me.color]);
+  // By their names: every new state of the Game has new lists, and new marks make the labels look for new places.
+  const ticketsShown = [...me.tickets, ...me.pendingTickets].join();
+  const marks = useMemo<TicketMark[]>(() => citiesOf(ticketsShown.split(',')).map((city) => ({ city, color: me.color })), [ticketsShown, me.color]);
   const ticketCities = useMemo(() => new Set(marks.map((m) => m.city)), [marks]);
   const doneCities = useMemo(() => new Set(citiesOf(s.completed)), [s.completed]);
 
@@ -309,12 +328,12 @@ function Table({
       const never = whyNever(s, routeOf(route)!);
       if (never) { sound.play('error'); room.refuse(never); return; }
       sound.play('click');
-      setHovered(null);
+      tooltip.current?.(null, 0, 0);
       setPlan((old) => (old === route ? null : route));
       room.refuse(null);
     } else if (s.legal?.payments[route]) {
       sound.play('click');
-      setHovered(null);
+      tooltip.current?.(null, 0, 0);
       setSelected(route);
       setChoice(0);
       room.refuse(null);
@@ -324,17 +343,13 @@ function Table({
     }
   }, [mode, s, room]);
 
-  const onHover = useCallback((route: RouteId | null, x: number, y: number) => {
-    setHovered((old) => (old === route ? old : route));
-    const el = tooltip.current;
-    if (!el) return;
-    // Keep it on screen: flip to the other side of the pointer near the edges.
-    const left = x > window.innerWidth - 300 ? `calc(${Math.round(x - 14)}px - 100%)` : `${Math.round(x + 16)}px`;
-    const top = y > window.innerHeight - 150 ? `calc(${Math.round(y - 12)}px - 100%)` : `${Math.round(y + 14)}px`;
-    el.style.transform = `translate(${left}, ${top})`;
-  }, []);
+  const onHover = useCallback<PointAt>((route, x, y) => tooltip.current?.(route, x, y), []);
 
   const payment = stillLegal && selected ? s.legal?.payments[selected]?.[choice] ?? null : null;
+  // The Claim panel first, then the cards that stand up in the hand. Cards that have left the hand never wait.
+  const late = useNextFrame(useMemo(() => ({ hand: me.hand, payment }), [me.hand, payment]));
+  // The panels that nobody looks at in the moment of a click come one frame after its answer.
+  const aside = useNextFrame(useMemo(() => ({ s, mode, lit }), [s, mode, lit]));
   const claim = () => {
     if (!selected || !payment) return;
     sound.play('claim');
@@ -350,6 +365,8 @@ function Table({
   const endGame = useMemo(() => (room.endGame ? () => room.endGame?.() : null), [room]);
   const drawMarket = useCallback((index: number) => send({ type: 'drawMarket', index }), [send]);
   const drawDeck = useCallback(() => send({ type: 'drawDeck' }), [send]);
+  const drawTickets = useCallback(() => send({ type: 'drawTickets' }), [send]);
+  const pin = useCallback((id: TicketId) => setPinned((old) => (old === id ? null : id)), []);
 
   // Keys: 1-5 for the views, L for the City names, Enter and Escape for a Claim.
   const keys = useRef({ claim, cancel, mode });
@@ -413,7 +430,7 @@ function Table({
       {cityLabels}
 
       <Wordmark className="table-brand" />
-      <PlayerPlates s={s} showFinal={mode === 'ended' && !showScores} />
+      <PlayerPlates s={aside.s} showFinal={mode === 'ended' && !showScores} />
       <TableMenu
         viewId={viewId}
         onSelectView={selectView}
@@ -455,26 +472,24 @@ function Table({
               />
             )}
           </div>
-          <HandFan hand={me.hand} width={layout.handWidth} cardWidth={layout.handCard} paying={payment} />
+          <HandFan hand={me.hand} width={layout.handWidth} cardWidth={layout.handCard} paying={late.hand === me.hand ? late.payment : payment} />
           <TicketRail
-            s={s}
-            mode={mode}
-            lit={lit}
+            {...aside}
             onFocus={setFocus}
             focus={focus}
             pinned={pinned}
-            onPin={(id) => setPinned((old) => (old === id ? null : id))}
+            onPin={pin}
             path={path}
-            onDraw={() => send({ type: 'drawTickets' })}
+            onDraw={drawTickets}
           />
           <div className="right">
-            <LogLines s={s} />
+            <LogLines s={aside.s} />
             <MarketPanel s={s} mode={mode} fresh={market.current.fresh} onMarket={drawMarket} onDeck={drawDeck} />
           </div>
         </>
       )}
 
-      <Tooltip ref={tooltip} route={hovered} s={s} lit={lit} mode={mode} />
+      <Tooltip point={tooltip} s={s} lit={lit} mode={mode} />
       <Flights s={s} lastDraw={lastDraw} />
       <Moments s={s} onJourney={setJourney} />
       {!online ? <div className="offline" data-offline>{t.reconnecting}</div> : null}

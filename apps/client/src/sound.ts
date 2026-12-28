@@ -1,5 +1,6 @@
 // Every sound of the game, made in the browser with Web Audio: no audio files.
 // Screens name what happened (`sound.play('claim')`), never how it sounds.
+import { inIdle } from './idle.js';
 import { composer, type Note } from './music.js';
 
 export type SoundName =
@@ -50,11 +51,27 @@ const climb = (step: number) => [0, 2, 4, 7, 9][step % 5]! + 12 * Math.floor(ste
 const near = (value: number, spread: number) => value * (1 + (Math.random() - 0.5) * spread);
 
 const MUSIC_LEVEL = 0.12;
+/** The music plucks one string for every four pitches, from the lowest note of the bass to the top of the tune (music.ts). */
+const STRING_STEP = 4;
+const STRINGS = { low: 36, high: 84 };
 /** The moments: never dropped, and the music steps back for them. */
 const MOMENTS: readonly SoundName[] = ['ticket', 'win', 'final', 'start'];
 
+/** Noise that dies away and gets darker: a small wooden room. */
+function roomNoise(rate: number): Float32Array<ArrayBuffer> {
+  const data = new Float32Array(Math.ceil(0.6 * rate));
+  let soft = 0;
+  for (let i = 0; i < data.length; i++) {
+    const t = i / data.length;
+    soft += (Math.random() * 2 - 1 - soft) * (0.5 - 0.23 * t);
+    data[i] = soft * (1 - t) * Math.exp(-2.7 * t);
+  }
+  return data;
+}
+const hissNoise = (rate: number) => new Float32Array(2 * rate).map(() => Math.random() * 2 - 1);
+
 /** The mixing desk for one audio context, live or offline. */
-export function desk(ctx: BaseAudioContext) {
+export function desk(ctx: BaseAudioContext, noises = { room: roomNoise(ctx.sampleRate), hiss: hissNoise(ctx.sampleRate) }) {
   const rate = ctx.sampleRate;
   const gainTo = (to: AudioNode, value: number) => {
     const node = ctx.createGain();
@@ -62,9 +79,9 @@ export function desk(ctx: BaseAudioContext) {
     node.connect(to);
     return node;
   };
-  const buffer = (seconds: number, channels: number, fill: (data: Float32Array) => void) => {
-    const made = ctx.createBuffer(channels, Math.ceil(seconds * rate), rate);
-    for (let c = 0; c < channels; c++) fill(made.getChannelData(c));
+  const buffer = (data: Float32Array<ArrayBuffer>) => {
+    const made = ctx.createBuffer(1, data.length, rate);
+    made.copyToChannel(data, 0);
     return made;
   };
 
@@ -84,17 +101,10 @@ export function desk(ctx: BaseAudioContext) {
   });
   glue.connect(bend).connect(out);
 
-  // A small wooden room: noise that dies away and gets darker. Short and in one channel, because
-  // it works all the time while the music plays, and was the most costly thing at an idle table.
+  // The room is short and in one channel, because it works all the time while the music plays,
+  // and was the most costly thing at an idle table.
   const room = ctx.createConvolver();
-  room.buffer = buffer(0.6, 1, (data) => {
-    let soft = 0;
-    for (let i = 0; i < data.length; i++) {
-      const t = i / data.length;
-      soft += (Math.random() * 2 - 1 - soft) * (0.5 - 0.23 * t);
-      data[i] = soft * (1 - t) * Math.exp(-2.7 * t);
-    }
-  });
+  room.buffer = buffer(noises.room);
   room.connect(glue);
   const close = gainTo(glue, 1);
   close.connect(gainTo(room, 0.18));
@@ -102,7 +112,7 @@ export function desk(ctx: BaseAudioContext) {
   far.connect(gainTo(room, 0.68));
   const duck = gainTo(far, 1);
 
-  const hiss = buffer(2, 1, (data) => { for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1; });
+  const hiss = buffer(noises.hiss);
 
   let end = 0; // when the sound being built is over
 
@@ -286,24 +296,28 @@ export function desk(ctx: BaseAudioContext) {
   };
 
   const strings = new Map<number, AudioBuffer>();
+  const lengthOf = (made: number) => Math.round(rate / hz(made));
   /** A plucked string: a burst of noise that goes round and round and softens. */
-  function pluck(at: number, midi: number, gain: number, to: AudioNode): void {
-    const made = Math.round(midi / 4) * 4; // one string for every four pitches
-    const round = Math.round(rate / hz(made));
-    let string = strings.get(made);
-    if (!string) {
-      string = buffer(1.8, 1, (data) => {
-        let soft = 0;
-        for (let i = 0; i < data.length; i++) {
-          if (i < round) data[i] = soft += (Math.random() * 2 - 1 - soft) * 0.35;
-          else data[i] = 0.4985 * (data[i - round]! + (data[i - round - 1] ?? 0));
-        }
-      });
-      strings.set(made, string);
+  function string(made: number): AudioBuffer {
+    let ready = strings.get(made);
+    if (!ready) {
+      const round = lengthOf(made);
+      const data = new Float32Array(Math.ceil(1.8 * rate));
+      let soft = 0;
+      for (let i = 0; i < data.length; i++) {
+        if (i < round) data[i] = soft += (Math.random() * 2 - 1 - soft) * 0.35;
+        else data[i] = 0.4985 * (data[i - round]! + (data[i - round - 1] ?? 0));
+      }
+      ready = buffer(data);
+      strings.set(made, ready);
     }
+    return ready;
+  }
+  function pluck(at: number, midi: number, gain: number, to: AudioNode): void {
+    const made = Math.round(midi / STRING_STEP) * STRING_STEP;
     const source = ctx.createBufferSource();
-    source.buffer = string;
-    source.playbackRate.value = (hz(midi) * (round + 0.5)) / rate;
+    source.buffer = string(made);
+    source.playbackRate.value = (hz(midi) * (lengthOf(made) + 0.5)) / rate;
     voice(source, source, at, { gain, hold: 0.3, decay: 1.1 }, to);
   }
 
@@ -312,6 +326,7 @@ export function desk(ctx: BaseAudioContext) {
 
   return {
     out,
+    string,
     /** Plays one sound at a time of the context's clock. Too many at once: the extra ones are dropped. */
     strike(name: SoundName, at: number): void {
       const moment = MOMENTS.includes(name);
@@ -357,6 +372,13 @@ let ctx: AudioContext | null = null;
 let live: ReturnType<typeof desk> | null = null;
 interface Song { fader: GainNode; timer?: ReturnType<typeof setTimeout> }
 let song: Song | null = null;
+let strung: 'no' | 'soon' | 'yes' = 'no';
+/** Sounds from before the desk was there, with the time they were due. */
+let early: { name: SoundName; due: number }[] = [];
+/** A sound that comes later than this after what it belongs to is worse than none, in milliseconds. */
+const TOO_LATE = 300;
+/** Browsers keep the page silent until the player has touched it. */
+const touched = () => navigator.userActivation?.hasBeenActive !== false;
 
 function change(next: Partial<SoundState>, key?: string, value?: boolean): void {
   state = { ...state, ...next };
@@ -367,22 +389,52 @@ function change(next: Partial<SoundState>, key?: string, value?: boolean): void 
   for (const listener of listeners) listener();
 }
 
-/** The desk, once the player has touched the page. Browsers keep it silent before that. */
+/** Makes the context and the desk. All of it at once costs a slow computer a tenth of a second, so one part in each idle moment. */
+function prepare(): void {
+  if (ctx || typeof AudioContext === 'undefined') return;
+  const clock = ctx = new AudioContext();
+  inIdle(() => {
+    const room = roomNoise(clock.sampleRate);
+    inIdle(() => {
+      const hiss = hissNoise(clock.sampleRate);
+      inIdle(() => {
+        live = desk(clock, { room, hiss });
+        live.out.gain.value = state.muted ? 0 : 1;
+        const now = performance.now();
+        for (const { name, due } of early) if (now - due < TOO_LATE) live.strike(name, clock.currentTime + 0.005 + Math.max(0, due - now) / 1000);
+        early = [];
+        tuneIn();
+      });
+    });
+  });
+}
+
+/** The desk, once the player has touched the page. */
 function wake(): ReturnType<typeof desk> | null {
-  if (typeof AudioContext === 'undefined' || navigator.userActivation?.hasBeenActive === false) return null;
-  if (!ctx || !live) {
-    ctx = new AudioContext();
-    live = desk(ctx);
-  }
-  if (ctx.state !== 'running') void ctx.resume().catch(() => {});
+  if (!touched()) return null;
+  prepare();
+  if (ctx && ctx.state !== 'running') void ctx.resume().catch(() => {});
   return live;
+}
+
+/** Makes the strings of the music, one in each idle moment, and then begins to play. */
+function tuneStrings(player: ReturnType<typeof desk>, pitch: number): void {
+  inIdle(() => {
+    player.string(pitch);
+    if (pitch < STRINGS.high) tuneStrings(player, pitch + STRING_STEP);
+    else { strung = 'yes'; tuneIn(); }
+  });
 }
 
 /** Starts or stops the music to match the settings and the tab. */
 function tuneIn(): void {
-  const wanted = live && state.music && !state.muted && !document.hidden;
+  const wanted = live && touched() && state.music && !state.muted && !document.hidden;
   if (!live || !ctx || !!wanted === !!song) return;
   const clock = ctx;
+  if (!song && strung !== 'yes') {
+    if (strung === 'no') { strung = 'soon'; tuneStrings(live, STRINGS.low); }
+    return;
+  }
   if (song) {
     const { fader, timer } = song;
     clearTimeout(timer);
@@ -398,27 +450,37 @@ function tuneIn(): void {
   song = mine;
   mine.fader.gain.setTargetAtTime(MUSIC_LEVEL, clock.currentTime, 1.5);
   let next = clock.currentTime + 0.4;
+  let waiting: { note: Note; at: number }[] = [];
   const write = () => {
     // After a long stall, go on from now instead of catching up.
-    next = Math.max(next, clock.currentTime + 0.05);
-    while (next < clock.currentTime + 1) {
+    const now = clock.currentTime;
+    next = Math.max(next, now + 0.05);
+    while (next < now + 1) {
       const bar = compose(state.tension);
-      for (const n of bar.notes) player.note(n, next + n.at, mine.fader);
+      for (const note of bar.notes) waiting.push({ note, at: next + note.at });
       next += bar.seconds;
     }
-    mine.timer = setTimeout(write, 300);
+    // Only what sounds soon: a whole bar at once would hold a slow computer for longer than a frame.
+    waiting = waiting.filter(({ note, at }) => {
+      if (at > now + 0.8) return true;
+      if (at >= now) player.note(note, at, mine.fader);
+      return false;
+    });
+    mine.timer = setTimeout(write, 200);
   };
   write();
 }
 
 if (typeof document !== 'undefined') {
-  const touched = () => {
+  const touch = () => {
     if (state.muted || (ctx?.state === 'running' && song)) return;
     wake();
     tuneIn();
   };
-  for (const event of ['pointerdown', 'pointerup', 'keydown']) addEventListener(event, touched, { capture: true, passive: true });
+  for (const event of ['pointerdown', 'pointerup', 'keydown']) addEventListener(event, touch, { capture: true, passive: true });
   document.addEventListener('visibilitychange', tuneIn);
+  // Before the first press, or that press waits for it. After the Board has opened.
+  setTimeout(() => { if (!state.muted) inIdle(prepare); }, 3000);
 }
 
 export const sound = {
@@ -440,5 +502,6 @@ export const sound = {
     if (state.muted) return;
     const player = wake();
     if (player && ctx) player.strike(name, ctx.currentTime + 0.005 + delay / 1000);
+    else if (ctx) early.push({ name, due: performance.now() + delay });
   },
 };

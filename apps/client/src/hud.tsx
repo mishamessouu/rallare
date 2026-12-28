@@ -1,7 +1,7 @@
 // The table screens around the 3D Board: Player plates, your Turn and your
 // plan, the Claim panel, Destination tickets, the log and the menu. The cards
 // are in cards.tsx. Every word comes from the Message table.
-import { forwardRef, memo, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { memo, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { CARD_COLORS, DEFAULT_RULES, type Card, type Hand, type Route, type RouteColor, type RouteId, type TicketId } from '@rallare/engine';
 import { US_MAP } from '@rallare/maps';
 import type { LogLine, SeatState } from './table-state.js';
@@ -192,9 +192,9 @@ export const StatusLine = memo(function StatusLine({ s, mode, error, notice, lit
     : !waiting ? (lastTurn ? t.yourLastTurn : t.yourTurn)
       : s.view.phase === 'choosingTickets' ? t.waitingFor(waitingFor(s)) : t.theirTurn(waitingFor(s));
   const planned = plan ? routeOf(plan) : undefined;
-  const claimable = mode === 'turn'
+  const claimable = useMemo(() => (mode === 'turn'
     ? [...lit].flatMap((id) => routeOf(id) ?? []).sort((a, b) => Number(wanted.has(b.id)) - Number(wanted.has(a.id)) || b.length - a.length || routeName(a.id).localeCompare(routeName(b.id)))
-    : [];
+    : []), [mode, lit, wanted]);
   const forTickets = claimable.filter((r) => wanted.has(r.id)).length;
   const instruction = away ? t.waitingBackHint
     : waiting && s.view.phase === 'choosingTickets' ? ''
@@ -331,7 +331,7 @@ export function PathLine({ path, trains, lit }: { path: TicketPath; trains: numb
 }
 
 /** Your Destination tickets, open ones first, and the pile to draw more from. */
-export function TicketRail({ s, mode, lit, onFocus, pinned, onPin, path, focus, onDraw }: {
+export const TicketRail = memo(function TicketRail({ s, mode, lit, onFocus, pinned, onPin, path, focus, onDraw }: {
   s: SeatState; mode: Mode; lit: ReadonlySet<RouteId>; onFocus: (id: TicketId | null) => void; pinned: TicketId | null; onPin: (id: TicketId) => void;
   path: TicketPath | null; focus: TicketId | null; onDraw: () => void;
 }) {
@@ -366,7 +366,7 @@ export function TicketRail({ s, mode, lit, onFocus, pinned, onPin, path, focus, 
       </button>
     </section>
   );
-}
+});
 
 /** Drawn Destination tickets: pick the ones you want to build. */
 export function TicketChoice({ s, keep, error, toggle, onFocus, onKeep, focus, path }: {
@@ -432,12 +432,26 @@ export const LogLines = memo(function LogLines({ s }: { s: SeatState }) {
   );
 });
 
-export const Tooltip = forwardRef<HTMLDivElement, { route: RouteId | null; s: SeatState; lit: ReadonlySet<RouteId>; mode: Mode }>(function Tooltip({ route, s, lit, mode }, ref) {
+/** Shows what a Route costs beside the pointer, or nothing. */
+export type PointAt = (route: RouteId | null, x: number, y: number) => void;
+
+/** It keeps the Route to itself, so a pointer that moves over the Map renders this small box and not the whole table. */
+export const Tooltip = memo(function Tooltip({ point, s, lit, mode }: { point: RefObject<PointAt | null>; s: SeatState; lit: ReadonlySet<RouteId>; mode: Mode }) {
+  const [route, setRoute] = useState<RouteId | null>(null);
+  const box = useRef<HTMLDivElement | null>(null);
+  useImperativeHandle(point, () => (next, x, y) => {
+    setRoute(next);
+    if (!next || !box.current) return;
+    // Keep it on screen: flip to the other side of the pointer near the edges.
+    const left = x > window.innerWidth - 300 ? `calc(${Math.round(x - 14)}px - 100%)` : `${Math.round(x + 16)}px`;
+    const top = y > window.innerHeight - 150 ? `calc(${Math.round(y - 12)}px - 100%)` : `${Math.round(y + 14)}px`;
+    box.current.style.transform = `translate(${left}, ${top})`;
+  }, []);
   const r = route ? routeOf(route) : undefined;
   const holder = route ? s.view.claims[route] : undefined;
   const never = r && !holder ? whyNever(s, r) : null;
   return (
-    <div className="tooltip" ref={ref} hidden={!r} data-tooltip>
+    <div className="tooltip" ref={box} hidden={!r} data-tooltip>
       {r ? (
         <>
           <b>{routeName(r.id)}</b>
